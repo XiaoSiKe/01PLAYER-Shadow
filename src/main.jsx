@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { changeSession, submitPlayerWrite, onPlayerUnauthorized, isCurrentPlayer, request, playerPath, newKey, sessionVersion } from './api';
-import { ThemeProvider, ThemeSwitch, useTheme } from '@official/ThemeControl';
+import { ThemeProvider, useTheme } from '@official/ThemeControl';
 import { announceSessionChange } from '@official/community/account/navigation.js';
 import '@official/community/community.css';
 import '@official/theme.css';
@@ -16,6 +16,7 @@ import ShadowVoiceButton from './ShadowVoiceButton';
 import TaskEditor from './TaskEditor';
 import {taskReport,recordTaskEvent,beginTaskWrite,submitTaskWrite,finishTaskWrite,pendingTaskWrites,readTaskReceipt,retainTaskOwner} from './task-recovery';
 import { createShadowDesk } from './shadow-desk';
+import { Handedness } from './handedness';
 import ShadowWordmark from '@official/components/ShadowWordmark';
 import { Pages } from './pages';
 import { pageIntent } from './page-modules';
@@ -148,6 +149,8 @@ function App() {
   const [taskReadFailed, setTaskReadFailed] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [shadowDesk, setShadowDesk] = useState(createShadowDesk);
+  const [voiceAnchor, setVoiceAnchor] = useState(null);
+  const [friendsPrompt, setFriendsPrompt] = useState(null);
   const [contextPrompt, setContextPrompt] = useState(null);
   const { page, socialPlayerId, conversationId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry);
   const openingLedger = useRef(null);
@@ -190,6 +193,7 @@ function App() {
     clearFormDrafts();
     setShadowDesk(createShadowDesk);
     setHistoryOpen(false);
+    setFriendsPrompt(null);
     setContextPrompt(null);
     commands.current.clear();
     handled.current.clear();
@@ -658,21 +662,24 @@ function App() {
   const profileError = session && profileUnavailable && !s.player;
   const voiceTarget = inChat ? conversationId || null : null;
   const voiceDraft = useSyncExternalStore(shadowDesk.subscribe, () => shadowDesk.get(voiceTarget));
+  const hand = s.player?.preferences?.handedness === 'left' ? 'left' : 'right';
+  const voiceSlot = <span className="bottom-voice-slot" ref={setVoiceAnchor} />;
+  function enterChat(kind) {
+    if (kind) shadowDesk.update(voiceTarget, { entryAction: kind });
+    if (!inChat) go('chat');
+  }
   function fillVoiceDraft(text, original, voiceNotice, source) {
     const draft = shadowDesk.get(voiceTarget);
     const conflict = draft.text !== original || draft.busy;
     shadowDesk.update(voiceTarget, conflict
       ? { voiceAddition: { text, source }, voiceNotice: '草稿已有更新，请核对要追加的录音文字。' }
       : { ...attachVoice(draft, text, source), voiceNotice });
-    if (!inChat && page !== 'today') go('today');
   }
   const navigation = (
     <nav className="bottom" aria-label="一级导航">
       {nav.map(([v, label], index) => (
         <Fragment key={v}>
-          {index === 2 && <ShadowVoiceButton key={JSON.stringify([session?.id, page, voiceTarget])}
-            disabled={Boolean(voiceDraft.busy || voiceDraft.voiceAddition || profileError)} reviewed={voiceDraft.voiceReviewed && !!voiceDraft.text}
-            owner={session?.id || 'guest'} getDraft={() => shadowDesk.get(voiceTarget).text} onText={fillVoiceDraft} />}
+          {index === 2 && voiceSlot}
           <button type="button" className="bottom-tab" aria-current={v === tab ? 'page' : undefined}
             {...pageIntent(v)} onClick={() => go(v)}>
             {label}
@@ -683,20 +690,21 @@ function App() {
   );
   const homeNavigation = page === 'today' && !profileError ? navigation : null;
   return (
-    <div className="app community-page" data-page={page} data-session-state={sessionCheck} data-session-name={session?.name}>
+    <Handedness.Provider value={hand}><div className="app community-page" data-page={page} data-hand={hand}
+      data-session-state={sessionCheck} data-session-name={session?.name}>
       {inChat ? <header className="shadow-chat-bar">
         <button type="button" aria-label="聊天记录" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}><Icon name="history" size={21} /></button>
         <h1 aria-label="Shadow 对话"><ShadowWordmark aria-hidden="true" /></h1>
-        <button type="button" aria-label="返回首页" onClick={() => {
+        <div className="chat-header-actions">
+          <button type="button" aria-label="对话设置" aria-haspopup="dialog" onClick={() => enterChat('permissions')}><Icon name="settings" /></button>
+          <button type="button" aria-label="返回首页" onClick={() => {
           if (previous === 'today' && history.state?.playerFrom === 'today') back();
           else go('today', { replace: true });
-        }}><Icon name="back" size={18} /><span>返回</span></button>
+        }}><Icon name="back" size={18} /><span>返回</span></button></div>
       </header> : <header className="topbar">
         <div className="platform-brand">
           <button type="button" className="history-toggle" aria-label="聊天记录" aria-haspopup="dialog" onClick={()=>setHistoryOpen(true)}><Icon name="history" size={22}/></button>
           <a className="brand-home" href="https://club.01aiedu.com/" aria-label="零一玩家官网">
-            <picture>
-              <source media="(max-width: 370px)" srcSet={import.meta.env.BASE_URL + 'brand/icon.svg'} width="44" height="44" />
               <img
                 className="brand-image"
                 src={import.meta.env.BASE_URL + (theme === 'light' ? 'brand/01player.svg' : 'brand/01player-white.svg')}
@@ -704,7 +712,6 @@ function App() {
                 width="180"
                 height="63"
               />
-            </picture>
           </a>
           <button type="button" className="shadow-return" aria-label={moduleName ? moduleName + '，回到 Shadow' : '回到 Shadow'}
             onClick={()=>{setContextPrompt(null);go('today');}}>
@@ -712,7 +719,8 @@ function App() {
           </button>
         </div>
         <div className="topbar-actions">
-          <ThemeSwitch />
+          <button type="button" className="icon-button top-settings" aria-label="设置" title="设置" {...pageIntent('settings')}
+            onClick={() => go('settings')}><Icon name="gear" size={21} /></button>
         </div>
       </header>}
       <main ref={mainRef} data-motion={motion} key={pageKey}>
@@ -755,18 +763,29 @@ function App() {
               else go('tasks', { replace: true, goalId: taskRoute.goalId });
             }}
             homeNavigation={homeNavigation}
+            enterChat={enterChat}
+            voiceSlot={voiceSlot}
             conversationId={conversationId}
             desk={shadowDesk}
             contextPrompt={contextPrompt}
             askShadow={draft=>{setContextPrompt(draft);go('chat');}}
+            composeFriends={metric=>{setFriendsPrompt({...metric,owner:identity.current});go('circle');}}
+            friendsPrompt={friendsPrompt?.owner === session?.id ? friendsPrompt : null}
+            consumeFriendsPrompt={()=>setFriendsPrompt(null)}
             consumePrompt={()=>setContextPrompt(null)}
             login={openLogin}
           />
         )}
       </main>
-      {!homeNavigation && navigation}
+      {!homeNavigation && !inChat && navigation}
+      <ShadowVoiceButton key={JSON.stringify([epoch, session?.id, voiceTarget])} anchor={voiceAnchor} inChat={inChat}
+        disabled={Boolean(voiceDraft.busy || voiceDraft.voiceAddition || profileError)} reviewed={voiceDraft.voiceReviewed && !!voiceDraft.text}
+        owner={session?.id || 'guest'} getDraft={() => shadowDesk.get(voiceTarget).text} onStart={() => enterChat()} onText={fillVoiceDraft} />
       <FocusAlarm focus={s.focus} reload={reload} notify={notify} />
-      {historyOpen && <ShadowHistory key={'history-'+(session?.id || 'guest')} owner={session?.id} zone={s.player?.timezone} close={()=>setHistoryOpen(false)} login={openLogin} desk={shadowDesk} currentId={conversationId} select={id=>{setHistoryOpen(false);setContextPrompt(null);go('chat', { conversationId: id });}}/>}
+      {historyOpen && <ShadowHistory key={'history-'+(session?.id || 'guest')} owner={session?.id} account={session?.user ?? session} appearance={s.player?.avatar || undefined}
+        zone={s.player?.timezone} close={()=>setHistoryOpen(false)} login={openLogin} write={write} desk={shadowDesk} currentId={conversationId}
+        onSettings={()=>{setHistoryOpen(false);go('settings');}} onDeleted={ids=>{if(ids.includes(conversationId))go('chat',{replace:true});}}
+        select={id=>{setHistoryOpen(false);setContextPrompt(null);go('chat', { conversationId: id });}}/>}
       {s.player?.persisted && session?.id === s.player.id && (
         <RewardCenter
           key={s.player.id}
@@ -835,7 +854,7 @@ function App() {
           onSuccess={afterLogin}
         />
       )}
-    </div>
+    </div></Handedness.Provider>
   );
 }
 createRoot(document.getElementById('root')).render(<ThemeProvider><App /></ThemeProvider>);

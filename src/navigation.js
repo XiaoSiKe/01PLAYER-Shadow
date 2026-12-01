@@ -84,3 +84,13 @@ export const taskViews = { timeline: '时间线', today: '今天', pending: '待
 export const socialChannels = { circle: '朋友圈', square: '玩家广场' };
 Object.assign(sections, socialChannels, { friends: '好友' });
 for (const id of [...Object.keys(socialChannels), 'friends']) parentOf[id] = 'social';
+
+Object.assign(sections, {
+  interconnect: '零一互联', 'interconnect-mcp': '自定义 MCP', 'interconnect-whoop': 'WHOOP',
+  'interconnect-feishu': '飞书个人知识库',
+});
+parentOf.interconnect = 'today';
+for (const id of ['interconnect-mcp','interconnect-whoop','interconnect-feishu']) parentOf[id] = 'interconnect';
+
+sections['friend-invite'] = '好友邀请';
+parentOf['friend-invite'] = 'social';

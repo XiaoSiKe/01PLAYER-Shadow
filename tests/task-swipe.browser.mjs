@@ -51,12 +51,12 @@ test('待办滑过阈值反馈一次，回退或取消不提交，松手复用�
   });
   await page.goto(origin + '/player/');
   const home = page.getByRole('tabpanel', { name: '待办', exact: true });
-  await home.locator('.task-swipe-hint').getByText('右滑完成').waitFor();
+  await home.getByText('右滑完成', { exact: true }).filter({ visible: true }).waitFor();
   const touch = (type, point) => client.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
-  const first = async row => {
+  const first = async (row, fromRight = false) => {
     await row.scrollIntoViewIfNeeded();
     const box = await row.boundingBox();
-    const point = { x: box.x + 80, y: box.y + box.height / 2 };
+    const point = { x: box.x + (fromRight ? box.width - 80 : 80), y: box.y + box.height / 2 };
     await touch('touchStart', point);
     return (dx, dy = 0) => touch('touchMove', { x: point.x + dx, y: point.y + dy });
   };
@@ -118,4 +118,19 @@ test('待办滑过阈值反馈一次，回退或取消不提交，松手复用�
   await listed.waitFor({ state: 'detached' });
   assert.equal(current(), 'done');
   assert.deepEqual(await ticks(), [12, 12, 12, 'native']);
+  await undo.click();
+  await page.locator('header').getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: /外观与操作/ }).click();
+  await page.getByRole('radio', { name: '左手' }).check();
+  await page.getByText('操作偏好已保存。').waitFor();
+  await page.goto(origin + '/player/#today');
+  await home.getByText('左滑完成', { exact: true }).filter({ visible: true }).waitFor();
+  const [add, tabs] = await Promise.all([page.getByRole('button', { name: '新建待办' }).boundingBox(), page.getByRole('tablist').boundingBox()]);
+  assert.ok(add.x > tabs.x + tabs.width, '左手布局将切换移到左端，新增移到右端');
+  move = await first(row, true);
+  await move(-86);
+  await row.getByText('松手完成').waitFor();
+  await touch('touchEnd');
+  await undo.waitFor();
+  assert.equal(current(), 'done');
 });

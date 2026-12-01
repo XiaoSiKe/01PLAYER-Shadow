@@ -3,7 +3,7 @@ import { adjacentDay } from '../shared/calendar-week.js';
 import { day, playerPath, request } from './api';
 import { normalPriority, priorityLabels } from '../shared/task-priority.js';
 import { Icon } from './icons';
-import TaskSwipeRow from './TaskSwipeRow';
+import TaskSwipeRow, { SwipeHint } from './TaskSwipeRow';
 import { FlipList } from './TaskMotion';
 import { completionLabel, PracticeLink } from './TaskPractice';
 
@@ -341,7 +341,7 @@ export default function TaskAgenda({ state, goalId, date, go, onDayBack, taskRev
       <div className="agenda-day-head"><h2 id="agenda-detail-title" ref={titleRef} tabIndex={-1}>{title}</h2>
         <p>{fullDate(selected)}，{weekday(selected)}</p>
         {details.data && <small>待办 · {details.data.count} 件{details.data.items.some(row => row.canComplete || row.canRestore) &&
-          <span className="task-swipe-hint"> · 右滑完成或恢复</span>}</small>}</div>
+          <SwipeHint prefix=" · ">完成或恢复</SwipeHint>}</small>}</div>
       <ReadFeedback query={details} />
       {details.data && <FlipList swapKey={selected} layerClassName="task-rows agenda-cards">
         {!details.data.count && <p className="task-empty" data-flip-key="empty">这天没有待办。</p>}

@@ -111,11 +111,13 @@ async function openFriends(person) {
 
 async function theme(page, expected) {
   const documentTheme = await page.locator('html').getAttribute('data-theme');
-  if (documentTheme !== expected)
-    await page
-      .locator('header')
-      .getByRole('button', { name: expected === 'light' ? /浅色/ : /深色/ })
-      .click();
+  if (documentTheme !== expected) {
+    const original = page.url();
+    await page.locator('header').getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByRole('button', { name: /外观与操作/ }).click();
+    await page.getByRole('button', { name: expected === 'light' ? /浅色/ : /深色/ }).click();
+    await page.goto(original);
+  }
   await page.waitForFunction((mode) => document.documentElement.dataset.theme === mode, expected);
   assert.equal(
     await page.locator('html').evaluate((el) => getComputedStyle(el).colorScheme),
@@ -535,4 +537,93 @@ test('手机社交页：搜索玩家、好友邀请、定向共享、朋友圈�
   } finally {
     await Promise.all([alice, bob, control].map((person) => person.context.close()));
   }
+});
+
+test('零一互联目录、MCP 配置和站外好友邀请在手机完成', {timeout:60000}, async t => {
+  const {browser,origin}=await fixture(t);
+  const owner=await account(browser,origin,'邀请玩家','invite-sender',320);
+  const guestContext=await browser.newContext({...devices['iPhone 13'], locale:'zh-CN'});
+  t.after(()=>guestContext.close());
+  const guest=await guestContext.newPage();
+  guest.setDefaultTimeout(6000);
+  await owner.page.addInitScript(()=>Object.defineProperty(navigator,'share',{value: async payload=>{window.sentInvite=payload.url;}}));
+  await owner.page.goto(origin+'/player/#interconnect');
+  await button(owner.page,'推荐').waitFor();
+  await button(owner.page,'理财').click();
+  await owner.page.getByRole('button',{name:/生活费账本.*Shadow 内置/}).click();
+  await owner.page.waitForURL(/#ledger$/);
+  await owner.page.goBack();
+  await button(owner.page,'搜索零一互联').click();
+  await owner.page.getByRole('searchbox').fill('WHOOP');
+  await owner.page.getByRole('button',{name:/WHOOP.*睡眠/}).click();
+  await owner.page.getByText(/等待管理员配置 WHOOP/).waitFor();
+  await owner.page.goBack();
+  await button(owner.page,'添加自定义 MCP').click();
+  await button(owner.page,'粘贴配置代码').click();
+  await owner.page.getByLabel('配置 JSON').fill('{"mcpServers":{"我的示例":{"url":"https://example.com/mcp"}}}');
+  await button(owner.page,'预览配置').click();
+  await button(owner.page,'确认添加 1 个服务').click();
+  await owner.page.getByText('MCP 服务已保存。').waitFor();
+  await owner.page.reload();
+  await owner.page.getByText('我的示例',{exact:true}).waitFor();
+
+  const at=new Date().toISOString(), ref={category:'sleep',id:'one',syncedAt:Date.parse(at)};
+  const excerpt='WHOOP 参考资料 · '+at+' · 睡眠表现 88%';
+  const whoop={ setup:'',state:'connected',replacementKey:'fixture-preview',generation:'fixture-grant',uses:{notice:false,model:false,friends:false},autoSync:false,categories:['sleep'],
+    copy:{syncedAt:ref.syncedAt,records:[{category:'sleep',id:'one',at,value:88}]} };
+  await owner.page.route('**/api/player/v1/whoop/*',async route=>{
+    const action=new URL(route.request().url()).pathname.split('/').pop();
+    if (action === 'status') return route.fulfill({json:whoop});
+    const body=route.request().postDataJSON();
+    if (action === 'uses') { whoop.uses[body.purpose]=body.enabled; return route.fulfill({json:{saved:true}}); }
+    if (action === 'excerpt') { assert.ok(whoop.uses[body.purpose]);return route.fulfill({json:{ref,text:excerpt}}); }
+    return route.continue();
+  });
+  let sends=0;
+  owner.page.on('request',req=>{if (/shadow\/send|domains\/square.publish/.test(req.url()) && req.method()==='POST') sends++;});
+  await owner.page.goto(origin+'/player/#interconnect-whoop');
+  await button(owner.page,'重新授权并开启自动同步').click();
+  const upgrade=owner.page.getByRole('region',{name:'重新授权前确认'});
+  await upgrade.getByText(/1 条记录将保留/).waitFor();
+  await button(upgrade,'先导出当前副本').waitFor();
+  await button(upgrade,'保留当前设置并取消').click();
+  await upgrade.waitFor({state:'hidden'});
+  await owner.page.getByLabel('允许我选择单条指标分享给好友').check();
+  await button(owner.page,'选择').click();
+  await button(owner.page,'预览好友分享').click();
+  await button(owner.page,'加入朋友圈草稿').click();
+  const post=owner.page.getByLabel('朋友圈动态',{exact:true});
+  await post.waitFor();assert.equal(await post.inputValue(),excerpt);
+  await owner.page.goto(origin+'/player/#square');
+  assert.equal(await owner.page.getByLabel('广场动态',{exact:true}).inputValue(),'');
+  await owner.page.goto(origin+'/player/#interconnect-whoop');
+  await owner.page.getByLabel('允许我选择单条指标带入 Shadow').check();
+  await button(owner.page,'选择').click();
+  await button(owner.page,'预览给 Shadow 的内容').click();
+  await button(owner.page,'加入对话草稿').click();
+  await owner.page.waitForFunction(expected=>[...document.querySelectorAll('textarea')].some(input=>input.value===expected),excerpt);
+  assert.equal(sends,0);
+
+  await owner.page.goto(origin+'/player/#friends');
+  await button(owner.page,'我的玩家名片').click();
+  const card=owner.page.getByRole('dialog');
+  if (await button(card,'启用我的好友编号').count())
+    await mutation(owner,'profile/save',()=>button(card,'启用我的好友编号').click());
+  await button(card,'分享好友邀请链接').click();
+  const link=await owner.page.evaluate(()=>window.sentInvite);
+  assert.equal(new URL(link).origin,origin);
+  await guest.goto(link);
+  await button(guest,'登录或注册').click();
+  const login=guest.getByRole('dialog');
+  await login.getByRole('button',{name:/注册/}).click();
+  await login.locator('input[name=name]').fill('受邀新玩家');
+  await login.locator('input[name=email]').fill('friend-invite-recipient@01player.test');
+  await login.locator('input[name=password]').fill('local-invite-recipient-secret');
+  await login.locator('button[type=submit]').click();
+  await guest.getByRole('heading',{name:owner.name,exact:true}).waitFor();
+  assert.equal((await read(owner)).domains.relationships.length,0);
+  await button(guest,'添加好友').click();
+  await guest.getByText('已发送邀请',{exact:true}).waitFor();
+  assert.equal((await read(owner)).domains.relationships[0].status,'pending');
+  await owner.context.close();
 });

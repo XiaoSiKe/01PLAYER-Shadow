@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { command, committedCommand, problem } from './db.mjs';
 import { seal, unseal } from './secrets.mjs';
-import { feishuProvider, feishuScopes } from './feishu-provider.mjs';
+import { feishuProvider, feishuScopes, feishuWriteScopes } from './feishu-provider.mjs';
+import { createFeishuPublisher } from './feishu-publish.mjs';
 
 import { configureTaskTable, fetchTaskPage, taskScope } from './feishu-tasks.mjs';
 
@@ -33,16 +34,21 @@ export function createFeishu({ db, key, env, demo, adapters }) {
   const taskTable = configureTaskTable(env);
   const pending = new Map();
   const importing = new Map();
+  const publish = createFeishuPublisher(db);
   const connection = owner => db.prepare('SELECT * FROM feishu_connections WHERE owner_id=?').get(owner);
   const setup = demo ? '请在个人模式连接自己的飞书账号。' : provider.setup;
-  function status(owner) {
+  function summary(owner) {
     const row = connection(owner);
     return {
       taskSetup: taskTable.setup, taskScope, taskAuthorized: Boolean(row?.task_access && !row.revoking && row.expires_at > Date.now()),
+      writeScopes: feishuWriteScopes, writeAuthorized: Boolean(row?.write_access && !row.revoking && row.expires_at > Date.now()),
       setup, scopes: feishuScopes, state: row?.revoking ? 'revoking' : !row ? 'disconnected' : row.expires_at > Date.now() ? 'connected' : 'expired',
       pending: (pending.get(owner)?.expires || 0) > Date.now(), expiresAt: row?.expires_at ?? null,
-      documents: db.prepare(`SELECT ${summaryColumns} FROM feishu_documents WHERE owner_id=? ORDER BY imported_at DESC,id`).all(owner),
+
     };
+  }
+  function status(owner) {
+    return { ...summary(owner), documents: db.prepare(`SELECT ${summaryColumns} FROM feishu_documents WHERE owner_id=? ORDER BY imported_at DESC,id`).all(owner) };
   }
   function localDocument(owner, id) {
     const row = db.prepare(`SELECT ${summaryColumns},text_cipher FROM feishu_documents WHERE owner_id=? AND id=?`).get(owner, id);
@@ -50,25 +56,30 @@ export function createFeishu({ db, key, env, demo, adapters }) {
     const { text_cipher, ...doc } = row;
     return { ...doc, text: unseal(key, text_cipher, privateScope(owner, doc.id)) };
   }
-  function start(owner, session, includeTasks) {
+  function start(owner, session, includeTasks, includeWrite, from) {
     if (setup) problem(503, setup);
     if (includeTasks && taskTable.setup) problem(503, taskTable.setup);
-    const scopes = includeTasks ? [...feishuScopes, taskScope] : feishuScopes;
     const row = connection(owner);
-    if (row && (row.revoking || row.expires_at > Date.now())) problem(409, '请先断开已有的飞书连接。');
+    const active = row && row.expires_at > Date.now();
+    if (row?.revoking || (active && !(includeWrite && !row.write_access))) problem(409, '请先断开已有的飞书连接。');
+    const scopes = [...feishuScopes, ...((includeTasks || (active && row.task_access)) ? [taskScope] : []),
+      ...(includeWrite ? feishuWriteScopes : [])];
     for (const [id, attempt] of pending) if (attempt.expires <= Date.now()) pending.delete(id);
     const state = random(), verifier = random();
-    pending.set(owner, { state, verifier, session, scopes, expires: Date.now() + 10 * 60_000 });
+    const returnPage = from === 'interconnect-feishu' ? from : 'connections';
+    pending.set(owner, { state, verifier, session, scopes, returnPage, expires: Date.now() + 10 * 60_000 });
     return { authorizationUrl: provider.authorize(state, verifier, scopes) };
   }
-  async function callback(owner, session, query, check, ensure) {
+  async function callback(owner, session, query, check, ensure, { includeReturnPage = false } = {}) {
     const attempt = pending.get(owner);
-    if (!attempt || attempt.used || attempt.session !== session || attempt.state !== query.get('state') || attempt.expires <= Date.now()) return 'invalid';
+    const done = (result, returnPage = attempt?.returnPage || 'connections') => includeReturnPage ? {result,returnPage} : result;
+    if (!attempt || attempt.used || attempt.session !== session || attempt.state !== query.get('state') || attempt.expires <= Date.now())
+      return done('invalid','connections');
     attempt.used = true;
     try {
-      if (query.get('error') === 'access_denied') return 'cancelled';
+      if (query.get('error') === 'access_denied') return done('cancelled');
       const code = query.get('code');
-      if (!code || code.length > 4096 || query.has('error')) return 'failed';
+      if (!code || code.length > 4096 || query.has('error')) return done('failed');
       const grant = await provider.exchange(code, attempt.verifier);
       try {
         const scopes = new Set(typeof grant.scope === 'string' ? grant.scope.split(/\s+/).filter(Boolean) : []);
@@ -79,15 +90,24 @@ export function createFeishu({ db, key, env, demo, adapters }) {
         check();
         if (pending.get(owner) !== attempt || attempt.expires <= Date.now()) problem(409, '授权已取消或过期。');
         ensure();
-        db.prepare(`INSERT OR REPLACE INTO feishu_connections(owner_id,generation,token_cipher,expires_at,task_access) VALUES(?,?,?,?,?)`)
-          .run(owner, randomUUID(), seal(key, grant.access_token, tokenScope(owner)), Date.now() + grant.expires_in * 1000, +scopes.has(taskScope));
+        const old = connection(owner);
+        db.prepare(`INSERT OR REPLACE INTO feishu_connections(owner_id,generation,token_cipher,expires_at,task_access,write_access) VALUES(?,?,?,?,?,?)`)
+          .run(owner, randomUUID(), seal(key, grant.access_token, tokenScope(owner)), Date.now() + grant.expires_in * 1000,
+            +scopes.has(taskScope), +feishuWriteScopes.every(s => scopes.has(s)));
+        if (old && old.expires_at > Date.now()) {
+          const previous = unseal(key, old.token_cipher, tokenScope(owner));
+          if (previous !== grant.access_token) await provider.revoke(previous).catch(() => {});
+        }
       } catch {
         if (grant.refresh_token) await provider.revoke(grant.refresh_token, 'refresh_token').catch(() => {});
-        if (grant.access_token) await provider.revoke(grant.access_token).catch(() => {});
-        return 'failed';
+        const existing = connection(owner);
+        const retained = existing && !existing.revoking && existing.expires_at > Date.now()
+          ? unseal(key, existing.token_cipher, tokenScope(owner)) : null;
+        if (grant.access_token && grant.access_token !== retained) await provider.revoke(grant.access_token).catch(() => {});
+        return done('failed');
       }
-      return 'connected';
-    } catch { return 'failed'; }
+      return done('connected');
+    } catch { return done('failed'); }
     finally { if (pending.get(owner) === attempt) pending.delete(owner); }
   }
   function reader(owner, row, check, binding = '') {
@@ -110,11 +130,23 @@ export function createFeishu({ db, key, env, demo, adapters }) {
     }
     async function read(path, params, searchBody) {
       current();
-      const result = await provider.read(token, path, params, searchBody);
+      const result = await provider.call(token, path, params, searchBody);
       current();
       return result;
     }
-    return { read, issue, open };
+    async function write(path, params, payload) {
+      try {
+        current();
+        if (!row.write_access) problem(403, '请先授权写入个人飞书知识库。');
+      } catch (error) {
+        error.definitelyRejected = true;
+        throw error;
+      }
+      const result = await provider.call(token, path, params, payload, true);
+      current();
+      return result;
+    }
+    return { read, write, issue, open };
   }
   function taskReader(owner, check) {
     if (taskTable.setup) problem(503, taskTable.setup);
@@ -132,7 +164,7 @@ export function createFeishu({ db, key, env, demo, adapters }) {
     return task;
   }
   async function action({ action, owner, session, body, check, reqKey }) {
-    if (action === 'start') return start(owner, session, body.includeTasks === true);
+    if (action === 'start') return start(owner, session, body.includeTasks === true, body.includeWrite === true, body.from);
     if (action === 'cancel') { pending.delete(owner); return { cancelled: true }; }
     const commandBody = { route: 'feishu/' + action, body };
     if (['delete','import'].includes(action)) {
@@ -162,6 +194,11 @@ export function createFeishu({ db, key, env, demo, adapters }) {
       if (!row?.revoking) problem(409, '请先尝试撤销授权。');
       db.prepare('DELETE FROM feishu_connections WHERE owner_id=? AND generation=?').run(owner, row.generation);
       return { forgotten: true };
+    }
+    if (['write-library','publish-preview','publish'].includes(action)) {
+      const client = reader(owner, row, check);
+      if (!row.write_access) problem(403, '请先授权写入个人飞书知识库。');
+      return publish(action, owner, body, client);
     }
     if (!['spaces','nodes','import','tasks'].includes(action)) problem(404, '飞书操作不存在。');
     if (action === 'tasks') {
@@ -193,7 +230,9 @@ export function createFeishu({ db, key, env, demo, adapters }) {
           const selectable = item.node_type === 'origin';
           const branch = { spaceId, spaceName, parent: item.node_token };
           rows.push({ title: String(item.title || '未命名页面').slice(0,256), type: item.obj_type,
-            folder: selectable && item.has_child ? issue('folder', branch) : null,
+            folder: selectable && item.has_child ? issue('folder', { ...branch, personal: selection.personal }) : null,
+            ...(selectable && selection.personal && row.write_access && { target: issue('write-target', {
+              spaceId, parent: item.node_token, parentOfTarget: parent || '', label: String(item.title || '未命名页面').slice(0,256) }) }),
             document: selectable && item.obj_type === 'docx' ? issue('document', branch) : null,
           });
         }
@@ -227,5 +266,5 @@ export function createFeishu({ db, key, env, demo, adapters }) {
       if (importing.get(slot) === ticket) importing.delete(slot);
     }
   }
-  return { status, callback, action, localDocument, readTask };
+  return { status, summary, callback, action, localDocument, readTask };
 }

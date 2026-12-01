@@ -70,7 +70,7 @@ export async function checkVoiceInput(browser, origin, post) {
       await button('完成').click();
       await dial.waitFor({ state: 'hidden' });
       await button('再说一句').waitFor();
-      if (route === 'growth') await page.waitForURL(/#today$/);
+      await page.waitForURL(/#chat$/);
       assert.equal(await input.inputValue(), (route === 'growth' ? '' : '先写一句\n') + fullText);
       assert.equal(await page.evaluate(() => window.voiceTrack.readyState), 'ended');
       await input.focus();

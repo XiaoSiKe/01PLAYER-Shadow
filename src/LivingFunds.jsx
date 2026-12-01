@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { day, playerPath, request, sessionVersion, wallTime } from './api';
+import { day, playerPath, request, sessionVersion } from './api';
 import { Icon } from './icons';
-import { Button, fmt, Row } from './kit';
+import { Button, Row } from './kit';
 import { yuan } from '../shared/funds';
 import './living-funds.css';
 
@@ -12,33 +12,12 @@ function warningLabel(funds) {
   return '生活费约够 ' + Number(days.toFixed(1)) + ' 天';
 }
 
-// Home: a compact balance at the top right of the profile row. Health page: a list row.
-export function HomeFunds({ state, go, login, detailed = false }) {
+export function LedgerLink({ state, go, login }) {
   const owner = state.player?.id;
-  const zone = state.player?.timezone;
   const report = owner && state.supplyReport;
-  const amount = report ? yuan(report.availableCents) : null;
-  const visit = () => owner ? go('ledger') : login();
-  if (detailed) {
-    return <Row icon="wallet" title="生活费账本"
-      detail={report ? '可用余额 ' + amount + ' · 查看收支流水' : '登记余额，开始记录每一笔收支'}
-      onClick={visit} />;
-  }
-  const warning = owner && state.attention?.funds;
-  const date = report && wallTime(report.recordedAt, zone).slice(0, 10);
-  const stale = date && date < day(zone, -6);
-  const detail = report && '查看账本 · 最近更新于 ' + fmt(report.recordedAt, zone) + (stale ? '（已超过一周）' : '') +
-    ' · 每日必要开销 ' + yuan(report.dailyCents);
-  const label = warning ? warningLabel(warning) : '生活费';
-  const value = amount ?? (owner ? '未登记' : '登录查看');
-  return (
-    <button type="button" className={'home-funds' + (warning ? ' is-warning' : '')} onClick={visit}
-      aria-label={label + ' ' + value + '，' + (owner ? '打开账本' : '登录')}
-      title={detail || undefined} aria-description={detail || undefined}>
-      <span className="home-funds-label">{label}</span>
-      <span className="home-funds-value">{value}<Icon name="chevron" size={14} /></span>
-    </button>
-  );
+  return <Row icon="wallet" title="生活费账本"
+    detail={report ? '可用余额 ' + yuan(report.availableCents) + ' · 查看收支流水' : '登记余额，开始记录每一笔收支'}
+    onClick={() => owner ? go('ledger') : login()} />;
 }
 
 function ledgerPage(month, cursor, signal, version) {

@@ -15,6 +15,10 @@ async function fixture(t, options = {}) {
     }
     res.setHeader('Cache-Control', options.cacheable ? 'public, max-age=60' : 'no-store');
     if (req.url === '/api/community/health') return json({ status: 'ok', demo: false });
+    if (req.url === '/api/player/v1/voice/ready') {
+      res.statusCode = options.voiceCode ?? 200;
+      return json({ status: options.voiceStatus ?? 'ready' });
+    }
     if (req.url === '/api/community/session') return json({ user: null });
     if (req.url === '/api/player/v1/state') {
       res.statusCode = options.publicState ? 200 : 401;
@@ -30,8 +34,13 @@ async function fixture(t, options = {}) {
 test('部署验收贯穿当前网页、静态资源、身份存储和匿名隔离', async t => {
   const site = await fixture(t);
   assert.deepEqual(await verifyDeployment(site, html), {
-    site, matchedBuild: true, assets: 2, storage: 'ok', privateState: 401,
+    site, matchedBuild: true, assets: 2, storage: 'ok', voice: 'ready', privateState: 401,
   });
+});
+
+test('识别引擎尚未预热或模型缺失时，网页健康仍不能通过发布和站外验收', async t => {
+  await assert.rejects(verifyDeployment(await fixture(t, {voiceCode:503, voiceStatus:'missing'}), html), /recognizer/);
+  await assert.rejects(verifyDeployment(await fixture(t, {voiceStatus:'warming'})), /recognizer/);
 });
 
 test('站外定时探测无需构建包，仍检查资源与匿名隔离', async t => {

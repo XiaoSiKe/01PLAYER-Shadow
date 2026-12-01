@@ -20,6 +20,7 @@ function pageModule(load, ownsHeading = false) {
 
 const personal = pageModule(() => import('./PersonalPages'));
 const tasks = pageModule(() => import('./TaskList'), true);
+const interconnect = pageModule(() => import('./Interconnect'), true);
 const operations = pageModule(() => import('./Operations'), true);
 const lamp = pageModule(() => import('./LampWorkspace'));
 const social = pageModule(() => import('./SocialPages'), true);
@@ -27,6 +28,7 @@ const settings = pageModule(() => import('./ShadowSettings'), true);
 const providers = pageModule(() => import('./ModelProviders'), true);
 
 export function pageModuleFor(page) {
+  if (page === 'interconnect' || parentOf[page] === 'interconnect') return interconnect;
   if (page === 'operations') return operations;
   if (page === 'tasks') return tasks;
   if (page === 'lamp') return lamp;

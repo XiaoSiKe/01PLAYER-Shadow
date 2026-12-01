@@ -188,7 +188,7 @@
   position: fixed;
   z-index: 9;
   left: 50%;
-  top: calc(8px + env(safe-area-inset-top, 0px));
+  top: calc(62px + env(safe-area-inset-top, 0px));
   transform: translateX(-50%);
   width: min(calc(100% - 24px), calc(var(--width) - 24px));
   max-height: min(46vh, 240px);
@@ -204,6 +204,9 @@
   background: var(--sheet);
   color: var(--ink);
   box-shadow: 0 8px 32px rgb(0 0 0 / 24%);
+}
+@media (min-width: 700px) {
+  .reward-popup { top: calc(88px + env(safe-area-inset-top, 0px)); }
 }
 .reward-popup-icon {
   display: grid;

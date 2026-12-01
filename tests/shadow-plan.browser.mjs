@@ -79,7 +79,8 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
     assert.ok(cookies.some(c=>c.httpOnly && c.secure),'登录应使用安全会话 cookie');
   }
   const draft = page.getByLabel('给 Shadow 发消息');
-  await button(page,'添加到对话').click();
+  await draft.click();
+  await button(page,'对话设置').click();
   await page.getByLabel('主线、待办与课表').check();
   await button(page.getByRole('dialog'),'关闭').click();
   if (wav) {
@@ -121,7 +122,7 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
   page.on('request',req=>{if (new URL(req.url()).pathname.endsWith('/shadow/accept')) frontKeys.push(req.headers()['idempotency-key']);});
   await page.route('**/shadow/accept',async route=>{await route.fetch();await route.abort('failed');},{times:1});
   await button(card,'确认保存').click();
-  await page.getByText(/待办已保存/).waitFor();
+  await page.getByText(/已创建待办/).waitFor();
   assert.equal(frontKeys.length,2);
   assert.ok(frontKeys[0] && frontKeys[0] === frontKeys[1]);
   const turn = db.prepare('SELECT prompt,attachments FROM shadow_turns WHERE owner_id=?').get(owner);
@@ -149,7 +150,7 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
   await button(page,'确认委托').click();
   await page.locator('.shadow-job strong').filter({hasText:/已接单|正在核对|待确认/}).first().waitFor();
   await page.close();
-  await button(pc,'添加到对话').click();
+  await button(pc,'对话设置').click();
   await button(pc.getByRole('dialog'),'后台委托').click();
   const dialog = pc.getByRole('dialog',{name:'后台委托'});
   await dialog.getByText('待确认',{exact:true}).waitFor({timeout:deployed ? 130_000 : 12_000});

@@ -1,0 +1,25 @@
+.connect-heading,.connect-search { display:flex; align-items:center; gap:8px }
+.connect-heading .page-title,.connect-search { flex:1; margin:0 }
+.connect-icon,.connect-tabs button,.connect-list button { font:inherit; color:inherit; background:transparent; border:0; cursor:pointer }
+.connect-icon { display:grid; place-items:center; min-height:44px; min-width:44px; border-radius:12px }
+.connect-search { min-width:0; border-bottom:1px solid var(--line,#777) }
+.connect-search input { width:100%; min-width:0; padding:12px 0; font:inherit; color:inherit; background:transparent; border:0 }
+.connect-tabs { display:flex; gap:4px; overflow-x:auto; margin:14px 0; scrollbar-width:thin }
+.connect-tabs button { min-height:44px; flex:none; padding:0 12px; border-radius:12px }
+@media (max-width:699px) {
+  .connect-tabs { display:grid; grid-template-columns:repeat(7,minmax(44px,1fr)); gap:0 }
+  .connect-tabs button { padding:0 3px; white-space:nowrap }
+}
+.connect-tabs button[aria-pressed=true] { background:var(--ink,#222); color:var(--paper,#fff); font-weight:700 }
+.connect-records,.connect-list { list-style:none; margin:0; padding:0 }
+.connect-list li,.connect-records li { border-bottom:1px solid var(--line,#777) }
+.connect-list button { display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center; width:100%; padding:14px 0; text-align:start }
+.connect-mark { display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--line,#777); border-radius:12px }
+.connect-list strong,.connect-list small { display:block; overflow-wrap:anywhere }
+.connect-list small { margin-top:3px; color:var(--muted,#888) }
+.connect-detail fieldset { display:grid; gap:10px; padding:14px; border:1px solid var(--line,#777); border-radius:12px }
+.connect-detail fieldset label { display:flex; gap:8px; align-items:center; min-height:44px }
+.connect-detail input[type=checkbox] { width:18px; height:18px; flex:none; accent-color:currentColor }
+.connect-records li { display:flex; gap:12px; justify-content:space-between; padding:10px 0; font-variant-numeric:tabular-nums }
+.interconnect-page .mcp-custom { border:0; padding:0; margin:0 }
+.interconnect-page .mcp-custom > h2 { display:none }

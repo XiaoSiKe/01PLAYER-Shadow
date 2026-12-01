@@ -6,6 +6,7 @@ import { Collapse, FlipList } from './TaskMotion';
 import TaskSearch from './TaskSearch';
 import { fmt } from './kit';
 import { taskViews } from './navigation';
+import { SwipeHint } from './TaskSwipeRow';
 import './tasks.css';
 import './task-agenda.css';
 
@@ -162,7 +163,7 @@ function Groups({ view, goalId, target, open, changeTaskStatus, changeTaskTrash,
       return <section className="task-group" aria-labelledby={id} key={group.key}>
         <div className="task-group-heading" data-flip-key={'heading:' + group.key}>
           <h2 id={id} tabIndex={-1}>{headings[group.key]} <span>{group.count} 件</span></h2>
-          {group.key !== 'deleted' && group.items.some(row => row.canComplete) && <small className="task-swipe-hint">右滑完成</small>}
+          {group.key !== 'deleted' && group.items.some(row => row.canComplete) && <SwipeHint>完成</SwipeHint>}
           {collapsible && group.count > 0 && <button type="button" disabled={refreshing || !!pendingGroup} aria-expanded={expanded} aria-controls={id + '-rows'}
             onClick={() => {
               setExpanded(!expanded);

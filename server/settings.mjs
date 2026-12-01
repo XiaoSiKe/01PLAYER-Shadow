@@ -69,6 +69,8 @@ export function saveProfile(db, user, body) {
       if (settings.nickname && settings.nickname !== previous.avatar.nickname) checkSocialText(settings.nickname);
     }
     if (field === 'preferences') {
+      if (Object.hasOwn(patch, 'handedness') && !['right', 'left'].includes(patch.handedness))
+        problem(400, '请选择左手或右手。');
       for (const key of ['schoolVisibility', 'majorVisibility']) {
         if (Object.hasOwn(patch, key) && (typeof patch[key] !== 'string' || !Object.hasOwn(socialVisibility, patch[key])))
           problem(400, '请选择资料的可见范围。');

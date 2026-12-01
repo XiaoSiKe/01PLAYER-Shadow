@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ThemeSwitch } from '@official/ThemeControl';
 import ChoiceSelect from './ChoiceSelect';
 import McpReader from './McpReader';
 import SocialPrivacySettings from './SocialPrivacySettings';
@@ -70,6 +71,38 @@ function SettingsList({ s, go, session }) {
       )}
     </section>
   );
+}
+
+function Appearance({ s, session, write, reload, login }) {
+  const [saving, setSaving] = useState('');
+  const [message, setMessage] = useState('');
+  const current = s.player?.preferences?.handedness || 'right';
+  async function save(handedness) {
+    if (saving || handedness === current || !s.player) return;
+    setSaving(handedness);
+    setMessage('');
+    try {
+      await write('profile/save', { version: s.player.version, preferences: { handedness } });
+      await reload();
+      setMessage('操作偏好已保存。');
+    } catch (error) {
+      if (!error.sessionChanged && error.status !== 401) {
+        setMessage(error.message);
+        if (error.status === 409) await reload().catch(() => {});
+      }
+    } finally {
+      setSaving('');
+    }
+  }
+  return <div className="settings-fields">
+    <ThemeSwitch renderButton={({ label, toggleTheme, icon }) => <button type="button" className="appearance-theme" onClick={toggleTheme}>{icon}{label}</button>} />
+    {session ? <fieldset className="hand-options" disabled={Boolean(saving) || !s.player}>
+      <legend>惯用手</legend>
+      {[['right', '右手'], ['left', '左手']].map(([value, label]) =>
+        <label key={value}><input type="radio" name="handedness" checked={(saving || current) === value} onChange={() => save(value)} />{label}</label>)}
+    </fieldset> : <button className="settings-primary" onClick={login}>登录后设置惯用手</button>}
+    {message && <p role="status">{message}</p>}
+  </div>;
 }
 
 function NetworkTest({ service, enabled }) {
@@ -501,7 +534,7 @@ export default function ShadowSettings(props) {
   return (
     <section className="page-body settings-detail">
       <h1 className="page-title">{settingsTitles[page]}</h1>
-      {!session ? (
+      {page === 'settings-appearance' ? <Appearance {...props} /> : !session ? (
         <button className="settings-primary" onClick={login}>
           登录玩家档案
         </button>

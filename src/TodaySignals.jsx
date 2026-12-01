@@ -1,17 +1,71 @@
+import { useState } from 'react';
 import { wallTime } from './api';
 import { Icon } from './icons';
 import './today-courses.css';
 
+function homeNotice(state, schedule) {
+  const { now, zone, alert, courses } = schedule;
+  if (!state.player?.id) return null;
+  const local = wallTime(now, zone);
+  const today = local.slice(0, 10);
+  const taskSummary = state.taskSummary?.today === today ? state.taskSummary : null;
+  if (alert) return { key: 'health', icon: 'heart', title: alert.title, detail: alert.detail, page: 'health' };
+  const overdue = taskSummary?.importantOverdueCount;
+  if (overdue) return { key: 'overdue', icon: 'flag', title: overdue + ' 件高优先级待办已逾期',
+    detail: '看看哪些还要继续做', page: 'tasks', options: { taskGroup: 'overdue' } };
+  const clock = local.slice(11, 16);
+  const minutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  const rest = state.player.preferences?.restTime;
+  const validRest = typeof rest === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(rest);
+  const sinceRest = validRest ? (minutes(clock) - minutes(rest) + 1440) % 1440 : 0;
+  if (validRest ? sinceRest <= 240 || sinceRest >= 1410 : clock >= '23:00' || clock < '04:00') {
+    return { key: 'rest', icon: 'recovery', title: validRest && sinceRest >= 1410 ? '快到你设定的就寝时间了' : '夜深了，早点休息',
+      detail: validRest ? '习惯就寝时间 ' + rest : '今天的事可以留到明天继续' };
+  }
+  const workout = state.health?.records?.find(record => record.kind === 'workout' &&
+    now >= Date.parse(record.endedAt) && now - Date.parse(record.endedAt) < 3600000);
+  if (workout) return { key: 'workout', icon: 'workout', title: '训练刚结束，要记一下体感吗？', page: 'health' };
+  if (state.whoopNotice?.day === today && state.whoopNotice.text) return { key: 'whoop-' + state.whoopNotice.category, icon: 'heart',
+    title: state.whoopNotice.text, page: 'interconnect-whoop' };
+  if (taskSummary?.todayCount >= 3 && courses.length >= 2) return {
+    key: 'busy', icon: 'calendar', title: '今天安排较满，给自己留一点空档',
+    detail: '待做 ' + taskSummary.todayCount + ' 件 · 接下来有' + (schedule.moreCourses ? '至少 ' : ' ') + courses.length + ' 节课', page: 'schedule',
+  };
+  return null;
+}
+
+export function HomeNotice({ state, schedule, go }) {
+  const notice = homeNotice(state, schedule);
+  const [hidden, hide] = useState('');
+  if (!notice) return null;
+  const key = '01player-notice-' + state.player.id + '-' + notice.key;
+  const date = wallTime(schedule.now, schedule.zone).slice(0, 10);
+  const occurrence = key + date;
+  if (hidden === occurrence) return null;
+  try { if (localStorage.getItem(key) === date) return null; } catch {}
+  const copy = <><Icon name={notice.icon} size={17} /><span><strong>{notice.title}</strong>
+    {notice.detail && <small>{notice.detail}</small>}</span></>;
+  return <aside className="home-notice" aria-label="今日提醒">
+    {notice.page ? <button type="button" className="home-notice-copy" onClick={() => go(notice.page, notice.options)}>{copy}</button>
+      : <div className="home-notice-copy">{copy}</div>}
+    <button type="button" className="home-notice-dismiss" aria-label="今天不再显示这条提醒" onClick={() => {
+      hide(occurrence);
+      try { localStorage.setItem(key, date); } catch {}
+    }}>×</button>
+  </aside>;
+}
+
 // Today's schedule for the home page: courses still ahead (or in session), timed events
-// and a low-health alert that the status section shows.
+// and a low-health signal for the home reminder.
 export function todayReminders(state, now, activeRun) {
   const zone = state.player?.timezone;
   const today = wallTime(now, zone).slice(0, 10);
   // The API supplies non-cancelled courses in start-time order, including classes
   // still in progress from the preceding day. Retire them on the minute tick.
-  const courses = (state.domains?.upcoming || []).filter(
+  const upcomingToday = (state.domains?.upcoming || []).filter(
     course => course.localDate <= today && Date.parse(course.endsAt) > now,
-  ).slice(0, 6);
+  );
+  const courses = upcomingToday.slice(0, 6);
   const { health } = state.attention || {};
   const focus = state.focus;
   const events = [];
@@ -27,9 +81,8 @@ export function todayReminders(state, now, activeRun) {
   const alert = health && {
     title: '健康自评偏低 · ' + health.value + ' / 100',
     detail: '最近记录 ' + (health.at.length > 10 ? wallTime(health.at, zone).slice(0, 10) : health.at),
-    record: { metricKey: 'life' },
   };
-  return { courses, events, alert, now, zone };
+  return { courses, moreCourses: upcomingToday.length > courses.length, events, alert, now, zone };
 }
 
 function CourseItem({ course, next, now, zone, open }) {
@@ -76,8 +129,8 @@ export default function HomeSchedule({ schedule, open, go, signedIn }) {
       {courses.map(course => <CourseItem key={course.id} course={course} next={next} now={now} zone={zone} open={open} />)}
     </ol> : !events.length && <p className="home-empty" role="status">{signedIn ? '今天没有课程或日程。' : '登录后查看课程与日程。'}</p>}
     <div className="home-panel-links">
-      <button type="button" className="text-button subtle" onClick={() => go('schedule')}>完整课表 <Icon name="chevron" size={14} /></button>
       <button type="button" className="text-button subtle" onClick={() => go('overview')}>今日概览 <Icon name="chevron" size={14} /></button>
+      <button type="button" className="text-button subtle" onClick={() => go('schedule')}>查看全部日程 <Icon name="chevron" size={14} /></button>
     </div>
   </div>;
 }

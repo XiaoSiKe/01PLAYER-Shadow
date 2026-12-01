@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { addMcpEndpoints, mcpEndpoint, parseMcpConfig } from '../shared/mcp-config';
 import ChoiceSelect from './ChoiceSelect';
 
 async function connect(address, signal) {
@@ -32,9 +33,10 @@ async function connect(address, signal) {
   }
 }
 
-export default function McpReader({ servers, change, write, askShadow }) {
+export default function McpReader({ servers, change, write, askShadow, saveImmediately = false }) {
   const [label, setLabel] = useState(''),
     [url, setUrl] = useState(''),
+    [method, setMethod] = useState('url'), [code, setCode] = useState(''), [preview, setPreview] = useState(null),
     [active, setActive] = useState(''),
     [tools, setTools] = useState([]),
     [resources, setResources] = useState([]),
@@ -85,31 +87,26 @@ export default function McpReader({ servers, change, write, askShadow }) {
     setArgs('{}');
     show('');
   }
-  function add() {
-    let parsed;
+  async function add(entries) {
     try {
-      parsed = new URL(url.trim());
-    } catch {}
-    if (
-      !parsed ||
-      parsed.protocol !== 'https:' ||
-      parsed.username ||
-      parsed.password ||
-      parsed.search ||
-      parsed.hash ||
-      !label.trim()
-    ) {
-      show('请填写服务名称和 HTTPS 端点。地址中不要包含凭据、查询参数或片段。');
-      return;
-    }
-    if (servers.length >= 8 || servers.some((s) => s.url === parsed.href)) {
-      show('最多保存 8 个服务，地址不能重复。');
-      return;
-    }
-    change([...servers, { name: label.trim(), url: parsed.href }]);
-    setLabel('');
-    setUrl('');
-    show('已加入列表，保存设置后可在下次使用。');
+      const updated = addMcpEndpoints(servers, entries);
+      lock(true);
+      await change(updated);
+      setCode(''); setLabel(''); setUrl(''); setPreview(null);
+      show(saveImmediately ? 'MCP 服务已保存。' : '已加入列表，保存设置后可在下次使用。');
+    } catch (error) { show(error.message); }
+    finally { lock(false); }
+  }
+  function submitUrl() {
+    try { void add([mcpEndpoint(label,url.trim())]); }
+    catch (error) { show(error.message); }
+  }
+  function previewConfig() {
+    try {
+      const entries = parseMcpConfig(code);
+      addMcpEndpoints(servers, entries);
+      setPreview(entries); show('');
+    } catch (error) { setPreview(null); show(error.message); }
   }
   async function run(address, operation, uri) {
     controller.current?.abort();
@@ -209,16 +206,22 @@ export default function McpReader({ servers, change, write, askShadow }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => {
-              change(servers.filter((v) => v.url !== s.url));
-              reset();
+            onClick={async () => {
+              lock(true);
+              try { await change(servers.filter((v) => v.url !== s.url)); reset(); }
+              catch (error) { show(error.message); }
+              finally { lock(false); }
             }}
           >
             移除
           </button>
         </div>
       ))}
-      <label>
+      <div className="connect-tabs" role="group" aria-label="添加 MCP 方式">
+        {[['url','通过链接添加'],['json','粘贴配置代码']].map(([id,text]) =>
+          <button type="button" key={id} aria-pressed={method===id} onClick={() => { setMethod(id); show(''); }}>{text}</button>)}
+      </div>
+      {method === 'url' ? <><label>
         服务名称
         <input
           maxLength={60}
@@ -236,9 +239,16 @@ export default function McpReader({ servers, change, write, askShadow }) {
           placeholder="https://example.com/mcp"
         />
       </label>
-      <button type="button" className="settings-secondary" onClick={add}>
-        加入服务列表
-      </button>
+      <button type="button" className="settings-secondary" disabled={busy} onClick={submitUrl}>
+        {saveImmediately ? '保存 MCP 服务' : '加入服务列表'}
+      </button></> : <>
+        <label>配置 JSON<textarea value={code} maxLength={8192} spellCheck={false}
+          placeholder={'{"mcpServers":{"我的服务":{"url":"https://example.com/mcp"}}}'}
+          onChange={e => { setCode(e.target.value); setPreview(null); }} /></label>
+        <button type="button" disabled={busy || !code.trim()} className="settings-secondary" onClick={previewConfig}>预览配置</button>
+        {preview && <><ul>{preview.map(row => <li key={row.url}>{row.name} · {row.url}</li>)}</ul>
+          <button type="button" disabled={busy} className="settings-secondary" onClick={() => add(preview)}>确认添加 {preview.length} 个服务</button></>}
+      </>}
       {resources.map((r) => (
         <button
           type="button"

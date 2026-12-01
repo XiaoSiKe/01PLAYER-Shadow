@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import Avatar from './Avatar';
-import { HomeFunds } from './LivingFunds';
 import { Mainline } from './Mainline';
 import HomeTabs from './HomeTabs';
-import { todayReminders } from './TodaySignals';
+import { HomeNotice, todayReminders } from './TodaySignals';
 import Shadow from './Shadow';
 import { Icon, lineIcon } from './icons';
 import { Button } from './OfficialUi';
@@ -61,8 +60,7 @@ const quickRecords = [
   { kind: 'rest', icon: 'recovery', label: '休息' },
 ];
 
-// Avatar, name and date; the living-funds balance sits at the right of the same row.
-function HomeProfile({ player, date, signedIn, login, funds }) {
+function HomeProfile({ player, date, signedIn, login, go }) {
   const name = player.avatar?.nickname || player.name || (signedIn ? '我的角色' : '访客');
   const identity = <>
     <Avatar appearance={player.avatar || {}} />
@@ -78,12 +76,14 @@ function HomeProfile({ player, date, signedIn, login, funds }) {
         : <button type="button" className="home-profile-link" aria-label="登录后查看个人资料" onClick={login}>
           {identity}<span className="home-profile-login">登录</span>
         </button>}
-      {funds}
+      <button type="button" className="home-interconnect" onClick={() => go('interconnect')}>
+        <span>零一互联</span><strong>如影随形 <Icon name="chevron" size={14} /></strong>
+      </button>
     </section>
   );
 }
 
-function StatusBoard({ states, zone, open, go, alert }) {
+function StatusBoard({ states, zone, open, go }) {
   const metrics = metricSummaries(states);
   const first = metrics[0];
   const sharedReading = first?.at && metrics.every(
@@ -112,10 +112,6 @@ function StatusBoard({ states, zone, open, go, alert }) {
           </button>
         ))}
       </div>
-      {alert && <button type="button" className="status-alert" onClick={() => open('health', alert.record)}>
-        <span><strong>{alert.title}</strong><small>{alert.detail} · 更新状态</small></span>
-        <Icon name="chevron" size={16} />
-      </button>}
     </section>
   );
 }
@@ -136,31 +132,8 @@ function QuickCapture({ runner, open, go }) {
 }
 
 function TodayAgenda({ domains, health, player, go, open, runner, now, askShadow, showTaskLink }) {
-  const [hidden, hide] = useState('');
   const zone = player.timezone;
   const today = day(zone);
-  const time = wallTime(now, zone).slice(11, 16);
-  const minuteOfDay = (v) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
-  const rest = player.preferences?.restTime;
-  const untilRest = rest
-    ? (minuteOfDay(rest) - minuteOfDay(time) + 1440) % 1440
-    : Infinity;
-  const workout = health.records?.find((r) => {
-    const elapsed = now - Date.parse(r.endedAt);
-    return r.kind === 'workout' && elapsed >= 0 && elapsed < 3600000;
-  });
-  const cue =
-    untilRest <= 30
-      ? '距离设定的就寝时间还有 ' + untilRest + ' 分钟。'
-      : workout
-        ? '训练刚结束，可以记一下现在的体力。'
-        : '';
-  const cueStorage = '01player-cue-' + player.id;
-  const cueKey = today + '-' + (untilRest <= 30 ? 'bed' : workout?.id);
-  let showCue = !!cue && hidden !== cueKey;
-  try {
-    showCue &&= sessionStorage.getItem(cueStorage) !== cueKey;
-  } catch {}
   const next = domains.upcoming?.find(
     (course) => Date.parse(course.endsAt) > now,
   );
@@ -229,24 +202,6 @@ function TodayAgenda({ domains, health, player, go, open, runner, now, askShadow
       candidates + ' 对待核对',
       'timeline',
     );
-  if (showCue)
-    events.push(
-      <div className="gentle" key="cue">
-        <span>{cue}</span>
-        <button
-          type="button"
-          aria-label="关闭本次提示"
-          onClick={() => {
-            hide(cueKey);
-            try {
-              sessionStorage.setItem(cueStorage, cueKey);
-            } catch {}
-          }}
-        >
-          ×
-        </button>
-      </div>,
-    );
   if (!events.length && recent)
     add('latest', 'clock', recent.title, '今天最近的记录', 'timeline');
   return (
@@ -312,23 +267,25 @@ export default function Home({ page, s, open, go, runner, askShadow, homeNavigat
   }, [player.id, actions.reload]);
   const schedule = todayReminders(s, now, runner.active);
   const signedIn = Boolean(actions.session?.id);
-  const date = new Intl.DateTimeFormat('zh-CN', {
+  const dateParts = new Intl.DateTimeFormat('zh-CN', {
     timeZone: player.timezone,
-    month: 'long',
+    month: 'numeric',
     day: 'numeric',
     weekday: 'long',
-  }).format(now);
+  }).formatToParts(now);
+  const part = type => dateParts.find(item => item.type === type).value;
+  const date = part('month') + '.' + part('day') + part('weekday');
   const statusBoard = (
-    <StatusBoard states={health.states} zone={player.timezone} open={open} go={go} alert={page === 'today' ? schedule.alert : null} />
+    <StatusBoard states={health.states} zone={player.timezone} open={open} go={go} />
   );
   return (
     <div className={conversation ? 'shadow-chat-page' : 'home-dashboard' + (compact ? ' mobile-dashboard' : '')}>
       {(page === 'today' || conversation) && (
         <div className={conversation ? 'shadow-chat-body' : 'home-workspace'}>
           {!conversation && <div className={(compact ? 'mobile-player-summary' : 'desktop-priorities') + ' home-summary'}>
-            <HomeProfile player={player} date={date} signedIn={signedIn} login={actions.login}
-              funds={<HomeFunds state={s} go={go} login={actions.login} />} />
+            <HomeProfile player={player} date={date} signedIn={signedIn} login={actions.login} go={go} />
             <Mainline variant="compact" state={s} go={go} open={open} />
+            <HomeNotice state={s} schedule={schedule} go={go} />
             {statusBoard}
             <HomeTabs summary={s.taskSummary} schedule={schedule} readState={actions.taskReadState} retry={actions.retryTaskRead}
               open={open} go={go} login={actions.login} changeTaskStatus={actions.changeTaskStatus} signedIn={signedIn} />
@@ -347,6 +304,7 @@ export default function Home({ page, s, open, go, runner, askShadow, homeNavigat
           <time className="home-date" dateTime={day(player.timezone)}>{date}</time>
         </div>
         {statusBoard}
+        <HomeNotice state={s} schedule={schedule} go={go} />
         <TodayAgenda domains={domains} health={health} player={player} go={go} open={open}
           runner={runner} now={now} askShadow={askShadow} showTaskLink />
         <section className="home-character-checkin" aria-label="人物与打卡">

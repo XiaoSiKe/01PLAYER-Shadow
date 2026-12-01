@@ -21,6 +21,9 @@ module.exports = {
     bundleIdentifier: 'com.lingyiplayer.mobile',
     supportsTablet: false,
     infoPlist: {
+      NSCameraUsageDescription: '你选择拍照时，用相机为当前对话添加一张照片。',
+      NSMicrophoneUsageDescription: '你开始语音输入时，用麦克风录入待校对的草稿。',
+      NSPhotoLibraryUsageDescription: '你选择相册时，读取你为本次对话选定的照片。',
       NSLocationWhenInUseUsageDescription: '跑步时使用本机定位记录距离和运动轨迹。',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         '仅在你开始跑步后持续记录运动，便于锁屏时保存轨迹，暂停或结束后停止采集。',
@@ -30,6 +33,7 @@ module.exports = {
   android: {
     package: 'com.lingyiplayer.mobile',
     allowBackup: false,
+    permissions: ['android.permission.RECORD_AUDIO'],
     blockedPermissions: [
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.READ_EXTERNAL_STORAGE',

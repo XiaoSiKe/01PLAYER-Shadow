@@ -19,10 +19,49 @@ export function voiceOwner(user, req, res, secure) {
 export function createVoiceGateway(env, makeEngine = createVoiceEngine) {
   const sessions = new Map();
   const model = 'X-ASR-' + (env.PLAYER_ASR_CHUNK_MS || '480') + 'ms-punct-int8-2026-06-05/sherpa-onnx-2.0.3';
-  const engine = makeEngine(env, () => sessions.clear());
+  let status = 'unavailable';
+  let warming, retryTimer, closed = false;
+  const engine = makeEngine(env, () => {
+    sessions.clear();
+    status = 'unavailable';
+    retryLater();
+  });
+
+  function retryLater() {
+    if (closed || retryTimer || env.NODE_ENV !== 'production') return;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      void prewarm().catch(() => {});
+    }, 60000).unref();
+  }
+
+  async function prewarm() {
+    if (closed) return false;
+    if (status === 'ready') return true;
+    if (warming) return warming;
+    if (!engine.installed()) {
+      status = 'missing';
+      retryLater();
+      return false;
+    }
+    status = 'warming';
+    warming = engine.run('warmup', '').then(() => {
+      if (closed) return false;
+      status = 'ready';
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+      return true;
+    }).catch(error => {
+      status = 'unavailable';
+      retryLater();
+      throw error;
+    }).finally(() => { warming = undefined; });
+    return warming;
+  }
+
   function release(s) {
     sessions.delete(s.id);
-    if (!s.done) engine.run('cancel', s.id).catch(() => {});
+    if (s.engineStarted && !s.done) engine.run('cancel', s.id).catch(() => {});
   }
   const timer = setInterval(() => {
     const now = Date.now();
@@ -49,7 +88,11 @@ export function createVoiceGateway(env, makeEngine = createVoiceEngine) {
         problem(429, '已有录音正在识别，请先结束再重试。');
       s = { id, owner, peer, started: Date.now(), touched: Date.now(), ack: 0, samples: 0 };
       sessions.set(id, s);
-      s.pendingStart = engine.run('start', id).then(() => {
+      s.pendingStart = prewarm().then(async ready => {
+        if (!ready) problem(503, '站点语音模型尚未就绪，请先使用键盘。');
+        if (sessions.get(id) !== s) problem(410, '录音已结束。');
+        s.engineStarted = true;
+        await engine.run('start', id);
         if (sessions.get(id) !== s) problem(410, '录音已结束。');
         return result(0);
       });
@@ -103,9 +146,14 @@ export function createVoiceGateway(env, makeEngine = createVoiceEngine) {
   }
   return {
     handle,
-    async prewarm() {
-      if (engine.installed()) await engine.run('warmup', '');
+    prewarm,
+    readiness: () => ({ status }),
+    close() {
+      closed = true;
+      clearInterval(timer);
+      clearTimeout(retryTimer);
+      sessions.clear();
+      engine.close();
     },
-    close() { clearInterval(timer); sessions.clear(); engine.close(); },
   };
 }

@@ -25,6 +25,10 @@ export async function verifyDeployment(origin, expectedIndex) {
   const status = await health.json();
   assert.equal(status.status, 'ok');
   assert.equal(status.demo, false, 'Production must not use demonstration data');
+  const voice = await get('/api/player/v1/voice/ready');
+  assert.equal(voice.status, 200, 'Speech recognizer has not passed warmup');
+  assert.match(voice.headers.get('cache-control') || '', /no-store/i);
+  assert.equal((await voice.json()).status, 'ready', 'Speech recognizer has not passed warmup');
   const session = await get('/api/community/session');
   assert.equal(session.status, 200);
   assert.match(session.headers.get('cache-control') || '', /no-store/i);
@@ -33,7 +37,7 @@ export async function verifyDeployment(origin, expectedIndex) {
   assert.equal(state.status, 401, 'Private API must reject anonymous access');
   assert.match(state.headers.get('cache-control') || '', /no-store/i);
   await state.arrayBuffer();
-  return { site: base.origin, matchedBuild: expectedIndex !== undefined, assets: assets.length, storage: 'ok', privateState: 401 };
+  return { site: base.origin, matchedBuild: expectedIndex !== undefined, assets: assets.length, storage: 'ok', voice: 'ready', privateState: 401 };
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

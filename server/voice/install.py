@@ -1,5 +1,6 @@
 """Run with Python 3.11+ on a host with the pinned wheels available."""
 import argparse
+import json
 import os
 import subprocess
 import tarfile
@@ -7,6 +8,18 @@ import tempfile
 import venv
 from pathlib import Path
 from models import HOME, ARCHIVES, digest, model_name, verify_model
+
+
+def check_runtime(python, ms):
+    worker = Path(__file__).with_name("worker.py")
+    result = subprocess.run(
+        [python, "-Bu", worker], input='{"key":1,"action":"warmup","sessionId":""}\n',
+        env={**os.environ, "PLAYER_ASR_CHUNK_MS": ms}, stdout=subprocess.PIPE,
+        text=True, timeout=60, check=True,
+    )
+    if json.loads(result.stdout) != {"key": 1, "events": []}:
+        raise ValueError("The recognizer did not acknowledge its silence test")
+    print(f"Verified {model_name(ms)} with a real silence decode", flush=True)
 
 
 def install(ms):
@@ -56,15 +69,22 @@ def save_notices():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--compare", action="store_true", help="also install the 160 ms model")
+    parser.add_argument("--check", action="store_true", help="only verify installed weights, runtime and silence decode")
     args = parser.parse_args()
-    HOME.mkdir(parents=True, exist_ok=True)
+    selected = os.environ.get("PLAYER_ASR_CHUNK_MS", "480")
+    if selected not in ARCHIVES:
+        parser.error("PLAYER_ASR_CHUNK_MS must be 480 or 160")
+    models = ["480", "160"] if args.compare else [selected]
     environment = HOME / "venv"
     python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if not python.exists():
-        venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt").create(environment)
-    subprocess.run([python, "-m", "pip", "install", "--only-binary=:all:", "numpy==2.4.6",
-                    "sherpa-onnx==2.0.3", "sherpa-onnx-core==2.0.3"], check=True)
-    save_notices()
-    for ms in (["480", "160"] if args.compare else ["480"]):
-        install(ms)
-        print(f"Verified {model_name(ms)}", flush=True)
+    if not args.check:
+        HOME.mkdir(parents=True, exist_ok=True)
+        if not python.exists():
+            venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt").create(environment)
+        subprocess.run([python, "-m", "pip", "install", "--only-binary=:all:", "numpy==2.4.6",
+                        "sherpa-onnx==2.0.3", "sherpa-onnx-core==2.0.3"], check=True)
+        save_notices()
+        for ms in models:
+            install(ms)
+    for ms in models:
+        check_runtime(python, ms)

@@ -3,6 +3,7 @@ import { createAssistantMessage, createSystemMessage, createUserMessage } from '
 // Every model history read is scoped to the chat and the current disclosure permissions.
 export const allowedTurn = `owner_id=? AND conversation_id=?
   AND coalesce(json_extract(attachments,'$.scheduleSource.revoked'),0)=0
+  AND coalesce(json_extract(attachments,'$.whoopSingleUse'),0)=0
   AND (json_extract(attachments,'$.memoryVersion') IS NULL OR json_extract(attachments,'$.memoryVersion')=?)
   AND NOT EXISTS (SELECT 1 FROM json_each(attachments,'$.scopes') s
     WHERE s.value NOT IN (SELECT value FROM json_each(?)))`;

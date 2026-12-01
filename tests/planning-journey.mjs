@@ -19,6 +19,19 @@ async function assertPlanningFirstScreen(page, viewport) {
   const create = page.getByRole('button', { name: '新建待办', exact: true });
   const box = await create.boundingBox();
   assert.ok(box && box.width >= 44 && box.height >= 44, '新增保持可点击的触控区域');
+  if (viewport.width < 700) {
+    const all = page.getByRole('button', { name: '查看全部待办', exact: true });
+    await all.scrollIntoViewIfNeeded();
+    const reachable = await all.evaluate(el => {
+      const footer = el.getBoundingClientRect();
+      const workbench = el.closest('.home-tabs').getBoundingClientRect();
+      const summary = el.closest('.mobile-player-summary');
+      const availableEnd = summary.getBoundingClientRect().bottom - parseFloat(getComputedStyle(summary).paddingBottom);
+      const target = document.elementFromPoint(footer.x + footer.width / 2, footer.y + footer.height / 2);
+      return el.contains(target) && Math.abs(workbench.bottom - footer.bottom) <= 1 && workbench.bottom >= availableEnd - 1;
+    });
+    assert.ok(reachable, '查看全部待办位于工作区底部，可以滚动到输入框上方点击');
+  }
 }
 
 export async function planningJourney(browser, address, register, databasePath) {
@@ -113,7 +126,7 @@ export async function planningJourney(browser, address, register, databasePath) 
     }
     await page.reload();
     await page.getByRole('tab', { name: '日程', exact: true }).click();
-    const signals = page.locator('.home-status');
+    const signals = page.getByRole('complementary', { name: '今日提醒' });
     const schedule = page.getByRole('tabpanel', { name: '日程', exact: true });
     const courses = schedule.getByRole('list', { name: '今日课程', exact: true });
     const slots = courses.getByRole('listitem');
@@ -122,24 +135,28 @@ export async function planningJourney(browser, address, register, databasePath) 
     assert.match(await slots.first().innerText(), /正在上课.*设计楼 302/);
     assert.match(await slots.nth(1).innerText(), /下一节.*美术楼 105/);
     assert.equal(await slots.count(), 3);
+    await page.getByRole('status').filter({ hasText: '今日日程 3 项' }).waitFor();
     assert.equal(await courses.getByRole('button').count(), 3);
     assert.equal(await slots.locator('time[datetime]').count(), 6);
 
-    await page.getByRole('button', { name: /生活费.*未登记/ }).click();
+    const link = page.getByRole('button', { name: /零一互联.*如影随形/ });
+    await link.click();
+    await page.waitForURL(/#interconnect$/);
+    await page.goto(address + '#health');
+    await page.getByRole('button', { name: /生活费账本/ }).click();
     await button('设置起始余额').click();
     const balance = form.getByLabel('当前可用余额（元）');
     const daily = form.getByLabel('每日必要开销（元）');
     await balance.fill('316.50');
     await daily.fill('30');
     await save();
-    await button('返回今天').click();
-    const fundsButton = page.getByRole('button', { name: /生活费.*316\.50/ });
-    await fundsButton.waitFor();
+    await page.goto(address + '#today');
+    await link.waitFor();
     assert.equal((await state()).supplyReport.availableCents, 31650);
 
     await post('shadow/send', { conversationId: randomUUID(), text: '上周的踏勘记录', after: 0, mode: 'local', scopes: [] });
     await page.reload();
-    await fundsButton.waitFor();
+    await link.waitFor();
     await button('聊天记录').click();
     await page.getByRole('dialog', { name: '聊天记录' }).getByRole('button', { name: /上周的踏勘记录/ }).click();
     await page.getByRole('log').getByText('上周的踏勘记录', { exact: true }).waitFor();
@@ -149,7 +166,7 @@ export async function planningJourney(browser, address, register, databasePath) 
     ]);
     await page.getByRole('log').getByText('上周的踏勘记录', { exact: true }).waitFor();
     await button('返回首页').click();
-    await fundsButton.waitFor();
+    await link.waitFor();
     assert.equal(await page.getByRole('log').count(), 0, '手机首屏保留今日安排，历史由聊天记录打开');
 
     await assertPlanningFirstScreen(page, { width: 320, height: 568 });
@@ -158,7 +175,7 @@ export async function planningJourney(browser, address, register, databasePath) 
     await assertPlanningFirstScreen(page, { width: 1280, height: 900 });
     await shot('人生主线与课程-电脑');
     await page.getByRole('tab', { name: '日程', exact: true }).click();
-    await button('完整课表', schedule).click();
+    await button('查看全部日程', schedule).click();
     await page.waitForURL('**/#schedule');
     await page.goto(address + '#today');
 
@@ -186,26 +203,27 @@ export async function planningJourney(browser, address, register, databasePath) 
       localDate: (await state()).personal.today,
       details: { life: 24 },
     });
-    await fundsButton.click();
+    await page.goto(address + '#health');
+    await page.getByRole('button', { name: /生活费账本/ }).click();
     await button('校准余额').click();
     assert.equal(await balance.inputValue(), '316.5');
     assert.equal(await daily.inputValue(), '30');
     await balance.fill('60');
     await save();
-    await button('返回今天').click();
-    await page.waitForURL(/#today$/);
+    await page.goto(address + '#today');
     await page.reload();
     await page.getByRole('tab', { name: '日程', exact: true }).click();
     const healthWarning = signals.getByRole('button', { name: /健康自评偏低.*24/ });
-    const fundsWarning = page.getByRole('button', { name: /生活费约够 2 天.*60\.00/ });
     await healthWarning.waitFor();
-    await fundsWarning.waitFor();
-    assert.equal(await page.getByText('生活费约够 2 天', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('生活费约够 2 天', { exact: true }).count(), 0);
     const courseBox = await courses.boundingBox();
-    for (const alert of [healthWarning, fundsWarning]) {
-      const box = await alert.boundingBox();
-      assert.ok(box.y + box.height <= courseBox.y + 1, '紧急提醒应排在两节课之前');
-    }
+    const alertBox = await healthWarning.boundingBox();
+    assert.ok(alertBox.y + alertBox.height <= courseBox.y + 1, '健康提醒位于日程之前');
+    await signals.getByRole('button', { name: '今天不再显示这条提醒' }).click();
+    await healthWarning.waitFor({ state: 'hidden' });
+    await page.reload();
+    await link.waitFor();
+    assert.equal(await healthWarning.count(), 0, '关闭后刷新当天不再展示同类提醒');
     const dismiss = button('收起提示');
     if (await dismiss.isVisible()) await dismiss.click();
     await page.locator('.home-mainline-link').click();

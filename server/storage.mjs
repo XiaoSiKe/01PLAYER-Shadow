@@ -1,3 +1,5 @@
+import { verifyImageKey } from './shadow-media.mjs';
+import { verifyWhoopKey } from './whoop.mjs';
 import { verifyFeishuKey } from './feishu.mjs';
 import { secretScope } from './model-providers.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -88,7 +90,9 @@ export function verifyConnectionKey(db, key, { sample = false } = {}) {
       const sql = 'SELECT id,secret' + (hasOwners ? ',owner_id' : '') + ' FROM model_providers' + (sample ? ' LIMIT 1' : '');
       for (const row of db.prepare(sql).iterate()) unseal(key, row.secret, secretScope(row.id, row.owner_id));
     }
+    if (hasTable.get('whoop_connections')) verifyWhoopKey(db, key, sample);
     if (hasTable.get('feishu_connections')) verifyFeishuKey(db, key, sample);
+    if (hasTable.get('shadow_saved_images')) verifyImageKey(db, key, sample);
     if (hasTable.get('hevy_connections')) {
       // One known ciphertext detects a misplaced instance key at startup in constant work.
       // For portable archives verify every saved connection before publishing the copy.

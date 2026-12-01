@@ -5,7 +5,7 @@ import { SYSTEM_ACHIEVEMENTS } from '../shared/reward-catalog';
 import { Frame } from './OfficialUi';
 import { PixelIcon, vehicleIcon } from './PixelIcon';
 import { Mainline } from './Mainline';
-import { HomeFunds } from './LivingFunds';
+import { LedgerLink } from './LivingFunds';
 import { Wardrobe } from './PersonalModules';
 import Knowledge from './Knowledge';
 import { Running, RunHistory, formatDistance, formatDuration } from './Running';
@@ -173,7 +173,7 @@ export default function PersonalPages(props) {
         </div>
         <Row icon="run" title="户外跑步" detail={props.runner.active ? '查看进行中的跑步' : '开始跑步、查看运动记录'} onClick={() => go('running')} />
         <HealthMetrics snapshot={s.health} owner={p.id} zone={p.timezone} open={open} />
-        <HomeFunds detailed state={s} go={go} login={login} />
+        <LedgerLink state={s} go={go} login={login} />
         <Heading title="近 7 天训练" />
         <p>
           {h.weekly

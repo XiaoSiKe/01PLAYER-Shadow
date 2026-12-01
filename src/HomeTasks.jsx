@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { priorityLabels, normalPriority } from '../shared/task-priority.js';
 import { Icon } from './icons';
-import TaskSwipeRow from './TaskSwipeRow';
+import TaskSwipeRow, { SwipeHint } from './TaskSwipeRow';
 
 export function CompleteTaskButton({ task, changeTaskStatus, square = false }) {
   const [saving, setSaving] = useState(false);
@@ -38,12 +38,11 @@ export default function HomeTasks({ summary, readState, retry, open, go, login, 
   return <div className="home-tasks">
     {available && <>
       <div className="home-task-counts">
-        <p role="status">今天待做 <strong>{summary.todayCount}</strong> 件</p>
         {summary.overdueCount > 0 && <button type="button" className="home-task-overdue text-button"
           id="home-task-overdue" onClick={() => go('tasks', { taskGroup: 'overdue', originId: 'home-task-overdue' })}>
           逾期 {summary.overdueCount} 件 <Icon name="chevron" size={14} />
         </button>}
-        {summary.preview.length > 0 && <small className="task-swipe-hint">右滑完成</small>}
+        {summary.preview.length > 0 && <SwipeHint>完成</SwipeHint>}
       </div>
       {summary.preview.length ? <ul className="home-task-rows">
         {summary.preview.map(task => <TaskSwipeRow key={task.id} action="完成">

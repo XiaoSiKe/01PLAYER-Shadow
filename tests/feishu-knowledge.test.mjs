@@ -4,11 +4,11 @@ import http from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createSuite } from '../server/api.mjs';
-import { feishuScopes } from '../server/feishu-provider.mjs';
+import { feishuScopes, feishuWriteScopes } from '../server/feishu-provider.mjs';
 
 async function fixture(t, configured = true) {
   const dir = mkdtempSync(join(tmpdir(), 'shadow-feishu-test-'));
@@ -46,10 +46,22 @@ console.log(JSON.stringify({ok:true,identity:'user',data}));`, { mode: 0o700 });
       assert.equal(url, 'https://accounts.feishu.cn/oauth/v3/token');
       assert.equal(body.grant_type, 'authorization_code'); assert.equal(body.client_secret, 'only-the-oauth-server');
       return Response.json({ token_type: 'Bearer', access_token: 'fixture:' + body.code, expires_in: 3600,
-        scope: feishuScopes.join(' ') + (body.code === 'over-scoped' ? ' im:message' : '') });
+        scope: [...feishuScopes,...(body.code.startsWith('publisher') ? feishuWriteScopes : [])].join(' ') + (body.code === 'over-scoped' ? ' im:message' : '') });
     },
     async runCli(exe, args, options) {
       reads.push(args[2]);
+      if (control.remote) {
+        const data = args.includes('--data') ? args[args.indexOf('--data') + 1] : null;
+        let input;
+        if (data) {
+          assert.equal(data, '@body.json');
+          const path = join(options.cwd, 'body.json');
+          assert.equal(statSync(path).mode & 0o777, 0o600);
+          input = JSON.parse(readFileSync(path,'utf8'));
+        }
+        const out = await control.remote(args[1],args[2],JSON.parse(args[4]),input);
+        return {stdout:JSON.stringify({ok:true,data:out})};
+      }
       if (control.wait && args[2].endsWith('raw_content')) { control.started(); await control.wait; }
       return promisify(execFile)(exe, args, options);
     },
@@ -164,4 +176,154 @@ test('取消、过宽授权、撤销进行中的导入和配置缺失都不会�
   assert.deepEqual((await a('feishu/status')).documents,[]);
   const unconfigured=await fixture(t,false), b=await unconfigured.register('unconfigured');
   assert.match((await b('feishu/status')).setup,/lark-cli/);await b('feishu/start',{},503);
+});
+
+test('本人逐份核对飞书写入，丢失建页和正文回执均不重复，私有空间或资料变动时终止', async t => {
+  const {register,control,oauth} = await fixture(t);
+  const owner = await register('writer'), other = await register('reader');
+  await bind(owner,'first-read-only');
+  await owner('feishu/write-library', {}, 403);
+  async function authorize(client, code) {
+    const url = new URL((await client('feishu/start', {includeWrite:true})).authorizationUrl);
+    assert.equal(url.searchParams.get('scope'), [...feishuScopes, ...feishuWriteScopes].join(' '));
+    return callback(client,url,code);
+  }
+  assert.match(await authorize(owner,'missing-scopes'),/feishu=failed/);
+  assert.equal((await owner('feishu/status')).state,'connected');
+  assert.equal((await owner('feishu/status')).writeAuthorized,false);
+  assert.match(await authorize(owner,'publisher-owner'),/feishu=connected/);
+  assert.equal(oauth.at(-1).body.token,'fixture:first-read-only');
+  assert.match(await authorize(other,'publisher-other'),/feishu=connected/);
+
+  const space = {space_id:'42',space_type:'my_library',visibility:'private',open_sharing:'closed',name:'我的文档库'};
+  const node = {space_id:'42',node_token:'shadow',obj_type:'docx',obj_token:'document',node_type:'origin',
+    title:'Shadow',parent_node_token:'',url:'https://tenant.feishu.cn/wiki/shadow'};
+  const existing = [], keys = [], stored = new Map();
+  let creates=0, writes=0, rejectCreate=true, loseCreate=true, loseWrite=true, dropBeforeWrite=true, revision=4, savedBlocks=[];
+  control.remote = async (method,path,params,body) => {
+    if (path.endsWith('/my_library')) return {space};
+    if (path.endsWith('/get_node')) return {node:existing[0]};
+    if (path.endsWith('/42/nodes') && method==='GET') return {items:existing,has_more:false};
+    if (path.endsWith('/42/nodes') && method==='POST') {
+      assert.deepEqual(body,{obj_type:'docx',node_type:'origin',title:'Shadow'});
+      if (rejectCreate) {
+        rejectCreate=false;
+        throw Object.assign(Error('CLI rejected'),{stderr:JSON.stringify({ok:false,error:{type:'permission',code:131006}})});
+      }
+      creates++; existing.push(node);
+      if (loseCreate) { loseCreate=false; throw Error('reply lost'); }
+      return {node};
+    }
+    if (path.endsWith('/documents/document')) return {document:{document_id:'document',revision_id:revision}};
+    if (path.endsWith('/blocks/document/children') && method==='GET') return {items:savedBlocks,has_more:false};
+    if (path.endsWith('/blocks/document/children') && method==='POST') {
+      assert.equal(params.document_revision_id,4);
+      assert.equal(body.children[0].heading2.elements[0].text_run.content,'个人笔记');
+      assert.equal(body.children.slice(1).map(b=>b.text.elements[0].text_run.content).join(''),'仅限本人选择的段落');
+      keys.push(params.client_token);
+      if (dropBeforeWrite) { dropBeforeWrite=false; throw Error('request dropped'); }
+      if (!stored.has(params.client_token)) {
+        writes++; revision++;
+        savedBlocks=body.children.map((block,i) => ({...block,block_id:i?'paragraph':'header'}));
+        stored.set(params.client_token,{children:savedBlocks});
+      }
+      if (loseWrite) { loseWrite=false; throw Error('response lost'); }
+      return stored.get(params.client_token);
+    }
+    assert.fail(path);
+  };
+  await owner('personal/import',{documents:[{title:'个人笔记',text:'仅限本人选择的段落'}]});
+  const noteId = (await owner('personal/knowledge')).records[0].id;
+  const {target} = await owner('feishu/write-library',{});
+  await other('feishu/publish-preview',{target,noteId},400);
+  const theirLibrary = await other('feishu/write-library',{});
+  await other('feishu/publish-preview',{target:theirLibrary.target,noteId},404);
+  const preview = () => owner('feishu/publish-preview',{target,noteId});
+  const confirm = (p, status = 200) => owner('feishu/publish',{confirmation:p.confirmation},status);
+  const first = await preview();
+  assert.equal(first.createsNotebook,true);
+  assert.equal(first.text,'仅限本人选择的段落');
+  assert.deepEqual([creates,writes],[0,0]);
+  space.visibility='public';
+  await confirm(first,409);
+  space.visibility='private';
+  space.open_sharing='open';
+  await confirm(first,409);
+  space.open_sharing='closed';
+  await confirm(first,409);
+  await confirm(first,409);
+  assert.equal(creates,0);
+  const retryCreate = await preview();
+  assert.match(retryCreate.retryNotice,/再次创建/);
+  await confirm(retryCreate,502);
+  await confirm(retryCreate,409);
+  assert.deepEqual([creates,writes],[1,0]);
+  const second = await preview();
+  assert.equal(second.link,'https://tenant.feishu.cn/wiki/shadow');
+  assert.equal(second.createsNotebook,false);
+  await confirm(second,502);
+  await confirm(second,502);
+  const saved = await confirm(second);
+  assert.equal(saved.link,'https://tenant.feishu.cn/wiki/shadow#header');
+  assert.deepEqual(await confirm(second),saved);
+  assert.deepEqual([creates,writes,keys.length,new Set(keys).size],[1,1,2,1]);
+  const [exported] = (await owner('export')).records.feishu_publications;
+  assert.equal(exported.blockId, 'header');
+  assert.equal(exported.client_token, undefined);
+  assert.deepEqual((await other('export')).records.feishu_publications,[]);
+  await owner('personal/delete',{id:noteId});
+  await confirm(second,404);
+  await owner('feishu/disconnect',{});
+  await confirm(second,409);
+});
+
+test('飞书正文版本冲突须重核并确认，多个相同章节阻止重发', async t => {
+  const {register,control} = await fixture(t);
+  const client = await register('review');
+  const auth = new URL((await client('feishu/start',{includeWrite:true})).authorizationUrl);
+  await callback(client,auth,'publisher-review');
+  const space = {space_id:'42',space_type:'my_library',visibility:'private',open_sharing:'closed',name:'我的'};
+  const node = {space_id:'42',node_token:'shadow',node_type:'origin',obj_type:'docx',obj_token:'doc',title:'Shadow',parent_node_token:''};
+  let revision = 1, children=[], calls=[];
+  control.remote = async (method,path,params,body) => {
+    if (path.endsWith('/my_library')) return {space};
+    if (path.endsWith('/42/nodes')) return {items:[node],has_more:false};
+    if (path.endsWith('/get_node')) return {node};
+    if (path.endsWith('/documents/doc')) return {document:{document_id:'doc',revision_id:revision}};
+    if (path.endsWith('/blocks/doc/children') && method === 'GET') {
+      assert.equal(params.document_revision_id,revision);
+      return {items:children,has_more:false};
+    }
+    if (path.endsWith('/blocks/doc/children') && method === 'POST') {
+      calls.push({params,body});
+      if (calls.length === 1) { revision++; throw Error('another editor saved first'); }
+      assert.equal(params.document_revision_id,revision);
+      revision++;
+      children=body.children.map((block,n)=>({...block,block_id:'written'+n}));
+      return {children};
+    }
+    assert.fail(path);
+  };
+  await client('personal/import',{documents:[{title:'复盘',text:'第一条'}]});
+  const {id:noteId} = (await client('personal/knowledge')).records[0];
+  const {target} = await client('feishu/write-library',{});
+  const preview = () => client('feishu/publish-preview',{noteId,target});
+  const save = (p,status=200) => client('feishu/publish',{confirmation:p.confirmation},status);
+  const initial = await preview();
+  await save(initial,502);
+  await save(initial,409);
+  const retry = await preview();
+  assert.match(retry.retryNotice,/未找到/);
+  assert.equal(calls.length,1);
+  const duplicate = calls[0].body.children.map((block,n)=>({...block,block_id:'match'+n}));
+  children = [...duplicate,...duplicate]; revision++;
+  await save(retry,409);
+  await client('feishu/publish-preview',{noteId,target},409);
+  children = []; revision++;
+  await save(retry,409);
+  const final = await preview();
+  assert.match((await save(final)).link,/#written0$/);
+  assert.equal(calls.length,2);
+  assert.notEqual(calls[0].params.client_token,calls[1].params.client_token);
+  assert.equal(calls[1].params.document_revision_id,4);
 });

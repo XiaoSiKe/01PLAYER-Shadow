@@ -1,4 +1,7 @@
 export const settingsGroups = [
+  ['界面', [
+    ['settings-appearance', '外观与操作', 'gear', '深浅主题与左手、右手操作偏好'],
+  ]],
   ['社交', [
     ['settings-social', '社交与隐私', 'friends', '学校、专业、广场好友申请与内容审核'],
   ]],

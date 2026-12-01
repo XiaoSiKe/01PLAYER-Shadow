@@ -37,6 +37,12 @@
     <string>12.0</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>你选择拍照时，用相机为当前对话添加一张照片。</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>你开始语音输入时，用麦克风录入待校对的草稿。</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>你选择相册时，读取你为本次对话选定的照片。</string>
     <key>NSAppTransportSecurity</key>
     <dict>
       <key>NSAllowsArbitraryLoads</key>

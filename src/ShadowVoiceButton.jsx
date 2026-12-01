@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Modal } from './kit';
 import { Icon } from './icons';
 import { createVoiceStream } from './voice-stream';
@@ -7,7 +8,7 @@ const statuses = {
   opening: '正在打开麦克风', connecting: '正在连接识别', listening: '正在听', finishing: '正在整理最后一句',
 };
 
-export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText, owner }) {
+export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onStart, onText, owner, anchor, inChat }) {
   const active = useRef(null);
   const [status, setStatus] = useState(''), [error, setError] = useState('');
   const [parts, setParts] = useState([]), [levels, setLevels] = useState([]);
@@ -25,6 +26,12 @@ export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText
       attempt?.stream.cancel();
     };
   }, []);
+  useEffect(() => {
+    if (!inChat) {
+      active.current?.stream.cancel();
+      setError('');
+    }
+  }, [inChat]);
   const recording = ['connecting', 'listening'].includes(status);
   useEffect(() => {
     if (!recording) return;
@@ -36,6 +43,7 @@ export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText
   function start() {
     if (active.current || disabled) return;
     const attempt = { segments: new Map(), original: getDraft() };
+    onStart();
     active.current = attempt;
     setElapsed(0); setStatus('opening'); setError(''); setParts([]); setLevels([]);
     attempt.stream = createVoiceStream({
@@ -73,12 +81,12 @@ export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText
     void attempt.stream.start();
   }
   const label = reviewed ? '再说一句' : '说话';
-  return <div className="bottom-voice-slot">
-    <button type="button" className="bottom-voice" disabled={disabled}
+  return <>
+    {anchor && createPortal(<><button type="button" className="bottom-voice" disabled={disabled} aria-label={label} title={label}
       aria-haspopup="dialog" onClick={start} onKeyDown={e => { if (e.repeat) e.preventDefault(); }}>
-      <Icon name="microphone" size={18} /><span>{label}</span>
+      <Icon name="shadow-voice" size={28} />
     </button>
-    {error && <p className="bottom-voice-feedback" role="alert">{error}</p>}
+    {error && <p className="bottom-voice-feedback" role="alert">{error}</p>}</>, anchor)}
     {status && <Modal title="语音输入" className="voice-recording" onClose={() => active.current?.stream.cancel()}>
       <div className="voice-status"><span role="status">{statuses[status]}</span>
         <time aria-label={'已录音 ' + elapsed + ' 秒'}>{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</time>
@@ -94,5 +102,5 @@ export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText
           onClick={() => active.current?.stream.finish()}>完成</button>
       </div>
     </Modal>}
-  </div>;
+  </>;
 }

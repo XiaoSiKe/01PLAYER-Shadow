@@ -52,15 +52,17 @@ async function checkArchivedTimetable(page, db, owner, post) {
     assert.ok(await table.evaluate(el => el.getBoundingClientRect().right <= innerWidth + 1));
   }
 }
-async function checkComposerControls(page) {
+async function checkComposerControls(page, { desktop = false } = {}) {
   await page.getByRole('button', { name: '深度思考', pressed: false }).waitFor();
   const navigation = page.getByRole('navigation', { name: '一级导航' });
   const voice = navigation.getByRole('button', { name: '说话', exact: true });
   await voice.waitFor();
+  assert.equal(await voice.innerText(), '', '品牌语音键保留可访问名称，隐藏文字');
+  assert.ok((await voice.locator('svg').boundingBox()).width >= 24);
   assert.deepEqual(await navigation.locator('.bottom-tab').allTextContents(), ['今天', '生活', '广场', '我的']);
   assert.equal(await navigation.locator('.bottom-tab svg').count(), 0);
   assert.equal(await page.locator('.shadow-form').getByRole('button', { name: '说话' }).count(), 0);
-  assert.equal(await page.getByRole('button', { name: '对话设置', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: '对话设置', exact: true }).count(), desktop ? 1 : 0);
   const [bar, speaker] = await Promise.all([navigation.boundingBox(), voice.boundingBox()]);
   assert.ok(Math.abs(bar.x + bar.width / 2 - speaker.x - speaker.width / 2) < 1);
   assert.equal(speaker.width, speaker.height);
@@ -184,15 +186,15 @@ test(
       assert.ok(taskReachable, '较矮屏幕的待办可滚动到输入框上方并点击');
       const geometry = await phone.evaluate(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const selectors = { summary: '.mobile-player-summary', profile: '.home-profile', funds: '.home-funds', mainline: '.home-mainline',
+        const selectors = { summary: '.mobile-player-summary', profile: '.home-profile', link: '.home-interconnect', mainline: '.home-mainline',
           metrics: '.status-grid', tasks: '.home-tabs', input: '.shadow-form', nav: 'nav[aria-label="一级导航"]' };
         return { ...Object.fromEntries(Object.entries(selectors).map(([key, selector]) => [key,
           document.querySelector(selector).getBoundingClientRect().toJSON()])),
           viewport: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth };
       });
-      const { summary: scrollArea, profile, funds, mainline, metrics, tasks, input, nav } = geometry;
+      const { summary: scrollArea, profile, link, mainline, metrics, tasks, input, nav } = geometry;
       assert.ok(input.height > 0 && metrics.height > 0
-        && funds.top >= profile.top - 1 && funds.bottom <= profile.bottom + 1
+        && link.top >= profile.top - 1 && link.bottom <= profile.bottom + 1
         && mainline.top >= profile.bottom - 1 && metrics.top >= mainline.bottom - 1
         && tasks.top >= metrics.bottom - 1 && input.top >= scrollArea.bottom - 1 && input.bottom <= nav.top + 1
         && nav.height >= 40 && Math.abs(nav.bottom - geometry.viewport) <= 1 && geometry.overflow <= 1,
@@ -200,7 +202,10 @@ test(
       // Exercise the same bottom-anchored list in both themes.
       const requestedTheme = width === 390 ? 'light' : 'dark';
       if (await phone.locator('html').getAttribute('data-theme') !== requestedTheme) {
+        await btn(phone.locator('header'), '设置').click();
+        await btn(phone, /外观与操作/).click();
         await btn(phone, requestedTheme === 'light' ? '切换到浅色背景' : '切换到深色背景').click();
+        await phone.goto(origin + '/player/#today');
       }
       await checkComposerControls(phone);
       await capture(phone, 'Shadow-手机首屏-' + width + 'x' + height);
@@ -260,16 +265,18 @@ test(
         && (form.left >= summary.right - 1 || form.top >= summary.bottom - 1)
         && nav.height >= 40 && geometry.overflow <= 1, '平板与电脑布局：' + JSON.stringify(geometry));
     }
-    await checkComposerControls(pc);
+    await checkComposerControls(pc, { desktop: true });
     await btn(pc, '深度思考').focus();
     // macOS Safari uses Option-Tab for full keyboard navigation between buttons.
     const tabKey = process.platform === 'darwin' && browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
     await pc.keyboard.press(tabKey);
     await btn(pc, '添加到对话').and(pc.locator(':focus')).waitFor();
+    await pc.keyboard.press(tabKey);
+    await btn(pc, '对话设置').and(pc.locator(':focus')).waitFor();
 
     await capture(pc, 'Shadow-电脑');
     await btn(pc.getByRole('navigation'), '我的').click();
-    await btn(pc, /^设置/).click();
+    await btn(pc.locator('header'), '设置').click();
     await btn(pc, /^模型与 API 接入/).click();
     await btn(pc, '站点默认').click();
     await pc.getByText('名称、协议与请求路径', {exact:true}).click();
@@ -315,7 +322,7 @@ test(
       const personal = await member.newPage();
       personal.setDefaultTimeout(8500);
       await personal.goto(origin + '/player/#me');
-      await btn(personal, /^设置/).click();
+      await btn(personal.locator('header'), '设置').click();
       await btn(personal, /^模型与 API 接入/).click();
       await personal.getByText('站点默认 · shadow-second', { exact:true }).waitFor();
       assert.equal(await btn(personal, '站点默认').count(), 0);
@@ -349,8 +356,8 @@ test(
     await pc.reload();
     await deep.waitFor();
     const grant = async (page, categories) => {
-      await btn(page, '添加到对话').click();
-      const panel = page.getByRole('dialog', {name:'添加到对话'});
+      await btn(page, '对话设置').click();
+      const panel = page.getByRole('dialog', {name:'对话设置'});
       for (const name of ['主线、待办与课表', '笔记', '决定', '健康、生活费与专注'])
         assert.equal(await panel.getByLabel(name, {exact:true}).isChecked(), false, name);
       for (const name of categories) {
@@ -364,7 +371,7 @@ test(
     await messageField.click();
     assert.equal(await messageField.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
     await messageField.fill('翻一下踏勘笔记，帮我选一件事，加到今天待办。');
-    assert.match(pc.url(), /#today$/, '输入草稿时保留首页');
+    assert.match(pc.url(), /#chat$/, '输入时进入全屏草稿');
     let resumeSend;
     const pendingSend = new Promise(resolve => { resumeSend = resolve; });
     const requestKeys = [];
@@ -378,7 +385,7 @@ test(
       await btn(pc, '发送').click();
       await pc.waitForURL(/#chat\?conversation=[^&]+$/);
       await pc.getByRole('log').getByText('翻一下踏勘笔记，帮我选一件事，加到今天待办。', { exact: true }).waitFor();
-      await pc.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '说话' }).waitFor();
+      await pc.locator('.shadow-form').getByRole('button', { name: '说话' }).waitFor();
       assert.equal(await pc.getByRole('region', { name: '个人信息' }).count(), 0);
       await pc.goBack();
       await pc.getByRole('region', { name: '个人信息' }).waitFor();
@@ -420,7 +427,7 @@ test(
     await phone.waitForURL(/#chat\?conversation=[^&]+$/);
     await phone.getByRole('log').getByText('画北入口人流草图', { exact: true }).waitFor();
     await capture(phone, 'Shadow-手机对话');
-    await phone.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '说话' }).waitFor();
+    await phone.locator('.shadow-form').getByRole('button', { name: '说话' }).waitFor();
     assert.ok(await phone.evaluate(() => document.querySelector('.shadow-form').getBoundingClientRect().bottom <= innerHeight + 1));
     await phone.getByLabel('给 Shadow 发消息').fill('改到明天');
     await phone.getByText('当前对话没有本轮可引用的待办。').waitFor();

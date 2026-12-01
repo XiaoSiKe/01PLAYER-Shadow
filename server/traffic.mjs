@@ -19,6 +19,8 @@ const costlyWrites = new Set([
   'coach/send',
   'coach/refresh',
   'coach/withdraw',
+  'whoop/sync',
+  'whoop/disconnect',
   'wecom/preview',
   'wecom/send',
   'feishu/disconnect',

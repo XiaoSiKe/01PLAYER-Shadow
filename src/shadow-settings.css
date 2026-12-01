@@ -72,7 +72,7 @@
   font-weight: 600;
 }
 .settings-detail label .choice-trigger { margin-top: 6px; }
-.settings-detail :is(textarea, input:not([type='checkbox'])) {
+.settings-detail :is(textarea, input:not([type='checkbox'], [type='radio'])) {
   display: block;
   padding: 9px 12px;
   margin-top: 6px;
@@ -233,3 +233,15 @@
 .provider-advanced summary { padding: 11px 0; font-size: 14px; color: var(--secondary); }
 .provider-advanced[open] summary { margin-bottom: 5px; }
 .provider-editor code { overflow-wrap: anywhere; }
+.appearance-theme, .hand-options label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  color: var(--ink);
+}
+.appearance-theme { align-self: start; font-weight: 600; }
+.hand-options { border: 0; padding: 0; margin: 12px 0; }
+.hand-options legend { font-weight: 600; }
+.settings-detail .hand-options label { display: inline-flex; margin: 0 20px 0 0; }
+.settings-fields .hand-options input { width: 18px; height: 18px; accent-color: var(--ink); }

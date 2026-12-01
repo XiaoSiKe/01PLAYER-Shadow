@@ -579,6 +579,17 @@ main {
   font-size: 13px;
   text-align: center;
 }
+.app[data-page='chat'] .bottom-voice-feedback {
+  position: fixed;
+  z-index: 6;
+  inset: auto max(12px, env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) auto;
+}
+@media (max-width: 699px) {
+  .app .topbar { min-height: calc(54px + env(safe-area-inset-top, 0px)); }
+  .app .bottom { padding-block: 2px calc(2px + env(safe-area-inset-bottom, 0px)); }
+  .app .bottom-tab { min-height: 46px; }
+  .app .bottom-voice { width: 48px; height: 48px; border-radius: 11px; }
+}
 .toast {
   position: fixed;
   z-index: 8;
@@ -1083,8 +1094,7 @@ button.row > svg:last-child,
   flex: 0 1 auto;
   min-width: 0;
 }
-/* Theme switch joins the icon-button family: 44px, no frame. */
-.app .topbar-actions .theme-toggle {
+.app .topbar-actions .top-settings {
   width: var(--control-h);
   height: var(--control-h);
   flex-basis: var(--control-h);
@@ -1092,9 +1102,8 @@ button.row > svg:last-child,
   border-radius: var(--radius-full);
   background: transparent;
 }
-.app .topbar-actions .theme-toggle svg { width: var(--icon-md); height: var(--icon-md); }
 @media (hover: hover) and (pointer: fine) {
-  .app .topbar-actions .theme-toggle:hover { background: var(--hover-surface); }
+  .app .topbar-actions .top-settings:hover { background: var(--hover-surface); }
 }
 .app .community-icon-button.close {
   display: grid;

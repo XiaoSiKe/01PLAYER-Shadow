@@ -1,0 +1,30 @@
+dialog.shadow-history-drawer[open] { display:flex; flex-direction:column; gap:8px; box-sizing:border-box; overflow:hidden; }
+.history-search { display:flex; align-items:center; gap:8px; border-radius:var(--radius-control,12px); background:var(--surface); border:1px solid var(--line); padding:0 12px; }
+.history-search input { flex:1; min-width:0; min-height:44px; border:0; border-radius:0; background:transparent; color:inherit; font:inherit; }
+.history-manage { align-self:flex-end; min-height:44px; }
+.history-scroll { overflow-y:auto; min-height:0; flex:1; }
+.history-scroll h3 { margin:12px 4px 4px; font-size:13px; color:var(--muted); font-weight:550; }
+.history-scroll .history-items { margin:0 0 16px; }
+.history-scroll .history-items li { border:0; }
+.history-scroll .history-items button { display:flex; min-height:44px; gap:10px; border-radius:8px; padding:8px; }
+.history-scroll .history-items button[aria-pressed=true] { background:var(--surface); }
+.history-check { width:20px; height:20px; flex:none; border:1px solid var(--line); border-radius:50%; text-align:center; line-height:18px; font-style:normal; }
+.history-footer { border-top:1px solid var(--line); display:flex; gap:12px; align-items:center; padding-top:8px; min-height:48px; }
+.history-footer span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.history-footer button { min-height:44px; min-width:44px; }
+.history-settings { margin-inline-start:auto; }
+dialog.shadow-history-drawer { background:var(--paper); }
+.shadow-history-drawer:has(.history-search) .sheet-heading { position:absolute; inset-block-start:calc(12px + env(safe-area-inset-top,0px)); inset-inline-end:16px; margin:0; padding:0; }
+.shadow-history-drawer:has(.history-search) .sheet-heading h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.history-search { margin-block-start:12px; margin-inline-end:48px; }
+.history-footer span { white-space:nowrap; }
+.history-group-heading { display:flex; align-items:center; justify-content:space-between; min-height:40px; }
+.history-group-heading h3 { margin:0 4px; }
+.history-group-heading .history-manage { display:flex; align-items:center; gap:6px; padding-inline:8px; color:var(--secondary); }
+.history-account .avatar { width:34px; height:34px; flex:none; }
+.history-bulk-actions { display:grid; grid-template-columns:1fr 1fr; gap:0; }
+.history-bulk-actions button { display:flex; justify-content:center; align-items:center; gap:8px; }
+.history-bulk-actions button + button { border-inline-start:1px solid var(--line); }
+.history-bulk-actions button:disabled { color:var(--muted); }
+[data-hand='left'] .history-group-heading { flex-direction:row-reverse; }
+[data-hand='left'] .history-account .history-settings { order:-1; margin-inline:0 auto; }

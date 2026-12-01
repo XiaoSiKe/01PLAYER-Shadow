@@ -30,14 +30,18 @@ export default function HomeTabs({ summary, schedule, readState, retry, open, go
     : { label: '添加课程', run: () => signedIn ? open('course') : login() };
   return <section className={'home-tabs' + (switched ? ' has-switched' : '')} aria-label="待办与日程">
     <div className="home-tabs-bar">
+      <button type="button" className="icon-button home-tabs-add" aria-label={create.label} title={create.label} onClick={create.run}>
+        <Icon name="plus" size={20} />
+      </button>
+      <p className="home-tabs-count" role="status">
+        {tab === 'tasks' ? (summary && readState !== 'guest' ? <>今天待做 <strong>{summary.todayCount}</strong> 件</> : '今天待做')
+          : signedIn && summary ? <>{schedule.moreCourses ? '日程预览' : '今日日程'} <strong>{schedule.courses.length + schedule.events.length}</strong> 项</> : '今日日程'}
+      </p>
       <div className="segmented" role="tablist" aria-label="待办与日程">
         {tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={'home-tab-' + key}
           ref={node => { buttons.current[key] = node; }} aria-selected={tab === key} aria-controls={'home-panel-' + key}
           tabIndex={tab === key ? 0 : -1} onKeyDown={move} onClick={() => select(key)}>{label}</button>)}
       </div>
-      <button type="button" className="icon-button home-tabs-add" aria-label={create.label} title={create.label} onClick={create.run}>
-        <Icon name="plus" size={20} />
-      </button>
     </div>
     <div role="tabpanel" id="home-panel-tasks" aria-labelledby="home-tab-tasks" hidden={tab !== 'tasks'} className="home-panel">
       <HomeTasks summary={summary} readState={readState} retry={retry} open={open} go={go} login={login} changeTaskStatus={changeTaskStatus} />

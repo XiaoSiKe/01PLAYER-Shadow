@@ -223,15 +223,25 @@ async function navigationAt(browser, address, width, height, motion) {
 
 async function assertTheme(page, expected) {
   await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, expected);
-  const next = expected === 'dark' ? /浅色/ : /深色/;
-  const toggle = page.locator('header').getByRole('button', { name: next });
-  await toggle.waitFor();
-  assert.match(await toggle.getAttribute('aria-label'), next);
   assert.equal(
     await page.locator('html').evaluate((el) => getComputedStyle(el).colorScheme),
     expected,
   );
-  return toggle;
+  const brand = page.locator('header .brand-image');
+  const image = await brand.evaluate(async el => {
+    await el.decode();
+    return { src: new URL(el.currentSrc).pathname, width: el.getBoundingClientRect().width };
+  });
+  assert.ok(image.src.endsWith(expected === 'dark' ? '/brand/01player-white.svg' : '/brand/01player.svg'));
+  assert.ok(image.width >= 84, '320px 仍显示横版零一玩家标识');
+}
+async function switchTheme(page, expected) {
+  const original = page.url();
+  await page.locator('header').getByRole('button', { name: '设置', exact: true }).tap();
+  await page.getByRole('button', { name: /外观与操作/ }).tap();
+  await page.getByRole('button', { name: expected === 'light' ? '切换到浅色背景' : '切换到深色背景' }).tap();
+  await assertTheme(page, expected);
+  await page.goto(original);
 }
 
 // Hold only the first successful server reply. Subsequent operations use the
@@ -332,7 +342,7 @@ async function themeJourney(browser, address) {
       mkdirSync(captures, { recursive: true });
       await page.screenshot({ path: join(captures, 'today-theme-dark-320.png') });
     }
-    await (await assertTheme(page, 'dark')).tap();
+    await switchTheme(page, 'light');
     for (const tab of [page, second]) await assertTheme(tab, 'light');
     assert.equal(await page.evaluate(() => localStorage.getItem('01ai-theme')), 'light');
     const [lightInk, lightPaper] = await colors();
@@ -341,7 +351,7 @@ async function themeJourney(browser, address) {
     await page.reload();
     await assertTheme(page, 'light');
     await visitModule(page, 'health');
-    await (await assertTheme(page, 'light')).tap();
+    await switchTheme(page, 'dark');
     for (const tab of [page, second]) await assertTheme(tab, 'dark');
     assert.equal(await page.evaluate(() => localStorage.getItem('01ai-theme')), 'dark');
     assert.equal(
@@ -916,7 +926,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await t.test('完整课表逐周浏览十六周、调课并回到本周', () => semesterJourney(browser, address, registerMobile));
   await t.test('主线推进、当前提醒、档案与专注记录', () => planningJourney(browser, address, registerMobile, join(dir, 'private', 'player.sqlite')));
   await t.test('首页打卡、衣橱与知识库导入', () => personalJourney(browser, address, registerMobile));
-  await t.test('生活费账本收支、更正、按月查看和首页同步', () => fundsJourney(browser, address, registerMobile, captures));
+  await t.test('生活费账本收支、更正、按月查看和入口同步', () => fundsJourney(browser, address, registerMobile, captures));
   await t.test('生活费与健康状态事件，副本恢复后揭晓隐藏成就', () => survivalJourney(browser, address, registerMobile, captures));
   await t.test('决定手记：本地依据、授权模型逐项比较、本人确认保存并回看结果', (caseTest) =>
     decisionJourney(caseTest, browser, address, admin, registerMobile),

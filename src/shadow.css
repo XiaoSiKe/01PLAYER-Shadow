@@ -496,10 +496,6 @@ html[data-theme='dark'] .shadow-form {
 .platform-brand .brand-home {
   flex: 0 1 145px;
 }
-.brand-home picture {
-  display: block;
-  width: 100%;
-}
 .platform-brand .brand-image {
   width: 100%;
   display: block;
@@ -787,12 +783,6 @@ dialog.shadow-history-drawer {
   .platform-brand .history-toggle {
     width: 44px;
   }
-  .app .platform-brand {
-    --brand-slot: 44px;
-  }
-  html[data-theme='dark'] .brand-image {
-    filter: invert(1);
-  }
 }
 
 @media (max-width: 699px) {
@@ -808,7 +798,7 @@ dialog.shadow-history-drawer {
   }
   .app .platform-brand {
     display: grid;
-    grid-template-columns: auto minmax(0, var(--brand-slot, 128px)) auto;
+    grid-template-columns: auto minmax(0, 128px) auto;
     justify-content: start;
   }
   .app .topbar .topbar-actions {
@@ -852,6 +842,15 @@ dialog.shadow-history-drawer {
   color: var(--secondary);
 }
 .shadow-chat-bar button:last-child { justify-self: end; }
+.chat-header-actions { display: flex; justify-self: end; }
+.shadow-chat-body .bottom-voice { width: 44px; height: 44px; border-radius: var(--radius-md); }
+.app[data-page='chat'] .shadow-chat-body .shadow-composer { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+@media (max-width: 699px) {
+  .app[data-hand='left'] .shadow-chat-body :is(.shadow-controls, .shadow-input-actions) { flex-direction: row-reverse; }
+  .app[data-hand='left'] .history-manage { align-self: flex-start; }
+  .app[data-hand='left'] .history-footer:has(.history-settings) { flex-direction: row-reverse; }
+  .app[data-hand='left'] .history-settings { margin-inline: 0 auto; }
+}
 .app[data-page='chat'] main {
   flex: 1;
   width: 100%;

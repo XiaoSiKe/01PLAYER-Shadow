@@ -8,6 +8,7 @@ import { createVoiceGateway } from '../server/voice.mjs';
 function fixture(t, run) {
   const calls = [];
   const gateway = createVoiceGateway({}, () => ({
+    installed: () => true,
     run: async (...args) => { calls.push(args); return run?.(...args) || []; },
     close() {},
   }));
@@ -29,7 +30,7 @@ test('录音校验帧序和归属，丢失回执后重发只解码一次', async
   await assert.rejects(send('finish', { seq: 2 }), { status: 409 });
   const final = await send('finish', { seq: 1 });
   assert.deepEqual(await send('finish', { seq: 1 }), final);
-  assert.deepEqual(calls.map(c => c[0]), ['start', 'chunk', 'finish']);
+  assert.deepEqual(calls.map(c => c[0]), ['warmup', 'start', 'chunk', 'finish']);
 });
 test('取消在途识别使迟到字幕失效', async t => {
   let resume;
@@ -61,9 +62,48 @@ test('仅显式预热已安装模型，空白主机继续使用普通 API', asyn
     }));
     t.after(() => gateway.close());
     assert.deepEqual(calls, []);
+    assert.equal(gateway.readiness().status, 'unavailable');
     await gateway.prewarm();
+    assert.equal(gateway.readiness().status, installed ? 'ready' : 'missing');
     assert.deepEqual(calls, installed ? ['warmup'] : []);
   }
+});
+
+test('就绪探测只读，录音共享预热，进程丢失后须再次通过静音解码', async t => {
+  const warmups = [];
+  const actions = [];
+  let loseEngine;
+  const gateway = createVoiceGateway({}, (_env, onLost) => {
+    loseEngine = onLost;
+    return {
+      installed: () => true, close() {},
+      async run(action) {
+        actions.push(action);
+        if (action === 'warmup') await new Promise((resolve, reject) => warmups.push({resolve, reject}));
+        return [];
+      },
+    };
+  });
+  t.after(() => gateway.close());
+  const warm = gateway.prewarm();
+  const id = randomUUID();
+  const start = gateway.handle('start', 'a', 'peer', {sessionId: id});
+  assert.deepEqual(gateway.readiness(), {status:'warming'});
+  assert.deepEqual(actions, ['warmup']);
+  warmups[0].resolve();
+  await Promise.all([warm, start]);
+  assert.deepEqual(gateway.readiness(), {status:'ready'});
+  loseEngine();
+  assert.deepEqual(gateway.readiness(), {status:'unavailable'});
+  const afterLoss = gateway.prewarm();
+  warmups[1].reject(Error('worker stopped'));
+  await assert.rejects(afterLoss, /worker stopped/);
+  assert.deepEqual(gateway.readiness(), {status:'unavailable'});
+  const recovered = gateway.prewarm();
+  warmups[2].resolve();
+  assert.equal(await recovered, true);
+  assert.deepEqual(gateway.readiness(), {status:'ready'});
+  assert.deepEqual(actions, ['warmup', 'start', 'warmup', 'warmup']);
 });
 
 test('无模型主机跳过预热，启动识别失败后能释放会话名额', async t => {

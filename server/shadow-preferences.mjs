@@ -1,3 +1,4 @@
+import { addMcpEndpoints } from '../shared/mcp-config.js';
 import { problem } from './domain-common.mjs';
 import { shadowDefaults, builtinSkills, thinkingModes } from '../shared/shadow-preferences.js';
 
@@ -48,27 +49,8 @@ export function saveShadowPreferences(db, owner, body) {
     else if (key === 'memory' || key === 'agent')
       current[key] = cleanText(value, key === 'memory' ? 2400 : 1000);
     else if (key === 'mcpServers') {
-      if (!Array.isArray(value) || value.length > 8)
-        problem(400, '最多保存 8 个 MCP 服务。');
-      const seen = new Set();
-      current.mcpServers = value.map((row) => {
-        const name = cleanText(row?.name, 60),
-          input = cleanText(row?.url, 400);
-        const url = URL.canParse(input) && new URL(input);
-        if (
-          !name ||
-          !url ||
-          url.protocol !== 'https:' ||
-          url.username ||
-          url.password ||
-          url.search ||
-          url.hash ||
-          seen.has(url.href)
-        )
-          problem(400, '请提供唯一的 HTTPS 服务端点和名称。');
-        seen.add(url.href);
-        return { name, url: url.href };
-      });
+      try { current.mcpServers = addMcpEndpoints([], value); }
+      catch (error) { problem(400, error.message); }
     } else if (key === 'skills') current.skills = cleanSkills(value, current.skills);
     else if (key === 'thinking' && typeof value === 'string' && Object.hasOwn(thinkingModes, value))
       current.thinking = value;

@@ -55,7 +55,10 @@ export function createVoiceEngine(env, onLost) {
     return child;
   }
   return {
-    installed() { return existsSync(python) && existsSync(join(home, modelFolder, 'tokens.txt')); },
+    installed() {
+      return existsSync(python) && ['tokens.txt', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx']
+        .every(file => existsSync(join(home, modelFolder, file)));
+    },
     async run(action, sessionId, pcm) {
       const child = processHandle || open();
       const key = ++nextKey;
