@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, mkdir, writeFile, rename, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rename, rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { serveAssets } from '../server/static.mjs';
-import { checkStorageLocation } from '../server/paths.mjs';
+import { checkStorageLocation, checkAssetCacheLocation } from '../server/paths.mjs';
 
 test('官网构建原子更新后的正文、长度与缓存标识一致；手机入口仍可独立访问', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), '01player-static-'));
@@ -89,4 +89,44 @@ test('玩家静态包协商 br 与 gzip，复用正确的缓存变体并兼容�
   assert.equal(plain.headers.get('Content-Encoding'), null);
   assert.equal(await plain.text(), original);
   assert.equal((await get('*;q=0')).status, 406);
+});
+
+test('发布后旧页面继续读取受控缓存中的哈希资源，私有路径和外部软链接不可读取', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'shadow-old-assets-'));
+  const current = join(root, 'current'), cache = join(root, 'cache');
+  await mkdir(join(current, 'assets'), { recursive: true });
+  await mkdir(join(cache, 'assets'), { recursive: true });
+  const old = '/assets/TaskList-12345678.js';
+  const body = 'export const oldTaskList = true;';
+  const { gzipSync } = await import('node:zlib');
+  await writeFile(join(cache, old), body);
+  await writeFile(join(cache, old + '.gz'), gzipSync(body));
+  await writeFile(join(cache, 'secret.json'), 'private');
+  await writeFile(join(root, 'private.txt'), 'private');
+  await symlink(join(root, 'private.txt'), join(cache, 'assets/escape-12345678.js'));
+  const send = serveAssets(current, { assetCacheDir: cache });
+  const server = http.createServer((req, res) => send(req.url, req, res).catch(e => res.destroy(e)));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise(r => server.close(r)); await rm(root, { recursive: true, force: true }); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(origin + old, { headers: { 'Accept-Encoding': 'gzip' } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-encoding'), 'gzip');
+  assert.match(response.headers.get('cache-control'), /immutable/);
+  assert.equal(await response.text(), body);
+  assert.equal((await fetch(origin + old, { method: 'HEAD' })).status, 200);
+  for (const path of ['/secret.json', '/assets/secret.json', '/assets/escape-12345678.js'])
+    assert.equal((await fetch(origin + path)).status, 404, path);
+  await writeFile(join(current, old), 'current wins');
+  assert.equal(await (await fetch(origin + old, { headers: { 'Accept-Encoding': 'identity' } })).text(), 'current wins');
+});
+
+test('公共资源缓存不能与私人实例或备份互相嵌套', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'shadow-cache-boundary-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const instance = { dir: join(root, 'personal'), backupRoot: join(root, 'backups') };
+  checkAssetCacheLocation(join(root, 'cache'), instance);
+  assert.throws(() => checkAssetCacheLocation(root, instance), /私人实例/);
+  assert.throws(() => checkAssetCacheLocation(join(instance.dir, 'cache'), instance), /私人实例/);
+  assert.throws(() => checkAssetCacheLocation(join(instance.backupRoot, 'cache'), instance), /备份/);
 });

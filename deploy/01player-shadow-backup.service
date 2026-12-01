@@ -1,0 +1,19 @@
+[Unit]
+Description=01PLAYER Shadow verified instance backup
+After=01player-shadow.service
+
+[Service]
+Type=oneshot
+User=01player-shadow
+Group=01player-shadow
+WorkingDirectory=/opt/01player-shadow/current
+Environment=PLAYER_DATA_DIR=/var/lib/01player-shadow/personal
+Environment=PATH=/opt/node-v24.16.0-linux-x64/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-/etc/01player-shadow/backup-environment
+ExecStart=/opt/node-v24.16.0-linux-x64/bin/node deploy/backup.mjs
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/01player-shadow /tmp

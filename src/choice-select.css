@@ -1,4 +1,4 @@
-button.choice-trigger {
+button.choice-trigger, select.choice-native {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -16,6 +16,8 @@ button.choice-trigger {
   text-align: start;
   cursor: pointer;
 }
+select.choice-native { appearance: auto; }
+select.choice-native--inline { display: inline-flex; width: auto; min-height: 0; padding: 0 6px; border: 0; background: transparent; font-size: .875rem; }
 button.choice-trigger.choice-trigger--inline {
   display: inline-flex;
   justify-content: flex-start;

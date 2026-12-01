@@ -5,6 +5,10 @@ set -euo pipefail
 : "${GITHUB_SHA:?Missing verified revision}"
 [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid revision' >&2; exit 2; }
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo 'Revision differs from checkout' >&2; exit 2; }
+if [[ "${GITHUB_REF:-}" == refs/heads/main ]]; then
+  latest=$(git ls-remote origin refs/heads/main | cut -f1)
+  [[ "$latest" == "$GITHUB_SHA" ]] || { echo 'Refusing to deploy an outdated main revision' >&2; exit 2; }
+fi
 release_temp=$(mktemp -d)
 trap 'rm -rf -- "$release_temp"' EXIT
 umask 077

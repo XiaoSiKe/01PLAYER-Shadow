@@ -10,6 +10,7 @@ Group=01player-shadow
 WorkingDirectory=/opt/01player-shadow/current
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=4186 PLAYER_HTTPS=1
 Environment=PLAYER_DATA_DIR=/var/lib/01player-shadow/personal
+Environment=PLAYER_ASSET_CACHE_DIR=/opt/01player-shadow/public-cache
 Environment=PATH=/opt/node-v24.16.0-linux-x64/bin:/usr/bin:/bin
 EnvironmentFile=-/etc/01player-shadow/environment
 ExecStart=/opt/node-v24.16.0-linux-x64/bin/node server/start.mjs
