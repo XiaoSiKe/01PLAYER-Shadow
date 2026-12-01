@@ -1,0 +1,238 @@
+/* 零一玩家 Shadow · UI system. Tokens and shared primitives; see UI-SYSTEM.md.
+   Colors stay theme-derived (style.css :root maps --ink/--paper from the site theme). */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+
+  /* Type scale (px). Nothing below 12px. */
+  --fs-title-1: 28px;
+  --fs-title-2: 22px;
+  --fs-title-3: 20px;
+  --fs-headline: 17px;
+  --fs-body: 16px;
+  --fs-callout: 15px;
+  --fs-subhead: 14px;
+  --fs-footnote: 13px;
+  --fs-caption: 12px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --lh-title: 1.25;
+  --lh-body: 1.5;
+
+  /* 4 / 8 rhythm */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+
+  --control-h: 44px;
+  --control-h-sm: 36px;
+  --control-h-lg: 48px;
+  --sheet-width: 560px;
+
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+  --ease-standard: cubic-bezier(.2, .8, .2, 1);
+
+  /* Neutral fills on top of the theme colors */
+  --fill: color-mix(in srgb, var(--site-ink) 7%, var(--site-background));
+  --fill-strong: color-mix(in srgb, var(--site-ink) 12%, var(--site-background));
+  --raised: color-mix(in srgb, var(--site-ink) 16%, var(--site-background));
+}
+html[data-theme='light'] { --raised: #ffffff; }
+
+/* ---------- Buttons: primary · secondary (default) · text (.muted/.text) · icon ---------- */
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  min-width: var(--control-h);
+  max-width: 100%;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-callout);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease-out, border-color var(--dur-fast) ease-out,
+    color var(--dur-fast) ease-out, opacity var(--dur-fast) ease-out, transform var(--dur-fast) var(--ease-standard);
+}
+.button-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.button.primary { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.button.muted, .button.text { border-color: transparent; background: transparent; padding-inline: var(--space-2); }
+.button.small { min-height: var(--control-h-sm); padding-inline: var(--space-3); font-size: var(--fs-subhead); }
+/* Compact visual height, full 44px hit area. */
+.button.small::before { content: ''; position: absolute; inset: -4px 0; }
+.button.wide { width: 100%; }
+.button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.button:not(:disabled):active { transform: scale(.98); background-color: var(--fill-strong); }
+.button.primary:not(:disabled):active { background-color: var(--action-hover); }
+.button:disabled, .button[aria-disabled='true'] { opacity: .4; cursor: default; transform: none; color: var(--ink); }
+.button.primary:disabled { color: var(--paper); }
+.button[aria-busy='true'] { cursor: progress; opacity: .72; }
+@media (hover: hover) and (pointer: fine) {
+  .button:not(:disabled):hover { background-color: var(--fill-strong); }
+  .button.primary:not(:disabled):hover { background-color: var(--action-hover); border-color: var(--action-hover); }
+  .button:is(.muted, .text):not(:disabled):hover { background-color: var(--hover-surface); }
+}
+
+/* Text action: inline, no chrome. .subtle for secondary-weight links. */
+.text-button, .text-action, .home-detail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--fs-subhead);
+  font-weight: var(--fw-medium);
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) ease-out, color var(--dur-fast) ease-out;
+}
+.text-button.subtle, .text-action, .home-detail-link { color: var(--secondary); }
+.text-button > svg, .text-action > svg, .home-detail-link > svg { color: var(--muted); }
+.text-button:not(:disabled):active, .text-action:active, .home-detail-link:active { background-color: var(--press-surface); }
+@media (hover: hover) and (pointer: fine) {
+  .text-button:not(:disabled):hover, .text-action:hover, .home-detail-link:hover { background-color: var(--hover-surface); color: var(--ink); }
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--radius-full);
+  color: var(--ink);
+  transition: background-color var(--dur-fast) ease-out, transform var(--dur-fast) var(--ease-standard);
+}
+.icon-button svg { width: var(--icon-md); height: var(--icon-md); }
+.icon-button:not(:disabled):active { background-color: var(--press-surface); transform: scale(.94); }
+@media (hover: hover) and (pointer: fine) {
+  .icon-button:not(:disabled):hover { background-color: var(--hover-surface); }
+}
+
+/* ---------- Segmented control (tabs or exclusive choice) ---------- */
+.segmented {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+.segmented > button {
+  min-width: 76px;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border-radius: 10px;
+  color: var(--secondary);
+  font-size: var(--fs-subhead);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) ease-out, color var(--dur-fast) ease-out, box-shadow var(--dur-fast) ease-out;
+}
+.segmented > button:is([aria-selected='true'], [aria-pressed='true']) {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.segmented > button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) {
+  .segmented > button:not([aria-selected='true']):not([aria-pressed='true']):hover { color: var(--ink); }
+}
+
+/* ---------- Section heading ---------- */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+}
+.section-head h2 {
+  margin: 0;
+  font-size: var(--fs-headline);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-title);
+  letter-spacing: -.01em;
+}
+.section-head h2 small { color: var(--muted); font-size: var(--fs-footnote); font-weight: var(--fw-regular); letter-spacing: 0; margin: 0; }
+.section-head-actions { display: flex; align-items: center; gap: var(--space-1); }
+
+/* ---------- Grouped list (Settings style) ---------- */
+.list-group {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--sheet);
+}
+.list-group > .row {
+  position: relative;
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 0;
+}
+.list-group > .row + .row::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--list-inset, var(--space-4));
+  height: 1px;
+  background: var(--line);
+}
+.list-group:has(.row-icon) { --list-inset: 52px; }
+.list-group-title {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-4);
+  color: var(--secondary);
+  font-size: var(--fs-footnote);
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
+}
+
+.surface {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--sheet);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:not(:disabled):active, .icon-button:not(:disabled):active { transform: none; }
+}

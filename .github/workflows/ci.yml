@@ -1,0 +1,44 @@
+name: Shadow checks and deployment
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shadow-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Shadow and publish main
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify services and native storage
+        run: |
+          npm test
+          npm --prefix mobile test
+      - name: Build production assets
+        run: npm run build
+      - name: Verify browser flows
+        run: npm run test:mobile
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+      - name: Publish verified main to Aliyun
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          SHADOW_DEPLOY_SSH_KEY: ${{ secrets.SHADOW_DEPLOY_SSH_KEY }}
+          SHADOW_DEPLOY_HOST: ${{ vars.SHADOW_DEPLOY_HOST }}
+        run: bash deploy/ci-publish.sh

@@ -1,0 +1,72 @@
+.funds-ledger, .ledger-start { max-width: 48rem; margin-inline: auto; }
+.funds-ledger { font-variant-numeric: tabular-nums; }
+.ledger-start { padding: 24px 0; border-block: 1px solid var(--line); }
+.ledger-start h2 { margin: 16px 0 5px; font-size: 1.2rem; }
+.ledger-start p { margin: 0 0 20px; color: var(--secondary); }
+.ledger-account { padding: 10px 0 21px; border-block: 1px solid var(--line); }
+.ledger-balance-label, .ledger-account-foot, .ledger-month, .ledger-list-title,
+.ledger-breakdown summary, .ledger-adjustment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ledger-balance-label span, .ledger-balance-label button, .ledger-breakdown summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ledger-balance-label span { font-size: .9rem; font-weight: 610; }
+.ledger-balance-label button, .ledger-row-actions button {
+  min-height: 44px;
+  color: var(--secondary);
+  font-size: .85rem;
+}
+.ledger-balance-label button:hover, .ledger-row-actions button:hover { text-decoration: underline; }
+.ledger-balance { display: block; font-size: 2.35rem; line-height: 1.15; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.ledger-account-foot { margin-top: 14px; }
+.ledger-account-foot p, .ledger-list-title span, .ledger-month button:disabled, .ledger-breakdown summary span,
+.ledger-day h3, .ledger-entry-copy small, .ledger-empty { color: var(--muted); }
+.ledger-account-foot p { font-size: .83rem; line-height: 1.6; margin: 0; }
+.ledger-account-foot .button { flex-shrink: 0; }
+.ledger-month { margin-top: 18px; }
+.ledger-month h2, .ledger-list-title h2 { margin: 0; font-size: 1.08rem; }
+.ledger-month > div { display: flex; }
+.ledger-month button { width: 44px; height: 44px; display: grid; place-items: center; }
+.ledger-month button:first-child svg { transform: rotate(180deg); }
+.ledger-month button:disabled { opacity: .44; }
+.ledger-month button:not(:disabled):hover, .ledger-entry summary:hover { background: var(--surface); }
+.ledger-totals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 5px 0 0; padding: 13px 0 17px; border-block: 1px solid var(--line); gap: 8px; }
+.ledger-totals dt { font-size: .81rem; color: var(--secondary); }
+.ledger-totals dd { margin: 5px 0 0; font-size: 1.15rem; font-weight: 630; overflow-wrap: anywhere; }
+.ledger-breakdown { border-bottom: 1px solid var(--line); }
+.ledger-breakdown summary { min-height: 44px; font-size: .85rem; }
+.funds-ledger summary { cursor: pointer; list-style: none; }
+.funds-ledger summary::-webkit-details-marker { display: none; }
+.funds-ledger details[open] > summary svg { transform: rotate(180deg); }
+.funds-ledger ul { list-style: none; margin: 0; padding: 0; }
+.ledger-breakdown ul { padding-bottom: 10px; }
+.ledger-breakdown li { display: grid; grid-template-columns: 3.5rem 1fr auto; align-items: center; gap: 12px; padding-block: 5px; font-size: .85rem; }
+.ledger-breakdown progress { width: 100%; height: 4px; accent-color: var(--ink); }
+.ledger-list-title { margin: 28px 0 12px; }
+.ledger-list-title span, .ledger-day h3 { font-size: .8rem; }
+.ledger-day h3 { margin: 14px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-weight: 540; }
+.ledger-entry, .ledger-adjustment { border-bottom: 1px solid var(--line); }
+.ledger-entry summary { display: flex; align-items: center; gap: 8px; min-height: 51px; padding: 9px 0; }
+.ledger-entry-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ledger-entry-copy strong { font-size: .93rem; font-weight: 600; }
+.ledger-entry-copy small { display: block; margin-top: 2px; font-size: .81rem; }
+.ledger-entry b { font-size: .96rem; }
+.ledger-entry svg { color: var(--muted); }
+.ledger-adjustment { min-height: 43px; padding-right: 22px; font-size: .84rem; color: var(--secondary); }
+.ledger-row-actions { display: flex; justify-content: flex-end; gap: 22px; }
+.ledger-empty { margin: 15px 0; font-size: .9rem; }
+.ledger-choices { padding: 0; border: 0; min-width: 0; }
+.ledger-choices legend { margin-bottom: 5px; }
+.ledger-choices > div { display: flex; gap: 4px 6px; flex-wrap: wrap; }
+.ledger-choices label { position: relative; display: inline-flex; cursor: pointer; align-items: center; min-height: 44px; }
+.field.ledger-choices input[type='radio'] { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+.ledger-choices label span { padding: 6px 13px; border: 1px solid var(--line); border-radius: 9px; font-size: .89rem; }
+.ledger-choices input:checked + span { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.ledger-choices input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
+.ledger-choices label:hover span { border-color: var(--ink); }

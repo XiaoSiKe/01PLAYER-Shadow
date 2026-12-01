@@ -1,0 +1,6 @@
+.task-batch, .task-batch fieldset { display:grid; gap:.65rem; min-width:0; }
+.task-batch { margin:1rem 0; }
+.task-batch fieldset { border:1px solid currentColor; border-radius:.6rem; padding:.75rem; }
+.task-batch label { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.task-batch input:not([type=checkbox]), .task-batch .choice-trigger { min-width:0; max-width:100%; flex:1; font:inherit; }
+.task-batch small { overflow-wrap:anywhere; }

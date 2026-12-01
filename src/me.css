@@ -1,0 +1,96 @@
+/* 我的 (personal hub). Tokens: ui-system.css */
+.me { display: grid; gap: var(--space-5); margin-bottom: var(--space-2); }
+.me-profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+.me-avatar {
+  width: 72px;
+  height: 72px;
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--fill);
+  transition: background-color var(--dur-fast) ease-out, transform var(--dur-fast) var(--ease-standard);
+}
+.me-avatar .avatar-personal { display: block; width: 100%; height: 100%; }
+.me-avatar:active { transform: scale(.96); }
+.me-avatar:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.me-profile-copy { min-width: 0; }
+.me-profile-copy h2 {
+  margin: 0;
+  font-size: var(--fs-title-2);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-title);
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+.me-profile-copy p {
+  margin: 2px 0 0;
+  color: var(--secondary);
+  font-size: var(--fs-subhead);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.me-bio {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.me-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--sheet);
+}
+.me-stats > div { min-width: 0; padding: var(--space-3) var(--space-4); }
+.me-stats > div + div { border-left: 1px solid var(--line); }
+.me-stats dt { color: var(--secondary); font-size: var(--fs-caption); font-weight: var(--fw-medium); white-space: nowrap; }
+.me-stats dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-title-3);
+  font-weight: var(--fw-semibold);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.me-stats small {
+  margin: 0 2px 0 1px;
+  color: var(--secondary);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+}
+.me-today {
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--sheet);
+}
+.me-today .home-checkin { padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+.me-today .focus-timer { padding: var(--space-3) 0 var(--space-4); border: 0; }
+.me-today .focus-timer .section-line { min-height: var(--control-h); }
+.me-today .focus-timer .section-line h2 { font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.me-hub .list-group-title, .me-hub .hub-title { margin-top: 0; }
+.me-logout { display: flex; width: 100%; margin-top: var(--space-6); color: var(--secondary); }
+@media (max-width: 359px) {
+  .me-profile { grid-template-columns: auto minmax(0, 1fr); }
+  .me-profile > .button { grid-column: 1 / -1; justify-self: start; }
+  .me-stats > div { padding-inline: var(--space-3); }
+}
+@media (min-width: 700px) {
+  .me-avatar { width: 88px; height: 88px; }
+  .me-profile-copy h2 { font-size: var(--fs-title-1); }
+}
+
+/* Keep the personal hub useful at a glance; expand focus when needed. */
+.me-focus > summary { display:flex; align-items:center; gap:var(--space-2); min-height:56px; cursor:pointer; list-style:none; font-size:var(--fs-body); font-weight:var(--fw-semibold); }
+.me-focus > summary::-webkit-details-marker { display:none; }
+.me-focus > summary small { margin-left:auto; color:var(--secondary); font-size:var(--fs-footnote); font-weight:var(--fw-regular); }
+.me-focus > summary > svg:last-child { color:var(--muted); transition:transform var(--dur-fast) var(--ease-standard); }
+.me-focus[open] > summary > svg:last-child { transform:rotate(90deg); }
+.me-focus > summary:focus-visible { outline:2px solid var(--ink); outline-offset:2px; border-radius:var(--radius-sm); }
+@media(prefers-reduced-motion:reduce) { .me-focus > summary > svg:last-child { transition:none; } }

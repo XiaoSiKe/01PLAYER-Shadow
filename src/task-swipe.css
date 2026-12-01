@@ -1,0 +1,42 @@
+.task-swipe-row {
+  position: relative;
+  touch-action: pan-y pinch-zoom;
+}
+/* Set from TaskSwipeRow by pointer handlers, never by a React render. */
+.task-swipe-row[data-swipe] { overflow: clip; user-select: none; -webkit-user-select: none; }
+.task-swipe-row[data-swipe] > :not(.task-swipe-indicator) {
+  translate: var(--task-shift, 0px) 0;
+  will-change: translate;
+}
+.task-swipe-row[data-swipe="settle"] > :not(.task-swipe-indicator) {
+  transition: translate 220ms cubic-bezier(.3, 1.25, .5, 1);
+}
+.task-swipe-indicator {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-inline-start: 12px;
+  visibility: hidden;
+  clip-path: inset(0 calc(100% - var(--task-shift, 0px)) 0 0);
+  color: var(--secondary);
+  background: var(--press-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.task-swipe-row[data-swipe] > .task-swipe-indicator { visibility: visible; }
+.task-swipe-row[data-swipe="settle"] > .task-swipe-indicator {
+  transition: clip-path 220ms cubic-bezier(.3, 1.25, .5, 1), background-color 120ms ease-out, color 120ms ease-out;
+}
+.task-swipe-row[data-ready] > .task-swipe-indicator { color: var(--paper); background: var(--ink); }
+.task-swipe-label[data-phase="ready"],
+.task-swipe-row[data-ready] .task-swipe-label[data-phase="hint"] { display: none; }
+.task-swipe-row[data-ready] .task-swipe-label[data-phase="ready"] { display: inline; }
+.task-swipe-hint { display: none; margin: 0; }
+@media (any-pointer: coarse) {
+  .task-swipe-hint { display: inline; color: var(--muted); font-size: 12px; }
+}

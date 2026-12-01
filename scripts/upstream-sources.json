@@ -1,0 +1,100 @@
+[
+  {
+    "name": "DeepSeek Harness",
+    "type": "dsh",
+    "repo": "deepseek-ai/deepseek-harness",
+    "file": "package.json",
+    "pattern": "\"@deepseek-ai/dsh-agent\"\\s*:\\s*\"([^\"]+)"
+  },
+  {
+    "name": "Prometheus 监控服务",
+    "type": "release",
+    "repo": "prometheus/prometheus",
+    "file": "deploy/monitoring/compose.yaml",
+    "pattern": "image:\\s*prom/prometheus:v([0-9.]+)"
+  },
+  {
+    "name": "Grafana OSS 看板",
+    "type": "release",
+    "repo": "grafana/grafana",
+    "file": "deploy/monitoring/compose.yaml",
+    "pattern": "image:\\s*grafana/grafana:([0-9.]+)"
+  },
+  {
+    "name": "Node.js",
+    "type": "node",
+    "file": ".nvmrc",
+    "pattern": "([0-9.]+)"
+  },
+  {
+    "name": "Gradle",
+    "type": "gradle",
+    "file": "mobile/android/gradle/wrapper/gradle-wrapper.properties",
+    "pattern": "gradle-([0-9.]+)-",
+    "optionalFile": true
+  },
+  {
+    "name": "飞书 CLI",
+    "type": "release",
+    "repo": "larksuite/cli",
+    "file": "deploy/飞书知识库接入.md",
+    "pattern": "按 v([0-9.]+) 验证"
+  },
+  {
+    "name": "llama.cpp 测试运行时",
+    "type": "release",
+    "repo": "ggml-org/llama.cpp",
+    "file": "验收数据/真实模型课表待办-2026-11-30.json",
+    "pattern": "\"build\"\\s*:\\s*\"(b[0-9]+)"
+  },
+  {
+    "name": "X-ASR 权重",
+    "type": "model",
+    "repo": "GilgameshWind/X-ASR-zh-en",
+    "file": "server/voice/install.py",
+    "pattern": "([a-f0-9]{40})/README.md"
+  },
+  {
+    "name": "Qwen3 测试权重",
+    "type": "model",
+    "repo": "Qwen/Qwen3-4B-GGUF",
+    "file": "验收数据/真实模型课表待办-2026-11-30.json",
+    "pattern": "GGUF/tree/([a-f0-9]{40})"
+  },
+  {
+    "name": "GeoNames 城市数据",
+    "type": "dataset",
+    "url": "https://download.geonames.org/export/dump/cities15000.zip",
+    "file": "server/data/README.md",
+    "pattern": "GeoNames 的 ([0-9-]+)"
+  },
+  {
+    "name": "GeoNames 行政区划",
+    "type": "dataset",
+    "url": "https://download.geonames.org/export/dump/admin1CodesASCII.txt",
+    "file": "server/data/README.md",
+    "pattern": "GeoNames 的 ([0-9-]+)"
+  },
+  {
+    "name": "城市索引构建 opencc",
+    "type": "python",
+    "repo": "opencc-python-reimplemented",
+    "file": "server/data/README.md",
+    "pattern": "opencc-python-reimplemented==([0-9.]+)"
+  },
+  {
+    "name": "Android 可选 JSC 引擎",
+    "type": "maven",
+    "repo": "io/github/react-native-community/jsc-android",
+    "file": "mobile/android/app/build.gradle",
+    "pattern": "def jscFlavor = 'io\\.github\\.react-native-community:jsc-android:([^']+)'",
+    "optionalFile": true
+  },
+  {
+    "name": "A2A 空间教练协议",
+    "type": "release",
+    "repo": "a2aproject/A2A",
+    "file": "设计/零一玩家 Shadow｜待办体验与薄客户端改造研究.md",
+    "pattern": "a2a-protocol\\.org/v(\\d+\\.\\d+\\.\\d+)/specification"
+  }
+]

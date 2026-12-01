@@ -1,0 +1,16 @@
+{
+  "platforms": [
+    "android",
+    "apple"
+  ],
+  "android": {
+    "modules": [
+      "com.lingyiplayer.gnss.RunGnssModule"
+    ]
+  },
+  "apple": {
+    "modules": [
+      "RunProcessModule"
+    ]
+  }
+}

@@ -1,0 +1,235 @@
+.shadow-settings,
+.settings-detail {
+  max-width: 680px;
+  margin-inline: auto;
+}
+.shadow-settings section {
+  margin-top: 24px;
+}
+.shadow-settings h2 {
+  font-size: 14px;
+  color: var(--secondary);
+  margin: 0 0 8px 8px;
+}
+.settings-search,
+.settings-group button,
+.skill-row,
+.settings-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.settings-search {
+  padding: 0 12px;
+  border: 1px solid var(--strong-line);
+  background: var(--surface);
+  border-radius: 12px;
+}
+.settings-search input {
+  background: transparent;
+  border: 0;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  outline: 0;
+}
+.settings-group {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.settings-group button {
+  width: 100%;
+  min-height: 53px;
+  text-align: left;
+  padding: 8px 14px;
+}
+.settings-group button + button {
+  border-top: 1px solid var(--line);
+}
+.settings-group button small {
+  margin-left: auto;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--secondary);
+}
+.settings-group button:hover {
+  background: var(--hover-surface);
+}
+.settings-detail p {
+  color: var(--secondary);
+  margin-block: 10px;
+  line-height: 1.6;
+}
+.settings-detail label:not(.community-field) {
+  display: block;
+  margin: 14px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.settings-detail label .choice-trigger { margin-top: 6px; }
+.settings-detail :is(textarea, input:not([type='checkbox'])) {
+  display: block;
+  padding: 9px 12px;
+  margin-top: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--strong-line);
+  border-radius: 9px;
+  background: var(--paper);
+  font-size: 16px;
+  color: var(--ink);
+}
+.settings-detail textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.settings-fields {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.settings-detail label.settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.settings-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+.social-settings-site {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.social-settings-site h2 { font-size: 18px; }
+.settings-primary,
+.settings-secondary,
+.settings-link,
+.skill-row button,
+.settings-shortcuts button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.settings-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+.settings-secondary,
+.settings-shortcuts button {
+  border: 1px solid var(--line);
+}
+.settings-link,
+.skill-row button,
+.shadow-sources a {
+  color: var(--secondary);
+  text-decoration: underline;
+}
+.settings-tool {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 12px;
+}
+.settings-tool article {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.mcp-custom {
+  margin: 20px 0;
+}
+.mcp-custom h2 {
+  font-size: 18px;
+}
+.mcp-custom pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  max-height: 42vh;
+  overflow: auto;
+}
+.settings-tool article a {
+  text-decoration: underline;
+}
+.skill-row {
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.skill-row strong {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.shadow-skill-name {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding-block: 8px;
+}
+.shadow-skill-name small {
+  display: block;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+.settings-shortcuts {
+  flex-wrap: wrap;
+  margin-top: 0;
+  gap: 6px;
+}
+.settings-shortcuts button {
+  background: var(--hover-surface);
+  border-color: transparent;
+  font-size: 0.88rem;
+  font-weight: 540;
+}
+@media (hover: hover) and (pointer: fine) {
+  .settings-shortcuts button:hover { background: var(--press-surface); }
+}
+.shadow-sources a {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .shadow-settings .page-title {
+    margin-bottom: 12px;
+    font-size: 28px;
+  }
+  .shadow-settings section {
+    margin-top: 14px;
+  }
+  .shadow-settings h2 {
+    margin-bottom: 5px;
+  }
+  .settings-group button {
+    min-height: 44px;
+  }
+}
+.provider-scope {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover-surface);
+}
+.provider-scope button, .provider-advanced summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+.provider-scope button { padding: 0 16px; border-radius: 8px; color: var(--secondary); }
+.provider-scope button[aria-pressed='true'] { background: var(--paper); color: var(--ink); font-weight: 650; }
+.provider-hint { margin: 10px 0; line-height: 1.6; color: var(--secondary); font-size: 14px; }
+.provider-advanced { margin: 0 0 12px; border-bottom: 1px solid var(--line); }
+.provider-advanced summary { padding: 11px 0; font-size: 14px; color: var(--secondary); }
+.provider-advanced[open] summary { margin-bottom: 5px; }
+.provider-editor code { overflow-wrap: anywhere; }

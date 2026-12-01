@@ -1,0 +1,190 @@
+{
+  "node": "v24.16.0",
+  "sqlite": "3.53.0",
+  "perOwner": 24000,
+  "owners": 2,
+  "blocks": 5,
+  "sequentialHttpReadsPerCase": 25,
+  "results": {
+    "withoutIndex": {
+      "literal": {
+        "count": 1035,
+        "p50ms": 63.07,
+        "p95ms": 88.1,
+        "minMs": 36.87,
+        "maxMs": 88.26,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_by_due_date (owner_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX sqlite_autoindex_tasks_2 (owner_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      },
+      "goal": {
+        "count": 258,
+        "p50ms": 14.05,
+        "p95ms": 25.04,
+        "minMs": 9.38,
+        "maxMs": 27.66,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_goal (owner_id=? AND goal_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX tasks_goal (owner_id=? AND goal_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      },
+      "broad": {
+        "count": 23801,
+        "p50ms": 61.66,
+        "p95ms": 80.21,
+        "minMs": 40.1,
+        "maxMs": 80.69,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_by_due_date (owner_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX sqlite_autoindex_tasks_2 (owner_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      },
+      "missing": {
+        "count": 0,
+        "p50ms": 60.45,
+        "p95ms": 86.42,
+        "minMs": 36.24,
+        "maxMs": 89.93,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_by_due_date (owner_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX sqlite_autoindex_tasks_2 (owner_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      }
+    },
+    "withIndex": {
+      "literal": {
+        "count": 1035,
+        "p50ms": 16.42,
+        "p95ms": 31.24,
+        "minMs": 13.36,
+        "maxMs": 31.61,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_search_titles (owner_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX sqlite_autoindex_tasks_2 (owner_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      },
+      "goal": {
+        "count": 258,
+        "p50ms": 6.82,
+        "p95ms": 10.7,
+        "minMs": 4.26,
+        "maxMs": 11.66,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_search_titles (owner_id=? AND goal_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX tasks_search_titles (owner_id=? AND goal_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      },
+      "broad": {
+        "count": 23801,
+        "p50ms": 26.75,
+        "p95ms": 36.76,
+        "minMs": 15.2,
+        "maxMs": 38.48,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_search_titles (owner_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX sqlite_autoindex_tasks_2 (owner_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      },
+      "missing": {
+        "count": 0,
+        "p50ms": 21.28,
+        "p95ms": 33.12,
+        "minMs": 12.68,
+        "maxMs": 33.45,
+        "plan": [
+          [
+            "SEARCH tasks USING INDEX tasks_search_titles (owner_id=?)"
+          ],
+          [
+            "SEARCH tasks USING INDEX sqlite_autoindex_tasks_2 (owner_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH r USING INDEX practice_reviews_practice (owner_id=? AND practice_id=?)",
+            "SEARCH a USING INDEX sqlite_autoindex_activities_1 (id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        ]
+      }
+    }
+  }
+}

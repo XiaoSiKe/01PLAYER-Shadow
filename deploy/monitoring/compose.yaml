@@ -1,0 +1,57 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/run/player-prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.listen-address=${PROM_LISTEN}
+    volumes:
+      - prometheus-data:/prometheus
+      - type: bind
+        source: ${PROM_CONFIG_DIR}
+        target: /run/player-prometheus
+        read_only: true
+      - type: bind
+        source: ./alerts.yml
+        target: /etc/prometheus/shadow-alerts.yml
+        read_only: true
+    labels:
+      org.01player.target: ${SCRAPE_TARGET}
+      org.01player.rules-version: ${PROM_CONFIG_VERSION}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:${PROM_INTERNAL_PORT}/-/ready"]
+      timeout: 4s
+      interval: 5s
+      retries: 24
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    labels:
+      org.01player.dashboard-version: ${GRAFANA_CONFIG_VERSION}
+    environment:
+      GF_SERVER_HTTP_ADDR: ${GRAFANA_BIND}
+      GF_SERVER_HTTP_PORT: ${GRAFANA_INTERNAL_PORT}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/player-grafana/admin-password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      SHADOW_PROMETHEUS_URL: ${DATASOURCE_URL}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - type: bind
+        source: ${GRAFANA_CONFIG_DIR}
+        target: /run/player-grafana
+        read_only: true
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/shadow-dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:${GRAFANA_INTERNAL_PORT}/api/health"]
+      timeout: 4s
+      interval: 5s
+      retries: 36
+volumes:
+  prometheus-data:
+  grafana-data:

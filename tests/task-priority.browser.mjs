@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { launchBrowser } from './browser.mjs';
+import { choose } from './choices.mjs';
+import { createSuite } from '../server/api.mjs';
+import { serveAssets } from '../server/static.mjs';
+import { playerBuild } from '../server/paths.mjs';
+
+test('桌面输入多项待办，手机勾选与改级，两端同时确认只写入一次', {timeout:30000}, async t => {
+  const dir=await mkdtemp(join(tmpdir(),'shadow-priority-'));
+  const suite=createSuite({env:{PLAYER_DATA_DIR:dir}}), assets=serveAssets(playerBuild);
+  const server=createServer((req,res)=>suite.handle(req,res,()=>assets(req.url==='/player/' ? '/index.html' : req.url.slice(7),req,res)));
+  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+  const origin='http://127.0.0.1:'+server.address().port;
+  t.after(async()=>{server.closeAllConnections();await new Promise(ok=>server.close(ok));suite.close();await rm(dir,{recursive:true,force:true});});
+  const browser=await launchBrowser();
+  t.after(()=>browser.close());
+  const pc=await browser.newContext(), phone=await browser.newContext({viewport:{width:360,height:700},isMobile:true,hasTouch:true});
+  const post=(client,path,data)=>client.request.post(origin+'/api/'+path,{data,headers:{origin,'X-Community-Request':'1',
+    'X-Player-Request':'1','Idempotency-Key':randomUUID()}});
+  const credentials={name:'排序验收',email:randomUUID()+'@example.test',password:randomUUID()};
+  assert.ok((await post(pc,'community/register',credentials)).ok());
+  assert.ok((await post(phone,'community/login',credentials)).ok());
+  const desktop=await pc.newPage(), mobile=await phone.newPage();
+  desktop.setDefaultTimeout(5000);mobile.setDefaultTimeout(5000);
+  await desktop.goto(origin+'/player/#today');
+  await desktop.getByRole('heading',{name:credentials.name,exact:true}).waitFor();
+  await desktop.getByLabel('给 Shadow 发消息').fill('帮我整理今天的待办：有空再买绘图纸；必须交实验报告；整理参考书。');
+  await desktop.getByRole('button',{name:'发送',exact:true}).click();
+  await desktop.getByRole('form',{name:'核对待办清单'}).waitFor();
+  await mobile.goto(desktop.url());
+  const preview=mobile.getByRole('form',{name:'核对待办清单'});
+  await preview.getByLabel('保存第 3 项').uncheck();
+  await preview.getByLabel('待办内容').first().fill('买一包绘图纸');
+  await choose(preview.getByRole('combobox',{name:'第 1 项优先级'}),'普通');
+  let peerStatus;
+  await mobile.route('**/shadow/accept',async route=>{
+    const [first,peer]=await Promise.all([route.fetch(),post(pc,'player/v1/shadow/accept',route.request().postDataJSON())]);
+    peerStatus=peer.status();
+    await route.fulfill({response:first});
+  },{times:1});
+  await preview.getByRole('button',{name:'确认保存 2 项待办'}).click();
+  await mobile.getByRole('region',{name:'已保存的待办'}).waitFor();
+  assert.equal(peerStatus,200);
+  const page=await (await pc.request.get(origin+'/api/player/v1/tasks?view=today&group=today')).json();
+  assert.deepEqual(page.groups[0].items.map(row=>[row.title,row.priority]),[['交实验报告',0],['买一包绘图纸',1]]);
+});
