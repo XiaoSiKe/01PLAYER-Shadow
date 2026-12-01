@@ -62,7 +62,7 @@ function Login({ onSuccess, close, demo, expired }) {
       busy={busy}
       className="login-dialog"
     >
-      <p className="hint login-account-hint">账号密码与「零一玩家空间」通用</p>
+      <p className="hint login-account-hint">使用本站的零一玩家 Shadow 账号登录</p>
       {expired && <p className="hint" role="status">登录状态已失效，请重新登录后继续。</p>}
       <form onSubmit={submit}>
         {mode === 'register' && (
