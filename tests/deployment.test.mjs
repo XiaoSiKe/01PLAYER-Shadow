@@ -24,6 +24,10 @@ test('发布只携带 Git 源码与构建结果；SSH 私钥和本机实例不�
   run('git', ['add', 'server'], source);
   run('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.test', 'commit', '-qm', 'source'], source);
   const revision = run('git', ['rev-parse', 'HEAD'], source).trim();
+  const origin = join(root, 'origin.git');
+  run('git', ['init', '--bare', '-q', origin], source);
+  run('git', ['remote', 'add', 'origin', origin], source);
+  run('git', ['push', '-q', 'origin', 'HEAD:refs/heads/main'], source);
   writeFileSync(join(bin, 'ssh'), '#!/bin/sh\ncat > "$CAPTURE_ARCHIVE"\nprintf "%s\\n" "$@" > "$CAPTURE_ARGS"\n', { mode: 0o755 });
   const archive = join(root, 'release.tgz');
   const args = join(root, 'args');
@@ -31,7 +35,7 @@ test('发布只携带 Git 源码与构建结果；SSH 私钥和本机实例不�
   mkdirSync(temporary);
   const env = {
     ...process.env, PATH: bin + ':' + process.env.PATH, TMPDIR: temporary,
-    GITHUB_SHA: revision, SHADOW_DEPLOY_HOST: 'host.example.test',
+    GITHUB_SHA: revision, GITHUB_REF: 'refs/heads/main', SHADOW_DEPLOY_HOST: 'host.example.test',
     SHADOW_DEPLOY_SSH_KEY: 'PRIVATE DEPLOYMENT FIXTURE', CAPTURE_ARCHIVE: archive, CAPTURE_ARGS: args,
   };
   run('bash', [publisher], source, { env });
@@ -45,6 +49,12 @@ test('发布只携带 Git 源码与构建结果；SSH 私钥和本机实例不�
   rmSync(archive);
   assert.throws(() => run('bash', [publisher], source, { env: { ...env, GITHUB_SHA: 'invalid' }, stdio: 'pipe' }));
   assert.equal(existsSync(archive), false);
+
+  run('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.test', 'commit', '--allow-empty', '-qm', 'new main'], source);
+  run('git', ['push', '-q', 'origin', 'HEAD:refs/heads/main'], source);
+  run('git', ['checkout', '-q', revision], source);
+  assert.throws(() => run('bash', [publisher], source, { env, stdio: 'pipe' }), /outdated main revision/);
+  assert.equal(existsSync(archive), false, 'outdated main must stop before producing or sending an archive');
 });
 
 test('Git 保留平台源码，排除实例、签名、私有配置和个人导出', t => {
