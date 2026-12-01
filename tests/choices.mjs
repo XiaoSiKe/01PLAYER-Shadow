@@ -6,8 +6,16 @@ export async function choose(trigger, name) {
     element.focus();
     return true;
   })) {
-    await trigger.selectOption({ label: name });
-    return;
+    try {
+      await trigger.selectOption({ label: name });
+      return;
+    } catch (error) {
+      // Playwright resolves the locator again for its next action. Enhancement
+      // may have completed between the two protocol calls; use the visible
+      // replacement, while preserving every other selection failure.
+      if (!/not a <select>|detached/i.test(error.message) ||
+          await trigger.evaluate(element => element.tagName !== 'BUTTON')) throw error;
+    }
   }
   await trigger.click();
   const menu = trigger.page().getByRole('listbox');
