@@ -5,7 +5,7 @@ set -euo pipefail
 revision=${BASH_REMATCH[1]}
 base=/opt/01player-shadow
 node=/opt/node-v24.16.0-linux-x64/bin/node
-export PATH=/opt/node-v24.16.0-linux-x64/bin:/usr/bin:/bin
+export PATH=/opt/node-v24.16.0-linux-x64/bin:/usr/sbin:/usr/bin:/sbin:/bin
 exec 9>/run/lock/01player-shadow-release.lock
 flock -n 9 || { echo 'A Shadow release is already running' >&2; exit 1; }
 stage=$(mktemp -d "$base/releases/.incoming.XXXXXXXX")
@@ -43,15 +43,27 @@ PY
 for required in package.json package-lock.json dist/index.html server/start.mjs server/maintenance.mjs; do
   [[ -f "$stage/$required" ]] || { echo "Missing $required" >&2; exit 1; }
 done
+function healthy() {
+  systemctl is-active --quiet 01player-shadow && \
+    curl --fail --silent --max-time 2 http://127.0.0.1:4186/api/community/health > /dev/null && \
+    curl --fail --silent --max-time 2 http://127.0.0.1:4186/player/ > /dev/null
+}
+previous=$(readlink -f "$base/current" || true)
+destination="$base/releases/$revision"
+if [[ -e "$destination" ]]; then
+  if [[ "$previous" == "$destination" ]] && healthy; then
+    echo "Shadow already deployed and healthy: $revision"
+    exit 0
+  fi
+  echo 'Revision already installed but is not the healthy current release' >&2
+  exit 1
+fi
 chown -R 01player-shadow:01player-shadow "$stage"
 runuser -u 01player-shadow -- bash -c 'cd "$1"; npm ci --omit=dev --ignore-scripts --no-audit --no-fund' -- "$stage"
-previous=$(readlink -f "$base/current" || true)
 if [[ -n "$previous" && -f "$previous/server/maintenance.mjs" ]]; then
   runuser -u 01player-shadow -- env PLAYER_DATA_DIR=/var/lib/01player-shadow/personal \
     "$node" "$previous/server/maintenance.mjs" backup
 fi
-destination="$base/releases/$revision"
-[[ ! -e "$destination" ]] || { echo 'Revision already installed' >&2; exit 1; }
 printf '%s\n' "$revision" > "$stage/REVISION"
 mv -- "$stage" "$destination"
 stage=''
@@ -59,9 +71,7 @@ ln -s "$destination" "$base/.next"
 mv -Tf "$base/.next" "$base/current"
 systemctl restart 01player-shadow || true
 for attempt in {1..30}; do
-  if systemctl is-active --quiet 01player-shadow && \
-    curl --fail --silent --max-time 2 http://127.0.0.1:4186/api/community/health > /dev/null && \
-    curl --fail --silent --max-time 2 http://127.0.0.1:4186/player/ > /dev/null; then
+  if healthy; then
     echo "Shadow deployed: $revision"
     exit 0
   fi

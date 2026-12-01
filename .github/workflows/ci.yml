@@ -42,3 +42,6 @@ jobs:
           SHADOW_DEPLOY_SSH_KEY: ${{ secrets.SHADOW_DEPLOY_SSH_KEY }}
           SHADOW_DEPLOY_HOST: ${{ vars.SHADOW_DEPLOY_HOST }}
         run: bash deploy/ci-publish.sh
+      - name: Verify public HTTPS and identity isolation
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: node deploy/smoke.mjs https://shadow.01aiedu.com

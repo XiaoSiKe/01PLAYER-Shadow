@@ -58,6 +58,11 @@ test('只读体检能查出断开的外键，备份拒绝发布缺少社区身�
   assert.equal(JSON.parse(stdout).integrity, 'ok');
   assert.deepEqual(JSON.parse(stdout).pendingMigrations, []);
 
+  const alias = join(temp, 'maintenance.mjs');
+  symlinkSync(join(root, 'server/maintenance.mjs'), alias, 'file');
+  const linked = await execute(process.execPath, [alias, 'check', service.paths.database]);
+  assert.deepEqual(JSON.parse(linked.stdout), JSON.parse(stdout), '发布软链接入口也必须实际执行维护命令');
+
   service.db.exec("INSERT INTO players(id,name,timezone) VALUES('unlinked','test','UTC')");
   assert.throws(() => snapshot(service.paths, service.db), /缺少对应社区身份/);
   service.db.exec("PRAGMA foreign_keys=OFF; INSERT INTO tasks(id,owner_id,title,status,created_at,updated_at) VALUES('orphan','missing','test','open','2026','2026'); PRAGMA foreign_keys=ON");
