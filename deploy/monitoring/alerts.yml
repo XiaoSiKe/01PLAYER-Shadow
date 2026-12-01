@@ -1,0 +1,59 @@
+groups:
+  - name: shadow-operations
+    rules:
+      - alert: ShadowServiceDown
+        expr: up{job="shadow"} == 0
+        for: 30s
+        labels: {suite: 01player, severity: critical}
+        annotations:
+          summary: Shadow 指标端点不可达
+          description: 连续 30 秒抓取失败。检查 Shadow 进程、监听端口和抓取授权。
+      - alert: ShadowSQLiteReadFailed
+        expr: player_sqlite_probe_success{job="shadow"} == 0
+        for: 1m
+        labels: {suite: 01player, severity: critical}
+        annotations:
+          summary: 玩家数据库读取失败
+          description: 只读探针未能读取迁移记录和实例元数据。
+      - alert: ShadowSQLiteQuickCheckFailed
+        expr: player_sqlite_quick_check_success{job="shadow"} == 0
+        for: 1m
+        labels: {suite: 01player, severity: critical}
+        annotations:
+          summary: 玩家数据库完整性快检失败
+          description: 查看快检时间及探针错误，按恢复流程核验备份。
+      - alert: ShadowSampleStale
+        expr: (time() - player_ops_sample_timestamp_seconds{job="shadow"} > 300) or ((up{job="shadow"} == 1) unless on(job,instance) player_ops_sample_timestamp_seconds{job="shadow"})
+        for: 1m
+        labels: {suite: 01player, severity: warning}
+        annotations:
+          summary: 运行快照超过五分钟没有更新
+          description: 指标端点可达，需检查后台采样进程和最后完成时间。
+      - alert: ShadowDiskSpaceLow
+        expr: player_disk_available_ratio{job="shadow"} < 0.10
+        for: 5m
+        labels: {suite: 01player, severity: warning}
+        annotations:
+          summary: 玩家数据盘可用空间低于 10%
+          description: 检查数据、日志、备份和 WAL 占用。
+      - alert: ShadowBackupMissingOrOld
+        expr: (player_backup_available{job="shadow"} == 0) or (time() - player_backup_timestamp_seconds{job="shadow"} > 86400) or ((up{job="shadow"} == 1) unless on(job,instance) player_backup_available{job="shadow"})
+        for: 5m
+        labels: {suite: 01player, severity: warning}
+        annotations:
+          summary: 没有近期可辨认的本实例备份
+          description: 当前目录的匹配备份缺失、状态不明或超过 24 小时。
+      - alert: ShadowHTTPServerErrors
+        expr: sum by (instance,job) (increase(player_http_requests_total{job="shadow",outcome="5xx"}[5m])) >= 5
+        for: 1m
+        labels: {suite: 01player, severity: warning}
+        annotations:
+          summary: 五分钟内至少五次服务端错误
+          description: 在运行看板按请求类别查看失败数量与处理时延。
+      - alert: ShadowUpstreamScanErrors
+        expr: player_ops_last_scan_errors{job="shadow"} > 0
+        for: 5m
+        labels: {suite: 01player, severity: warning}
+        annotations:
+          summary: 最近一次上游扫描存在错误
+          description: 在运营面板核对失败来源和最后扫描时间。

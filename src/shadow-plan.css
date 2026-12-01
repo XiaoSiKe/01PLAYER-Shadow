@@ -1,0 +1,9 @@
+.shadow-plan-fields { display: grid; gap: .6rem; min-width: 0; width: 100%; }
+.shadow-plan-fields label, .shadow-job label { display: grid; gap: .25rem; font-size: .88rem; }
+.shadow-plan-fields input, .shadow-job textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: .6rem; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: .4rem; }
+.shadow-job { padding: .75rem 0; border-bottom: 1px solid currentColor; overflow-wrap: anywhere; }
+.shadow-job button, .shadow-plan-fields button, .shadow-background-open { min-height: 44px; }
+.shadow-job button { margin-right: .5rem; }
+.shadow-plan-evidence summary, .shadow-job summary { cursor: pointer; padding: .4rem 0; }
+.shadow-plan-evidence ul { padding-inline-start: 1.2rem; }
+.shadow-scheduled-result { display: grid; gap: .5rem; padding: .8rem 0; }

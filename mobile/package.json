@@ -1,0 +1,33 @@
+{
+  "name": "lingyi-player-native",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild",
+    "bundle:check": "expo export --platform all",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@turf/distance": "7.4.0",
+    "expo": "54.0.38",
+    "expo-constants": "~18.0.14",
+    "expo-crypto": "~15.0.9",
+    "expo-haptics": "~15.0.8",
+    "expo-location": "~19.0.8",
+    "expo-sqlite": "~16.0.10",
+    "expo-task-manager": "~14.0.9",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "react-native-safe-area-context": "~5.6.0",
+    "react-native-webview": "13.15.0"
+  },
+  "overrides": {
+    "glob@>=9 <14.0.2": "14.0.6",
+    "minimatch@>=7 <11.0.1": "11.0.9",
+    "image-size@>=1 <=2.0.2": "2.1.0",
+    "postcss@<8.5.23": "8.5.33"
+  }
+}

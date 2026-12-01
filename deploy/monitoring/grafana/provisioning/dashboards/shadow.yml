@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: Shadow
+    orgId: 1
+    folder: 零一玩家
+    type: file
+    disableDeletion: false
+    editable: false
+    options:
+      path: /etc/shadow-dashboards

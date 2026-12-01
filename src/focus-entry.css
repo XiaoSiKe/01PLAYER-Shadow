@@ -1,0 +1,115 @@
+.focus-entry form {
+  margin-top: 12px;
+}
+.focus-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.focus-field > span,
+.focus-link,
+.focus-goal-name {
+  font-size: var(--fs-footnote);
+  color: var(--secondary);
+}
+.focus-field input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--control-h-lg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  padding: var(--space-3) 14px;
+}
+.focus-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  overflow-wrap: anywhere;
+}
+.focus-link input {
+  accent-color: var(--ink);
+}
+.focus-start-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+.focus-start-controls .focus-field {
+  flex: 0 1 115px;
+}
+.focus-start-controls .button {
+  flex: none;
+  margin-inline-start: auto;
+}
+.focus-current-title {
+  font-size: 1.2rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.focus-goal-name {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.focus-records {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.focus-records summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.focus-records summary span {
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.focus-records ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.focus-records li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.focus-records li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+.focus-records strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.focus-records li span {
+  flex: none;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.focus-records time,
+.focus-records small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.focus-records time {
+  flex: none;
+}
+.app .focus-start-controls .button.primary {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}

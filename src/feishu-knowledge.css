@@ -1,0 +1,19 @@
+.feishu-knowledge .panel-content { display: grid; gap: .75rem; min-width: 0; }
+.feishu-knowledge .panel-content > .button { justify-self: start; }
+.feishu-knowledge .panel-content p, .feishu-library h3, .feishu-document h3 { margin: 0; }
+.feishu-knowledge .panel-content details > summary { display: list-item; padding: .3rem 0; }
+.feishu-knowledge .panel-content details code { overflow-wrap: anywhere; }
+.feishu-library > ul { list-style: none; padding: 0; margin: .4rem 0; }
+.feishu-library > ul > li { display: grid; gap: .35rem; padding: .65rem 0; border-bottom: 1px solid var(--line, #d8d8d6); overflow-wrap: anywhere; }
+.feishu-knowledge .actions { flex-wrap: wrap; }
+.feishu-document pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; max-height: 24rem; overflow-y: auto; }
+.feishu-task-optin { display: flex; align-items: center; gap: .5rem; }
+.feishu-task-optin input { width: 1.1rem; height: 1.1rem; }
+.feishu-tasks { border-top: 1px solid var(--line, #d8d8d6); padding-top: .75rem; display: grid; gap: .5rem; }
+.feishu-tasks > .button { justify-self: start; }
+.feishu-tasks .actions { align-items: center; }
+.feishu-tasks a { text-decoration: underline; text-underline-offset: .2em; }
+.feishu-reminder { display: grid; gap: 1rem; min-width: 0; }
+.feishu-reminder p { margin: 0; overflow-wrap: anywhere; }
+.feishu-reminder pre { margin: 0; border-left: 2px solid currentColor; padding-left: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.feishu-reminder .actions { flex-wrap: wrap; }

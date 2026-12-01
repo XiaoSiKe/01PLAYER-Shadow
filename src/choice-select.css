@@ -1,0 +1,114 @@
+button.choice-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+  min-height: var(--control-h-lg);
+  padding: var(--space-2) 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+button.choice-trigger.choice-trigger--inline {
+  display: inline-flex;
+  justify-content: flex-start;
+  gap: 5px;
+  width: auto;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--secondary);
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.choice-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-chevron { display: inline-flex; flex: none; color: var(--muted); }
+button.choice-trigger[aria-expanded='true'] { border-color: var(--secondary); }
+.choice-trigger[aria-expanded='true'] .choice-chevron { transform: rotate(180deg); }
+button.choice-trigger.choice-trigger--inline[aria-expanded='true'] { background: var(--hover-surface); color: var(--ink); }
+@media (hover: hover) {
+  button.choice-trigger:hover:not(:disabled) { border-color: var(--secondary); background: var(--hover-surface); }
+}
+button.choice-trigger:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button.choice-trigger:disabled { color: var(--muted); opacity: .55; cursor: default; }
+
+.choice-positioner {
+  --choice-surface: #222222;
+  --choice-selected: #323232;
+  --choice-hover: #3c3c3c;
+  --choice-border: #484848;
+  z-index: 120;
+  width: max-content;
+  min-width: min(max(var(--anchor-width), 10rem), var(--available-width));
+  max-width: min(max(var(--anchor-width), 24rem), var(--available-width));
+  color: var(--ink);
+}
+.choice-positioner--inline { min-width: min(14rem, var(--available-width)); }
+html[data-theme='light'] .choice-positioner {
+  --choice-surface: #fff;
+  --choice-selected: #f0f0ee;
+  --choice-hover: #e8e8e6;
+  --choice-border: #d3d3d1;
+}
+.choice-popup {
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--choice-border);
+  border-radius: 13px;
+  background: var(--choice-surface);
+  box-shadow: 0 7px 22px rgb(0 0 0 / 16%);
+  outline: none;
+}
+.choice-list {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  max-height: min(21rem, calc(var(--available-height) - 2px));
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 5px;
+  scrollbar-width: thin;
+  outline: none;
+}
+.choice-option {
+  box-sizing: border-box;
+  min-height: 44px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  gap: 14px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: .94rem;
+  font-weight: 480;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.choice-option-copy { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.choice-option-copy small { color: var(--muted); font-size: .8rem; font-weight: 400; line-height: 1.4; }
+.choice-option[data-selected] { background: var(--choice-selected); font-weight: 620; }
+.choice-option[data-highlighted]:not([data-disabled]) { background: var(--choice-hover); }
+.choice-option:focus-visible { outline: 1px solid var(--strong-line); outline-offset: -1px; }
+.choice-option[data-disabled] { opacity: .55; cursor: default; }
+.choice-check { display: grid; place-items: center; }
+.choice-group { display: grid; gap: 2px; }
+.choice-group + .choice-group { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.choice-group-name { padding: 7px 11px 3px; color: var(--muted); font-size: .77rem; line-height: 1.4; overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+  .choice-popup, .choice-trigger { border-color: ButtonText; }
+  .choice-option[data-highlighted] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

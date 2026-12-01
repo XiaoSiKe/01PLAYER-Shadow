@@ -1,0 +1,15 @@
+
+
+.course-week-range {
+  margin: 12px 0 6px;
+  font-size: 1.05rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.course-week-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.course-week-day h3 {
+  margin: 18px 0 0;
+  color: var(--secondary);
+  font-size: 0.9rem;
+  font-weight: 650;
+}

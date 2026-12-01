@@ -1,0 +1,7 @@
+# Host networking gives the collector access to a host service bound only to loopback.
+# The server commands bind both monitoring listeners to 127.0.0.1 in this mode.
+services:
+  prometheus:
+    network_mode: host
+  grafana:
+    network_mode: host

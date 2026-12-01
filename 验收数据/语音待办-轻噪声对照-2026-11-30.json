@@ -1,0 +1,1272 @@
+{
+  "method": "One unmeasured warm-up then one measured homepage replay per file and model. Original and +20dB-SNR seeded low-pass noise use identical speech. TTS offsets use clean 20ms RMS threshold -40dBFS; human offsets are independent prior Silero VAD annotations.",
+  "os": "macOS-15.7.5-x86_64-i386-64bit-Mach-O",
+  "samples": [
+    {
+      "sample": "plan",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "13b1a344bc88d1ba1ac1fd596b64aef725bca6ae47acc86b4ab551cb1520409e",
+      "ms": "480",
+      "reference": "看看我明天的课表，找段时间画动线图，帮我拟一条明天到期的待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1134,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 1,
+      "chars": 28,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 9.7,
+      "trial": 1,
+      "firstMs": 1042,
+      "firstFromPlayMs": 1134,
+      "finalMs": 120,
+      "transcript": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的代办",
+      "correction": "将「代办」改为「待办」",
+      "corrected": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的待办"
+    },
+    {
+      "sample": "plan",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "13b1a344bc88d1ba1ac1fd596b64aef725bca6ae47acc86b4ab551cb1520409e",
+      "ms": "160",
+      "reference": "看看我明天的课表，找段时间画动线图，帮我拟一条明天到期的待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 835,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 28,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 8.4,
+      "trial": 1,
+      "firstMs": 762,
+      "firstFromPlayMs": 835,
+      "finalMs": 179,
+      "transcript": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的带版",
+      "correction": null
+    },
+    {
+      "sample": "plan",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "f5b924e4e1188cb5b3363e576d3cb352b8fa2796792a1df02305c466806e0935",
+      "ms": "160",
+      "reference": "看看我明天的课表，找段时间画动线图，帮我拟一条明天到期的待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 769,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 28,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 6.1,
+      "trial": 1,
+      "firstMs": 716,
+      "firstFromPlayMs": 769,
+      "finalMs": 170,
+      "transcript": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的带饭",
+      "correction": null
+    },
+    {
+      "sample": "plan",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "f5b924e4e1188cb5b3363e576d3cb352b8fa2796792a1df02305c466806e0935",
+      "ms": "480",
+      "reference": "看看我明天的课表，找段时间画动线图，帮我拟一条明天到期的待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1107,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 1,
+      "chars": 28,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 10.5,
+      "trial": 1,
+      "firstMs": 1029,
+      "firstFromPlayMs": 1107,
+      "finalMs": 92,
+      "transcript": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的带办",
+      "correction": null
+    },
+    {
+      "sample": "negative",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "3575aac958d59d1bade8619423a62ed9924bad1f76c53b2612b452b7da8f6a29",
+      "ms": "160",
+      "reference": "明天也许去跑步，先别给我建待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 830,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "negation": [
+          "先别"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 14,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 10.7,
+      "trial": 1,
+      "firstMs": 751,
+      "firstFromPlayMs": 830,
+      "finalMs": 283,
+      "transcript": "明天也许去跑步， 先别给我见代办",
+      "correction": null
+    },
+    {
+      "sample": "negative",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "3575aac958d59d1bade8619423a62ed9924bad1f76c53b2612b452b7da8f6a29",
+      "ms": "480",
+      "reference": "明天也许去跑步，先别给我建待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1186,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "negation": [
+          "先别"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 1,
+      "chars": 14,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 13.7,
+      "trial": 1,
+      "firstMs": 1094,
+      "firstFromPlayMs": 1186,
+      "finalMs": 136,
+      "transcript": "明天也许去跑步， 先别给我建代办",
+      "correction": "将「代办」改为「待办」",
+      "corrected": "明天也许去跑步， 先别给我建待办"
+    },
+    {
+      "sample": "negative",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "b6d85b27d8b3fb88872c26d5355ddfe19f19c898ef38fdb3a3561a0869d10ac2",
+      "ms": "480",
+      "reference": "明天也许去跑步，先别给我建待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1173,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "negation": [
+          "先别"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 14,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 17.3,
+      "trial": 1,
+      "firstMs": 1101,
+      "firstFromPlayMs": 1173,
+      "finalMs": 138,
+      "transcript": "明天也许去跑步， 先别给我建带板",
+      "correction": null
+    },
+    {
+      "sample": "negative",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "b6d85b27d8b3fb88872c26d5355ddfe19f19c898ef38fdb3a3561a0869d10ac2",
+      "ms": "160",
+      "reference": "明天也许去跑步，先别给我建待办。",
+      "onsetMs": 0,
+      "fromSpeechMs": 846,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "negation": [
+          "先别"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 14,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 13.5,
+      "trial": 1,
+      "firstMs": 766,
+      "firstFromPlayMs": 846,
+      "finalMs": 296,
+      "transcript": "明天也许去跑步， 先别给我建带板",
+      "correction": null
+    },
+    {
+      "sample": "legitimate",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "32a27e4f09e8655487f06eeed91ac036d4a967d8ed9e6604dcd8315177b3374c",
+      "ms": "480",
+      "reference": "明天请同学代办一张学生证。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1191,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "代办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 0,
+      "chars": 12,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 10.1,
+      "trial": 1,
+      "firstMs": 1105,
+      "firstFromPlayMs": 1191,
+      "finalMs": 140,
+      "transcript": "明天请同学代办一张学生证",
+      "correction": null
+    },
+    {
+      "sample": "legitimate",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "32a27e4f09e8655487f06eeed91ac036d4a967d8ed9e6604dcd8315177b3374c",
+      "ms": "160",
+      "reference": "明天请同学代办一张学生证。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1006,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "代办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 0,
+      "chars": 12,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 13.7,
+      "trial": 1,
+      "firstMs": 930,
+      "firstFromPlayMs": 1006,
+      "finalMs": 308,
+      "transcript": "明天请同学代办一张学生证",
+      "correction": null
+    },
+    {
+      "sample": "legitimate",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "9c6d55372240d3eb3af4958c7eac675bc68edc7560bbbf6ddb72fd0a15f58f88",
+      "ms": "160",
+      "reference": "明天请同学代办一张学生证。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1018,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "代办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 0,
+      "chars": 12,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 11.7,
+      "trial": 1,
+      "firstMs": 930,
+      "firstFromPlayMs": 1018,
+      "finalMs": 300,
+      "transcript": "明天请同学代办一张学生证",
+      "correction": null
+    },
+    {
+      "sample": "legitimate",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "9c6d55372240d3eb3af4958c7eac675bc68edc7560bbbf6ddb72fd0a15f58f88",
+      "ms": "480",
+      "reference": "明天请同学代办一张学生证。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1168,
+      "fieldMatches": {
+        "date": [
+          true
+        ],
+        "taskWord": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "明天"
+        ],
+        "taskWord": [
+          "代办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 0,
+      "chars": 12,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 13.6,
+      "trial": 1,
+      "firstMs": 1086,
+      "firstFromPlayMs": 1168,
+      "finalMs": 124,
+      "transcript": "明天请同学代办一张学生证",
+      "correction": null
+    },
+    {
+      "sample": "date",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "f1bad1e285c4effac1ab8d5d818c32a1b14f6670390da732498dd70bb791eac1",
+      "ms": "160",
+      "reference": "帮我新建一条周四到期的待办，不要安排在周三。",
+      "onsetMs": 0,
+      "fromSpeechMs": 993,
+      "fieldMatches": {
+        "date": [
+          true,
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "周四",
+          "周三"
+        ],
+        "negation": [
+          "不要"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 0,
+      "chars": 20,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 8,
+      "trial": 1,
+      "firstMs": 877,
+      "firstFromPlayMs": 993,
+      "finalMs": 297,
+      "transcript": "帮我新建一条周四到期的待办， 不要安排在周三",
+      "correction": null
+    },
+    {
+      "sample": "date",
+      "source": "macOS Tingting TTS",
+      "condition": "original",
+      "wavSHA256": "f1bad1e285c4effac1ab8d5d818c32a1b14f6670390da732498dd70bb791eac1",
+      "ms": "480",
+      "reference": "帮我新建一条周四到期的待办，不要安排在周三。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1167,
+      "fieldMatches": {
+        "date": [
+          true,
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "周四",
+          "周三"
+        ],
+        "negation": [
+          "不要"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 1,
+      "chars": 20,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 15.7,
+      "trial": 1,
+      "firstMs": 1090,
+      "firstFromPlayMs": 1167,
+      "finalMs": 128,
+      "transcript": "帮我新建一条周四到期的代办， 不要安排在周三",
+      "correction": "将「代办」改为「待办」",
+      "corrected": "帮我新建一条周四到期的待办， 不要安排在周三"
+    },
+    {
+      "sample": "date",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "737cedec2e59b4a648e30b1471184ceef508ce98e4527751616aba01e9a0ec98",
+      "ms": "480",
+      "reference": "帮我新建一条周四到期的待办，不要安排在周三。",
+      "onsetMs": 0,
+      "fromSpeechMs": 1149,
+      "fieldMatches": {
+        "date": [
+          true,
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          false
+        ]
+      },
+      "words": {
+        "date": [
+          "周四",
+          "周三"
+        ],
+        "negation": [
+          "不要"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 1,
+      "chars": 20,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 18.7,
+      "trial": 1,
+      "firstMs": 1091,
+      "firstFromPlayMs": 1149,
+      "finalMs": 184,
+      "transcript": "帮我新建一条周四到期的代办， 不要安排在周三",
+      "correction": "将「代办」改为「待办」",
+      "corrected": "帮我新建一条周四到期的待办， 不要安排在周三"
+    },
+    {
+      "sample": "date",
+      "source": "macOS Tingting TTS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "737cedec2e59b4a648e30b1471184ceef508ce98e4527751616aba01e9a0ec98",
+      "ms": "160",
+      "reference": "帮我新建一条周四到期的待办，不要安排在周三。",
+      "onsetMs": 0,
+      "fromSpeechMs": 987,
+      "fieldMatches": {
+        "date": [
+          true,
+          true
+        ],
+        "negation": [
+          true
+        ],
+        "taskWord": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "周四",
+          "周三"
+        ],
+        "negation": [
+          "不要"
+        ],
+        "taskWord": [
+          "待办"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 0,
+      "chars": 20,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 13.5,
+      "trial": 1,
+      "firstMs": 884,
+      "firstFromPlayMs": 987,
+      "finalMs": 298,
+      "transcript": "帮我新建一条周四到期的待办， 不要安排在周三",
+      "correction": null
+    },
+    {
+      "sample": "8462371175358088591",
+      "source": "FLEURS",
+      "condition": "original",
+      "wavSHA256": "04ffdbb42191130aacaa887fd385e8c8fe7771528e42bc7d1880a7a576a2f991",
+      "ms": "480",
+      "reference": "按照原计划，它将在周二被砍倒，但在法庭紧急裁决后幸免遇难。",
+      "onsetMs": 1470,
+      "fromSpeechMs": 556,
+      "fieldMatches": {
+        "date": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "周二"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 26,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 14.6,
+      "trial": 1,
+      "firstMs": 1889,
+      "firstFromPlayMs": 2026,
+      "finalMs": 132,
+      "transcript": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难",
+      "correction": null
+    },
+    {
+      "sample": "8462371175358088591",
+      "source": "FLEURS",
+      "condition": "original",
+      "wavSHA256": "04ffdbb42191130aacaa887fd385e8c8fe7771528e42bc7d1880a7a576a2f991",
+      "ms": "160",
+      "reference": "按照原计划，它将在周二被砍倒，但在法庭紧急裁决后幸免遇难。",
+      "onsetMs": 1470,
+      "fromSpeechMs": 626,
+      "fieldMatches": {
+        "date": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "周二"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 26,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 14.3,
+      "trial": 1,
+      "firstMs": 1965,
+      "firstFromPlayMs": 2096,
+      "finalMs": 223,
+      "transcript": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难",
+      "correction": null
+    },
+    {
+      "sample": "8462371175358088591",
+      "source": "FLEURS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "9853af7850e0df50eddc1134757096ae17462266efee1287d41fb4d684751b08",
+      "ms": "160",
+      "reference": "按照原计划，它将在周二被砍倒，但在法庭紧急裁决后幸免遇难。",
+      "onsetMs": 1470,
+      "fromSpeechMs": 763,
+      "fieldMatches": {
+        "date": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "周二"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 26,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 15.3,
+      "trial": 1,
+      "firstMs": 2186,
+      "firstFromPlayMs": 2233,
+      "finalMs": 170,
+      "transcript": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难",
+      "correction": null
+    },
+    {
+      "sample": "8462371175358088591",
+      "source": "FLEURS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "9853af7850e0df50eddc1134757096ae17462266efee1287d41fb4d684751b08",
+      "ms": "480",
+      "reference": "按照原计划，它将在周二被砍倒，但在法庭紧急裁决后幸免遇难。",
+      "onsetMs": 1470,
+      "fromSpeechMs": 612,
+      "fieldMatches": {
+        "date": [
+          true
+        ]
+      },
+      "words": {
+        "date": [
+          "周二"
+        ]
+      },
+      "exactTail": false,
+      "charErrors": 2,
+      "chars": 26,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 13.7,
+      "trial": 1,
+      "firstMs": 1995,
+      "firstFromPlayMs": 2082,
+      "finalMs": 97,
+      "transcript": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难",
+      "correction": null
+    },
+    {
+      "sample": "14938177512279672265",
+      "source": "FLEURS",
+      "condition": "original",
+      "wavSHA256": "027ca155db10ac0eea4c76eacb58f2acc4be9b75ddb2af9b601e848451fd9aef",
+      "ms": "160",
+      "reference": "当地政府警告核电站附近的居民，要待在室内，关掉空调，不要喝自来水。",
+      "onsetMs": 1278,
+      "fromSpeechMs": 572,
+      "fieldMatches": {
+        "negation": [
+          true
+        ]
+      },
+      "words": {
+        "negation": [
+          "不要"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 1,
+      "chars": 29,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 13.7,
+      "trial": 1,
+      "firstMs": 1780,
+      "firstFromPlayMs": 1850,
+      "finalMs": 197,
+      "transcript": "当地政府警告核电站附近的居民要待在室内关掉空调， 不要和自来水",
+      "correction": null
+    },
+    {
+      "sample": "14938177512279672265",
+      "source": "FLEURS",
+      "condition": "original",
+      "wavSHA256": "027ca155db10ac0eea4c76eacb58f2acc4be9b75ddb2af9b601e848451fd9aef",
+      "ms": "480",
+      "reference": "当地政府警告核电站附近的居民，要待在室内，关掉空调，不要喝自来水。",
+      "onsetMs": 1278,
+      "fromSpeechMs": 747,
+      "fieldMatches": {
+        "negation": [
+          true
+        ]
+      },
+      "words": {
+        "negation": [
+          "不要"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 1,
+      "chars": 29,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 9.5,
+      "trial": 1,
+      "firstMs": 1960,
+      "firstFromPlayMs": 2025,
+      "finalMs": 80,
+      "transcript": "当地政府警告核电站附近的居民要待在室内， 关掉空调， 不要和自来水",
+      "correction": null
+    },
+    {
+      "sample": "14938177512279672265",
+      "source": "FLEURS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "46da24a4fb9ebf2393fb3124ad73be94b506dd2f61fdedc27c1a82506e60292a",
+      "ms": "480",
+      "reference": "当地政府警告核电站附近的居民，要待在室内，关掉空调，不要喝自来水。",
+      "onsetMs": 1278,
+      "fromSpeechMs": 787,
+      "fieldMatches": {
+        "negation": [
+          true
+        ]
+      },
+      "words": {
+        "negation": [
+          "不要"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 1,
+      "chars": 29,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 6.1,
+      "trial": 1,
+      "firstMs": 1993,
+      "firstFromPlayMs": 2065,
+      "finalMs": 88,
+      "transcript": "当地政府警告核电站附近的居民要待在室内， 关掉空调， 不要和自来水",
+      "correction": null
+    },
+    {
+      "sample": "14938177512279672265",
+      "source": "FLEURS",
+      "condition": "addedNoise20dB",
+      "wavSHA256": "46da24a4fb9ebf2393fb3124ad73be94b506dd2f61fdedc27c1a82506e60292a",
+      "ms": "160",
+      "reference": "当地政府警告核电站附近的居民，要待在室内，关掉空调，不要喝自来水。",
+      "onsetMs": 1278,
+      "fromSpeechMs": 728,
+      "fieldMatches": {
+        "negation": [
+          true
+        ]
+      },
+      "words": {
+        "negation": [
+          "不要"
+        ]
+      },
+      "exactTail": true,
+      "charErrors": 3,
+      "chars": 29,
+      "browser": "158.0.8127.37",
+      "loopbackHttpP95Ms": 9.6,
+      "trial": 1,
+      "firstMs": 1982,
+      "firstFromPlayMs": 2006,
+      "finalMs": 219,
+      "transcript": "当地政府警告核电站附近的居民要待在室内关掉空调， 不要和污渍来水",
+      "correction": null
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "original",
+      "ms": "480",
+      "recordings": 6,
+      "referenceChars": 129,
+      "asrCharErrors": 6,
+      "errorsAfterChoosingOfferedWord": 3,
+      "fieldMatches": {
+        "date": [
+          6,
+          6
+        ],
+        "taskWord": [
+          1,
+          4
+        ],
+        "negation": [
+          3,
+          3
+        ]
+      },
+      "lastTwoCharactersCorrect": 3,
+      "suggestionsOffered": 3,
+      "firstSubtitleP95FromSpeechMs": 1191,
+      "finishP95Ms": 140,
+      "maxLoopbackProbeP95Ms": 15.7
+    },
+    {
+      "condition": "original",
+      "ms": "160",
+      "recordings": 6,
+      "referenceChars": 129,
+      "asrCharErrors": 7,
+      "errorsAfterChoosingOfferedWord": 7,
+      "fieldMatches": {
+        "date": [
+          6,
+          6
+        ],
+        "taskWord": [
+          2,
+          4
+        ],
+        "negation": [
+          3,
+          3
+        ]
+      },
+      "lastTwoCharactersCorrect": 3,
+      "suggestionsOffered": 0,
+      "firstSubtitleP95FromSpeechMs": 1006,
+      "finishP95Ms": 308,
+      "maxLoopbackProbeP95Ms": 14.3
+    },
+    {
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "recordings": 6,
+      "referenceChars": 129,
+      "asrCharErrors": 7,
+      "errorsAfterChoosingOfferedWord": 6,
+      "fieldMatches": {
+        "date": [
+          6,
+          6
+        ],
+        "taskWord": [
+          1,
+          4
+        ],
+        "negation": [
+          3,
+          3
+        ]
+      },
+      "lastTwoCharactersCorrect": 3,
+      "suggestionsOffered": 1,
+      "firstSubtitleP95FromSpeechMs": 1173,
+      "finishP95Ms": 184,
+      "maxLoopbackProbeP95Ms": 18.7
+    },
+    {
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "recordings": 6,
+      "referenceChars": 129,
+      "asrCharErrors": 9,
+      "errorsAfterChoosingOfferedWord": 9,
+      "fieldMatches": {
+        "date": [
+          6,
+          6
+        ],
+        "taskWord": [
+          2,
+          4
+        ],
+        "negation": [
+          3,
+          3
+        ]
+      },
+      "lastTwoCharactersCorrect": 3,
+      "suggestionsOffered": 0,
+      "firstSubtitleP95FromSpeechMs": 1018,
+      "finishP95Ms": 300,
+      "maxLoopbackProbeP95Ms": 15.3
+    }
+  ],
+  "date": "2026-11-30",
+  "cpu": "Intel Core i5-14600KF, 2 sherpa CPU threads",
+  "macOS": "15.7.5",
+  "node": "24.16.0",
+  "sherpa": "2.0.3",
+  "noise": "Seed 20261130 + sample index; NumPy PCG64 normal, convolved with nine-sample uniform moving average. Noise RMS over whole file is 0.1 x clean RMS over active frames.",
+  "corpus": "2 human FLEURS cmn_hans_cn dev, 4 macOS Tingting TTS. WAV, AudioWorklet and production ASR on localhost. No physical phone or microphone.",
+  "correctionScopeDuringInitialRun": "Only captured 代办 and 代版 in task command context. Corrections are an explicit test click after raw transcript and UI latency are measured. The final candidate list is verified separately.",
+  "finalCorrectionReplay": [
+    {
+      "sample": "plan",
+      "condition": "original",
+      "ms": "480",
+      "offeredWord": "代办",
+      "textIfChosen": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的待办"
+    },
+    {
+      "sample": "plan",
+      "condition": "original",
+      "ms": "160",
+      "offeredWord": "带版",
+      "textIfChosen": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的待办"
+    },
+    {
+      "sample": "plan",
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的带饭"
+    },
+    {
+      "sample": "plan",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "offeredWord": "带办",
+      "textIfChosen": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的待办"
+    },
+    {
+      "sample": "negative",
+      "condition": "original",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "明天也许去跑步， 先别给我见代办"
+    },
+    {
+      "sample": "negative",
+      "condition": "original",
+      "ms": "480",
+      "offeredWord": "代办",
+      "textIfChosen": "明天也许去跑步， 先别给我建待办"
+    },
+    {
+      "sample": "negative",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "offeredWord": "带板",
+      "textIfChosen": "明天也许去跑步， 先别给我建待办"
+    },
+    {
+      "sample": "negative",
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "offeredWord": "带板",
+      "textIfChosen": "明天也许去跑步， 先别给我建待办"
+    },
+    {
+      "sample": "legitimate",
+      "condition": "original",
+      "ms": "480",
+      "offeredWord": null,
+      "textIfChosen": "明天请同学代办一张学生证"
+    },
+    {
+      "sample": "legitimate",
+      "condition": "original",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "明天请同学代办一张学生证"
+    },
+    {
+      "sample": "legitimate",
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "明天请同学代办一张学生证"
+    },
+    {
+      "sample": "legitimate",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "offeredWord": null,
+      "textIfChosen": "明天请同学代办一张学生证"
+    },
+    {
+      "sample": "date",
+      "condition": "original",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "帮我新建一条周四到期的待办， 不要安排在周三"
+    },
+    {
+      "sample": "date",
+      "condition": "original",
+      "ms": "480",
+      "offeredWord": "代办",
+      "textIfChosen": "帮我新建一条周四到期的待办， 不要安排在周三"
+    },
+    {
+      "sample": "date",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "offeredWord": "代办",
+      "textIfChosen": "帮我新建一条周四到期的待办， 不要安排在周三"
+    },
+    {
+      "sample": "date",
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "帮我新建一条周四到期的待办， 不要安排在周三"
+    },
+    {
+      "sample": "8462371175358088591",
+      "condition": "original",
+      "ms": "480",
+      "offeredWord": null,
+      "textIfChosen": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难"
+    },
+    {
+      "sample": "8462371175358088591",
+      "condition": "original",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难"
+    },
+    {
+      "sample": "8462371175358088591",
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难"
+    },
+    {
+      "sample": "8462371175358088591",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "offeredWord": null,
+      "textIfChosen": "按照原计划， 他将在周二被砍倒， 但在法庭紧急裁决后幸免于难"
+    },
+    {
+      "sample": "14938177512279672265",
+      "condition": "original",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "当地政府警告核电站附近的居民要待在室内关掉空调， 不要和自来水"
+    },
+    {
+      "sample": "14938177512279672265",
+      "condition": "original",
+      "ms": "480",
+      "offeredWord": null,
+      "textIfChosen": "当地政府警告核电站附近的居民要待在室内， 关掉空调， 不要和自来水"
+    },
+    {
+      "sample": "14938177512279672265",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "offeredWord": null,
+      "textIfChosen": "当地政府警告核电站附近的居民要待在室内， 关掉空调， 不要和自来水"
+    },
+    {
+      "sample": "14938177512279672265",
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "offeredWord": null,
+      "textIfChosen": "当地政府警告核电站附近的居民要待在室内关掉空调， 不要和污渍来水"
+    }
+  ],
+  "afterFixMatchedWaveformReruns": [
+    {
+      "sample": "plan",
+      "condition": "original",
+      "ms": "160",
+      "reference": "看看我明天的课表，找段时间画动线图，帮我拟一条明天到期的待办。",
+      "wavSHA256": "13b1a344bc88d1ba1ac1fd596b64aef725bca6ae47acc86b4ab551cb1520409e",
+      "onsetMs": 0,
+      "trial": 1,
+      "firstMs": 756,
+      "firstFromPlayMs": 821,
+      "finalMs": 214,
+      "transcript": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的代办",
+      "correction": "将「代办」改为「待办」",
+      "corrected": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的待办",
+      "fromSpeechMs": 821,
+      "loopbackHttpP95Ms": 16
+    },
+    {
+      "sample": "plan",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "reference": "看看我明天的课表，找段时间画动线图，帮我拟一条明天到期的待办。",
+      "wavSHA256": "f5b924e4e1188cb5b3363e576d3cb352b8fa2796792a1df02305c466806e0935",
+      "onsetMs": 0,
+      "trial": 1,
+      "firstMs": 1046,
+      "firstFromPlayMs": 1121,
+      "finalMs": 85,
+      "transcript": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的带办",
+      "correction": "将「带办」改为「待办」",
+      "corrected": "看看我明天的课表， 找段时间画动线图， 帮我拟一条明天到期的待办",
+      "fromSpeechMs": 1121,
+      "loopbackHttpP95Ms": 12.8
+    },
+    {
+      "sample": "negative",
+      "condition": "addedNoise20dB",
+      "ms": "160",
+      "reference": "明天也许去跑步，先别给我建待办。",
+      "wavSHA256": "b6d85b27d8b3fb88872c26d5355ddfe19f19c898ef38fdb3a3561a0869d10ac2",
+      "onsetMs": 0,
+      "trial": 1,
+      "firstMs": 767,
+      "firstFromPlayMs": 869,
+      "finalMs": 362,
+      "transcript": "明天也许去跑步， 先别给我建带板",
+      "correction": "将「带板」改为「待办」",
+      "corrected": "明天也许去跑步， 先别给我建待办",
+      "fromSpeechMs": 869,
+      "loopbackHttpP95Ms": 11.1
+    },
+    {
+      "sample": "negative",
+      "condition": "addedNoise20dB",
+      "ms": "480",
+      "reference": "明天也许去跑步，先别给我建待办。",
+      "wavSHA256": "b6d85b27d8b3fb88872c26d5355ddfe19f19c898ef38fdb3a3561a0869d10ac2",
+      "onsetMs": 0,
+      "trial": 1,
+      "firstMs": 1070,
+      "firstFromPlayMs": 1152,
+      "finalMs": 108,
+      "transcript": "明天也许去跑步， 先别给我建带板",
+      "correction": "将「带板」改为「待办」",
+      "corrected": "明天也许去跑步， 先别给我建待办",
+      "fromSpeechMs": 1152,
+      "loopbackHttpP95Ms": 22.9
+    }
+  ],
+  "finalCorrectionEvidence": {
+    "originalDraftsWithMistakenTaskWord": 10,
+    "correctAfterExplicitChoiceOnFrozenDrafts": 8,
+    "literalDelegateBusinessFalseOffers": 0,
+    "literalDelegateBusinessDrafts": 4,
+    "actualMatchedWaveformReruns": 4,
+    "fullyCorrectAfterExplicitClickInReruns": 4
+  }
+}
