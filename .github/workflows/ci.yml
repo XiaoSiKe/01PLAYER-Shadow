@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify Shadow
+    # Keep the existing required-status name used by main branch protection.
+    name: Verify Shadow and publish main
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
