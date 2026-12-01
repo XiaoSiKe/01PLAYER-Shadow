@@ -1,4 +1,4 @@
-const origin = new URL(process.env.PLAYER_APP_ORIGIN || 'https://club.01aiedu.com');
+const origin = new URL(process.env.PLAYER_APP_ORIGIN || 'https://shadow.01aiedu.com');
 if (
   origin.protocol !== 'https:' ||
   origin.username ||

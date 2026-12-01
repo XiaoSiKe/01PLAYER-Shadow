@@ -42,7 +42,7 @@ cd android
 
 ## iPhone 与部署域名
 
-正式 App 只载入构建时指定的 HTTPS 源的 `/player/`。默认源为 `https://club.01aiedu.com`，该站点需要实际部署当前手机版及相同源的账号与玩家 API。真机测试也可以使用自己的 HTTPS 测试站点，带有该站完整证书链和正确主机名。登录和同步都通过该站点的会话进行。
+正式 App 只载入构建时指定的 HTTPS 源的 `/player/`。默认源为 `https://shadow.01aiedu.com`，该站点需要实际部署当前手机版及相同源的账号与玩家 API。真机测试也可以使用自己的 HTTPS 测试站点，带有该站完整证书链和正确主机名。登录和同步都通过该站点的会话进行。
 
 在 Mac 上安装完整 Xcode 和 CocoaPods，确认 `xcodebuild -version` 和 `pod --version` 均能运行。iOS 的 `.xcode.env` 从 PATH 查找 Node。如果 Xcode 图形界面找不到 Node，可以在 `ios/.xcode.env.local` 中设置本机实际的 `NODE_BINARY` 绝对路径。连接开启开发者模式的 iPhone，在本目录执行以下命令，把示例地址替换为实际承载本版的 HTTPS 地址。
 
