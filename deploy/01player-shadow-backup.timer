@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up Shadow every six hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:15:00
+RandomizedDelaySec=5min
+Persistent=true
+Unit=01player-shadow-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -34,6 +34,12 @@ test('部署验收贯穿当前网页、静态资源、身份存储和匿名隔�
   });
 });
 
+test('站外定时探测无需构建包，仍检查资源与匿名隔离', async t => {
+  const site = await fixture(t);
+  assert.equal((await verifyDeployment(site)).matchedBuild, false);
+  await assert.rejects(verifyDeployment(await fixture(t, { publicState: true })), /reject anonymous/);
+});
+
 test('旧版本网页不会被健康接口的成功掩盖', async t => {
   await assert.rejects(verifyDeployment(await fixture(t, { stale: true }), html), /verified build/);
 });

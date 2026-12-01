@@ -42,3 +42,12 @@ export function checkStorageLocation(directory, exposed = publicDirectories) {
   if (exposed.some(dir => within(physicalPath(dir), dest)))
     throw Error('玩家数据及备份目录必须位于网站公开目录之外。');
 }
+
+export function checkAssetCacheLocation(directory, instance = paths()) {
+  const cache = physicalPath(resolve(directory));
+  for (const privateDir of [instance.dir, instance.backupRoot]) {
+    const target = physicalPath(resolve(privateDir));
+    if (within(cache, target) || within(target, cache))
+      throw Error('公共资源缓存必须位于私人实例与备份目录之外。');
+  }
+}

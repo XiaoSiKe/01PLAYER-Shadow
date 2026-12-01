@@ -8,8 +8,8 @@ export async function verifyDeployment(origin, expectedIndex) {
   const page = await get('/player/');
   assert.equal(page.status, 200, 'Shadow page must load');
   const html = await page.text();
-  assert.equal(html, expectedIndex, 'Public page does not match the verified build');
-  const assets = [...new Set([...expectedIndex.matchAll(/\b(?:src|href)="([^"]+\.(?:js|css))"/g)]
+  if (expectedIndex !== undefined) assert.equal(html, expectedIndex, 'Public page does not match the verified build');
+  const assets = [...new Set([...html.matchAll(/\b(?:src|href)="([^"]+\.(?:js|css))"/g)]
     .map(match => new URL(match[1], base))
     .filter(url => url.origin === base.origin && url.pathname.startsWith('/player/assets/'))
     .map(url => url.pathname))];
@@ -33,7 +33,7 @@ export async function verifyDeployment(origin, expectedIndex) {
   assert.equal(state.status, 401, 'Private API must reject anonymous access');
   assert.match(state.headers.get('cache-control') || '', /no-store/i);
   await state.arrayBuffer();
-  return { site: base.origin, matchedBuild: true, assets: assets.length, storage: 'ok', privateState: 401 };
+  return { site: base.origin, matchedBuild: expectedIndex !== undefined, assets: assets.length, storage: 'ok', privateState: 401 };
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

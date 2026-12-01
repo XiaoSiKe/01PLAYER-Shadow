@@ -48,10 +48,19 @@ function healthy() {
     curl --fail --silent --max-time 2 http://127.0.0.1:4186/api/community/health > /dev/null && \
     curl --fail --silent --max-time 2 http://127.0.0.1:4186/player/ > /dev/null
 }
+function verified() {
+  healthy && runuser -u 01player-shadow -- "$node" --input-type=module -e '
+    import { readFileSync } from "node:fs";
+    import { pathToFileURL } from "node:url";
+    const release = process.argv[1];
+    const { verifyDeployment } = await import(pathToFileURL(release + "/deploy/smoke.mjs"));
+    await verifyDeployment("http://127.0.0.1:4186", readFileSync(release + "/dist/index.html", "utf8"));
+  ' "$base/current"
+}
 previous=$(readlink -f "$base/current" || true)
 destination="$base/releases/$revision"
 if [[ -e "$destination" ]]; then
-  if [[ "$previous" == "$destination" ]] && healthy; then
+  if [[ "$previous" == "$destination" ]] && verified; then
     echo "Shadow already deployed and healthy: $revision"
     exit 0
   fi
@@ -67,12 +76,14 @@ fi
 printf '%s\n' "$revision" > "$stage/REVISION"
 mv -- "$stage" "$destination"
 stage=''
+python3 /usr/local/lib/01player-shadow/release-state.py "$base" cache "$destination"
 ln -s "$destination" "$base/.next"
 mv -Tf "$base/.next" "$base/current"
 systemctl restart 01player-shadow || true
 for attempt in {1..30}; do
-  if healthy; then
+  if verified; then
     echo "Shadow deployed: $revision"
+    python3 /usr/local/lib/01player-shadow/release-state.py "$base" prune "${previous:-$destination}"
     exit 0
   fi
   sleep 1

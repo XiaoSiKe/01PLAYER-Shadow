@@ -47,10 +47,17 @@ function assetEncodings(header = '') {
   return ['br', 'gzip', 'identity'].filter(name => weight(name) > 0).sort((a, b) => weight(b) - weight(a));
 }
 
-export function serveAssets(dir, { website = false } = {}) {
+const immutableAsset = /^\/assets\/[\w.-]+-[\w-]{8}\.(?:m?js|css|woff2|png|svg|webp|jpe?g)$/;
+
+export function serveAssets(dir, { website = false, assetCacheDir } = {}) {
   let entry;
   return async (path, req, res) => {
-    let file = await openAsset(dir, path);
+    let source = dir;
+    let file = await openAsset(source, path);
+    if (!file && !website && assetCacheDir && immutableAsset.test(path)) {
+      source = assetCacheDir;
+      file = await openAsset(source, path);
+    }
     let streaming = false;
     try {
       let info = await file?.stat();
@@ -66,7 +73,7 @@ export function serveAssets(dir, { website = false } = {}) {
         res.setHeader('Vary', 'Accept-Encoding');
         for (const type of assetEncodings(req.headers['accept-encoding'])) {
           if (type === 'identity') { encoding = type; break; }
-          const compressed = await openAsset(dir, path + (type === 'br' ? '.br' : '.gz'));
+          const compressed = await openAsset(source, path + (type === 'br' ? '.br' : '.gz'));
           if (!compressed) continue;
           const compressedInfo = await compressed.stat();
           if (!compressedInfo.isFile()) { await compressed.close(); continue; }

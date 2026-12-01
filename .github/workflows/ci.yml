@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify Shadow and publish main
+    name: Verify Shadow
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -36,6 +36,34 @@ jobs:
         run: npm run test:mobile
         env:
           CHROME_PATH: /usr/bin/google-chrome
+      - name: Store verified production assets
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: shadow-dist-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy verified main
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: shadow-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Retrieve verified production assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: shadow-dist-${{ github.sha }}
+          path: dist/
       - name: Publish verified main to Aliyun
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:

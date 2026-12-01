@@ -5,7 +5,7 @@ import { extname, join } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { createSuite } from './api.mjs';
 import { serveMaintenance } from './maintenance.mjs';
-import { paths, root, playerBuild, websiteBuild, officialSource, frontendFiles, checkStorageLocation } from './paths.mjs';
+import { paths, root, playerBuild, websiteBuild, officialSource, frontendFiles, checkStorageLocation, checkAssetCacheLocation } from './paths.mjs';
 import { serveAssets } from './static.mjs';
 
 const development = process.argv.includes('--dev');
@@ -24,11 +24,13 @@ if (development) {
   checkStorageLocation(p.dir, exposed);
   checkStorageLocation(p.backupRoot, exposed);
 }
+const assetCacheDir = process.env.PLAYER_ASSET_CACHE_DIR;
+if (assetCacheDir) checkAssetCacheLocation(assetCacheDir);
 const suite = createSuite();
 // Only application startup preloads an installed engine. API readiness is independent of model loading.
 void suite.prewarmVoice().catch(() => console.warn('[voice] 语音引擎预热失败，可通过 npm run setup:voice 复核安装。'));
 let vite, stopControl;
-const playerAssets = serveAssets(playerBuild);
+const playerAssets = serveAssets(playerBuild, { assetCacheDir });
 const websiteAssets = serveAssets(websiteBuild, { website: true });
 const server = http.createServer(
   {
