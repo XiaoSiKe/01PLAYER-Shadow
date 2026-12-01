@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export async function verifyDeployment(origin, expectedIndex) {
@@ -37,7 +36,7 @@ export async function verifyDeployment(origin, expectedIndex) {
   return { site: base.origin, matchedBuild: true, assets: assets.length, storage: 'ok', privateState: 401 };
 }
 
-if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     const site = new URL(process.argv[2]);
     assert.equal(site.protocol, 'https:', 'Production verification requires HTTPS');
