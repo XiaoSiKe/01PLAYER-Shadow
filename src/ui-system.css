@@ -109,7 +109,7 @@ html[data-theme='light'] { --raised: #ffffff; }
 }
 
 /* Text action: inline, no chrome. .subtle for secondary-weight links. */
-.text-button, .text-action, .home-detail-link {
+.text-button, .text-action {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -123,11 +123,11 @@ html[data-theme='light'] { --raised: #ffffff; }
   white-space: nowrap;
   transition: background-color var(--dur-fast) ease-out, color var(--dur-fast) ease-out;
 }
-.text-button.subtle, .text-action, .home-detail-link { color: var(--secondary); }
-.text-button > svg, .text-action > svg, .home-detail-link > svg { color: var(--muted); }
-.text-button:not(:disabled):active, .text-action:active, .home-detail-link:active { background-color: var(--press-surface); }
+.text-button.subtle, .text-action { color: var(--secondary); }
+.text-button > svg, .text-action > svg { color: var(--muted); }
+.text-button:not(:disabled):active, .text-action:active { background-color: var(--press-surface); }
 @media (hover: hover) and (pointer: fine) {
-  .text-button:not(:disabled):hover, .text-action:hover, .home-detail-link:hover { background-color: var(--hover-surface); color: var(--ink); }
+  .text-button:not(:disabled):hover, .text-action:hover { background-color: var(--hover-surface); color: var(--ink); }
 }
 
 .icon-button {
@@ -218,14 +218,6 @@ html[data-theme='light'] { --raised: #ffffff; }
   background: var(--line);
 }
 .list-group:has(.row-icon) { --list-inset: 52px; }
-.list-group-title {
-  margin: 0 0 var(--space-2);
-  padding: 0 var(--space-4);
-  color: var(--secondary);
-  font-size: var(--fs-footnote);
-  font-weight: var(--fw-medium);
-  line-height: 1.4;
-}
 
 .surface {
   border: 1px solid var(--line);

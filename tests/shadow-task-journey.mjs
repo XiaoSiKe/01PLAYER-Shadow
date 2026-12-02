@@ -1,3 +1,4 @@
+import { waitForPlayer } from './player-ui.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { choose } from './choices.mjs';
@@ -11,7 +12,7 @@ async function checkLoginDraft(browser, origin, post) {
     let sends = 0;
     page.on('request', r => { if (r.url().endsWith('/shadow/send')) sends++; });
     await page.goto(origin + '/player/#today');
-    await page.getByRole('button', { name: '登录后查看个人资料', exact: true }).waitFor();
+    await page.getByRole('button', { name: '登录后查看待办', exact: true }).waitFor();
     await draft.fill('帮我回顾今天的安排');
     await page.getByRole('button', { name: '发送', exact: true }).click();
     const dialog = page.getByRole('dialog');
@@ -20,14 +21,14 @@ async function checkLoginDraft(browser, origin, post) {
     await dialog.locator('[name=email]').fill(credentials.email);
     await dialog.locator('[name=password]').fill(credentials.password);
     await dialog.getByRole('button', { name: '注册并登录' }).click();
-    await page.getByRole('heading', { name: credentials.name, exact: true }).waitFor();
+    await waitForPlayer(page, credentials.name);
     assert.equal(await draft.inputValue(), '帮我回顾今天的安排', '主动登录后保留刚输入的消息，交给用户确认发送');
     assert.equal(sends, 0);
 
     const second = { ...credentials, name: '另一位玩家', email: 'next-' + randomUUID() + '@example.test' };
     await post(context, 'community/register', second);
     await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: '01player-account-change' })));
-    await page.getByRole('heading', { name: second.name, exact: true }).waitFor();
+    await waitForPlayer(page, second.name);
     assert.equal(await draft.inputValue(), '', '切换账号必须清掉之前的私人草稿');
 
     const releaseSession = Promise.withResolvers();
@@ -36,13 +37,14 @@ async function checkLoginDraft(browser, origin, post) {
       await route.continue();
     }, { times: 1 });
     try {
+      await page.goto(origin + '/player/#today');
       await page.reload();
       await page.getByRole('tabpanel', { name: '待办', exact: true }).getByText('正在读取待办…').waitFor();
       await draft.fill('打开首页时先写下的问题');
     } finally {
       releaseSession.resolve();
     }
-    await page.getByRole('heading', { name: second.name, exact: true }).waitFor();
+    await waitForPlayer(page, second.name);
     assert.equal(await draft.inputValue(), '打开首页时先写下的问题', '初次会话确认保留当前页面刚输入的文字');
     assert.equal(sends, 0);
   } finally {
@@ -129,7 +131,8 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.equal(changed.goalId, before.goalId);
     assert.equal(changed.dueDate, tomorrow);
     const listPage = await phone.newPage();
-    await listPage.goto(origin + '/player/#goals');
+    await listPage.goto(origin + '/player/#today');
+    await listPage.getByRole('tab', { name: '待办', exact: true }).click();
     await listPage.getByRole('button', { name: '查看全部待办' }).click();
     await listPage.getByRole('button', { name: '待处理', exact:true }).click();
     await listPage.getByRole('button', { name: /^带模型答辩/ }).click();

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { command, ensurePlayer, openStore } from '../server/db.mjs';
 import { healthAction } from '../server/health.mjs';
-import { achievementView, acknowledgeReward, rewardPulse } from '../server/rewards.mjs';
+import { acknowledgeReward, rewardPulse } from '../server/rewards.mjs';
 import { nextSurvivalChapter, saveSupplies, supplyReport } from '../server/survival.mjs';
 
 function fixture(t) {
@@ -23,7 +23,6 @@ function fixture(t) {
 test('按生活费覆盖天数和健康自评分级，跳级只发最高一张，两设备领取与回执幂等', (t) => {
   const { db, base, funds, health, pulse } = fixture(t);
   assert.equal(pulse('empty'), null);
-  assert.equal(achievementView(db, 'me').length, 100);
   funds(700.01, 100, 0);
   assert.equal(pulse('above'), null);
   funds(700, 100, 1);
@@ -50,38 +49,20 @@ test('按生活费覆盖天数和健康自评分级，跳级只发最高一张�
   assert.equal(pulse('peer-does-not-see', later, 'peer'), null);
   acknowledgeReward(db, 'me', three.id);
   assert.equal(pulse('no-repeat', later + 100), null);
-  assert.ok(!achievementView(db, 'me').some((a) => a.hidden));
   assert.equal(supplyReport(db, 'peer'), null);
 });
 
-test('直接进入《存活》、恢复后才揭晓额外隐藏成就，重复记录保留首次解锁', (t) => {
+test('从状态事件恢复后不触发成就', t => {
   const { db, base, funds, health, pulse } = fixture(t);
-  health(80, base - 1000);
-  const low = health(12);
+  health(12);
   funds(0, 36, 0);
   const chapter = pulse('arrival');
   assert.equal(chapter.itemId, 'survival-3');
   acknowledgeReward(db, 'me', chapter.id);
-  // Removing the low value exposes an older healthy report, which cannot earn recovery.
-  healthAction(db, 'me', 'delete', { id: low.id, version: 1 });
   funds(361, 36, 1, base + 100);
-  const hidden = () => achievementView(db, 'me').filter((a) => a.hidden);
-  assert.deepEqual(hidden(), []);
-  health(40, base + 200);
-  assert.deepEqual(hidden(), []);
   health(41, base + 300);
-  const award = hidden()[0];
-  assert.equal(award.title, '自己的救世主');
-  assert.equal(achievementView(db, 'me').length, 101);
-  assert.equal(achievementView(db, 'peer').length, 100);
-  const notice = pulse('award', Date.now() + 1);
-  assert.equal(notice.items[0].hidden, true);
-  assert.equal(notice.items[0].description, '当你意识到世界上根本不存在什么救世主，真正的救世主就在这一刻降临了。');
-  acknowledgeReward(db, 'me', notice.id);
-  funds(400, 36, 2, Date.now());
-  assert.deepEqual(hidden(), [award]);
-  assert.equal(pulse('done', Date.now() + 100), null);
-  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks').get().n, 0);
+  assert.equal(pulse('healthy', Date.now() + 1), null);
 });
 
 test('未来和过期的资料、缺值不触发；精确到分，拒绝旧版本覆盖及无效金额', (t) => {

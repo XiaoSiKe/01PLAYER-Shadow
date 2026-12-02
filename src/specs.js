@@ -499,9 +499,8 @@ export function specFor(action, s = {}, r = {}) {
         ],
         (b) => ({
           ...b,
-          ...(b.intervalWeeks
-            ? { intervalWeeks: Number(b.intervalWeeks) }
-            : {}),
+          location: b.location ?? '',
+          expectedTravelMinutes: b.expectedTravelMinutes ?? null,
         }),
         {
           initial: {

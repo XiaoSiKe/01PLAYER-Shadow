@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { request, playerPath } from './api';
 import { Button } from './kit';
+import { openProviderBrowser } from './provider-browser';
 import { Icon } from './icons';
 import { FeishuTasks } from './FeishuTasks';
+import { FeishuPublish } from './FeishuPublish';
 import './feishu-knowledge.css';
 
 const endpoint = playerPath + 'feishu/';
@@ -10,7 +12,7 @@ const results = {
   connected: '飞书已授权。',
   cancelled: '已取消飞书授权。',
   invalid: '授权链接已过期或登录账号已变更，请重新授权。',
-  failed: '绑定未完成，请检查应用的只读权限并重新授权。',
+  failed: '绑定未完成，请检查本次申请的权限并重新授权。',
 };
 const labels = { connected: '已连接', disconnected: '未连接', expired: '授权已过期', revoking: '已停止读取 · 等待撤销' };
 function downloadDoc(doc) {
@@ -22,11 +24,12 @@ function downloadDoc(doc) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-export function FeishuKnowledge({ signedIn, onUseInShadow }) {
+export function FeishuKnowledge({ signedIn, onUseInShadow, initialOpen = false }) {
   const [state, setState] = useState(null), [notice, message] = useState(''), [busy, lock] = useState(false);
   const [trail, setTrail] = useState([]), [page, showPage] = useState(null), [doc, showDoc] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [includeTasks, setIncludeTasks] = useState(false);
+  const [includeWrite, setIncludeWrite] = useState(false);
   const panel = useRef(null), mounting = useRef(null);
   function resetBrowser() { setTrail([]); showPage(null); }
   async function refresh() { setState(await request(endpoint + 'status')); }
@@ -44,7 +47,9 @@ export function FeishuKnowledge({ signedIn, onUseInShadow }) {
         if (panel.current) panel.current.open = true;
       }
     }).catch(e => { if (live) message(e.message); });
-    return () => { live = false; };
+    const foreground = () => { if (signedIn) refresh().catch(e => { if (live && !e.sessionChanged) message(e.message); }); };
+    window.addEventListener('lingyi-run-foreground', foreground);
+    return () => { live = false; window.removeEventListener('lingyi-run-foreground', foreground); };
   }, [signedIn]);
   async function perform(fn) {
     if (mounting.current) return;
@@ -61,13 +66,21 @@ export function FeishuKnowledge({ signedIn, onUseInShadow }) {
     setTrail(nextTrail);
     showPage(cursor ? { ...view, rows: [...page.rows, ...view.rows] } : view);
   }
+  async function authorize(options) {
+    if (openProviderBrowser('feishu')) {
+      message('请在系统浏览器登录同一 Shadow 账号并授权，完成后返回此页。');
+      return;
+    }
+    const data = await request(endpoint + 'start', {...options, from: initialOpen ? 'interconnect-feishu' : 'connections'});
+    location.assign(data.authorizationUrl);
+  }
   function act(label, fn) { return <Button disabled={busy} onClick={() => perform(fn)}>{label}</Button>; }
   function accountAction(name, text) {
     return async () => {
       await request(endpoint + name, {}); resetBrowser(); await refresh(); message(text);
     };
   }
-  return <details className="panel feishu-knowledge" ref={panel}>
+  return <details className="panel feishu-knowledge" ref={panel} open={initialOpen || undefined}>
     <summary><span className="row-icon"><Icon name="book" /></span><span><strong>飞书知识库与任务清单</strong>
       <small>{!signedIn ? '登录后连接' : state?.setup ? '等待配置' : labels[state?.state] || '连接状态'}</small></span><Icon name="down" size={15} /></summary>
     <div className="panel-content">
@@ -84,16 +97,19 @@ export function FeishuKnowledge({ signedIn, onUseInShadow }) {
                 onChange={event => setIncludeTasks(event.target.checked)} />
               同时授权读取飞书任务清单
             </label>}
-            <details><summary>查看申请的权限</summary><ul>{[...state.scopes, ...(includeTasks && !state.taskSetup && state.taskScope ? [state.taskScope] : [])].map(s => <li key={s}><code>{s}</code></li>)}</ul></details>
-            {act(state.state === 'expired' ? '重新授权飞书' : '前往飞书授权', async () => {
-              const data = await request(endpoint + 'start', includeTasks && !state.taskSetup ? { includeTasks: true } : {});
-              location.assign(data.authorizationUrl);
-            })}
+            <label className="feishu-task-optin"><input type="checkbox" disabled={busy} checked={includeWrite}
+              onChange={e => setIncludeWrite(e.target.checked)} />同时授权写入飞书个人知识库</label>
+            <details><summary>查看申请的权限</summary><ul>{[...state.scopes, ...(includeTasks && !state.taskSetup && state.taskScope ? [state.taskScope] : []),
+              ...(includeWrite ? state.writeScopes : [])].map(s => <li key={s}><code>{s}</code></li>)}</ul></details>
+            {act(state.state === 'expired' ? '重新授权飞书' : '前往飞书授权', () => authorize({ includeTasks:includeTasks && !state.taskSetup, includeWrite }))}
           </>}
           {state.pending && act('取消本次授权', accountAction('cancel', '本次授权已取消。'))}
           {state.state === 'connected' && <>
             <p>本次授权有效至 {new Date(state.expiresAt).toLocaleString('zh-CN')}。</p>
             {!page && !state.setup && act('选择知识空间', () => browse([]))}
+            {!state.setup && !state.writeAuthorized && <div><p>写入个人知识库需要另外授权创建节点和编辑文档。</p>
+              {act('授权写入个人知识库', () => authorize({ includeWrite:true }))}</div>}
+            {state.writeAuthorized && <FeishuPublish key={state.expiresAt} busy={busy} perform={perform} />}
           </>}
           {!state.setup && state.taskScope && <FeishuTasks key={state.state + String(state.expiresAt)}
             state={state} perform={perform} busy={busy} />}

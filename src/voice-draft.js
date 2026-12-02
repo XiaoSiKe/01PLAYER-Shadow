@@ -17,14 +17,15 @@ export function sentDraft(chat) {
   const origin = chat.voiceOrigin;
   const next = origin && origin.end > offset && rest
     ? { ...origin, start: Math.max(0, origin.start - offset), end: origin.end - offset } : null;
-  return { text: rest, voiceRemainder: '', voiceNotice: '', voiceReviewed: Boolean(next), voiceOrigin: next,
+  return { media:null, text: rest, voiceRemainder: '', voiceNotice: '', voiceReviewed: Boolean(next), voiceOrigin: next,
+    ...(chat.whoopRefs && {whoopRefs:rest ? chat.whoopRefs : []}),
     ...(chat.feishuExcerpt && {feishuExcerpt:Boolean(rest)}) };
 }
 
 // Coordinates cover the editable part followed by any queued remainder. Keep the latest recording.
-export function attachVoice(draft, text, source) {
+export function attachVoice(draft, text, source, sourceOffset = 0) {
   const prefix = draft.text ? draft.text + '\n' : '';
-  return { text: prefix + text, voiceOrigin: { start: prefix.length, end: prefix.length + text.length, source }, voiceReviewed: true };
+  return { text: prefix + text, voiceOrigin: { start: prefix.length + sourceOffset, end: prefix.length + text.length, source }, voiceReviewed: true };
 }
 
 export function draftVoiceSource(chat) {
@@ -39,6 +40,7 @@ export function draftVoiceSource(chat) {
 export function editDraft(chat, text, selection, inputType = 'insertText') {
   const origin = chat.voiceOrigin;
   const result = { text, voiceNotice: '', voiceReviewed: !!text && chat.voiceReviewed };
+  if (!text && chat.whoopRefs) result.whoopRefs=[];
   if (!text && chat.feishuExcerpt) result.feishuExcerpt=false;
   if (!origin || text === chat.text) return result;
   let [start, end] = selection || [0, chat.text.length];

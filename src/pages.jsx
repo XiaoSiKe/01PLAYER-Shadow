@@ -40,7 +40,7 @@ function DeferredPage({ pageModule, props }) {
     : <p className="hint" role="status">正在载入…</p>;
   if (!pageModule.ownsHeading) return feedback;
   return <div className="page-body">
-    <h1 className="page-title" ref={placeholder}>{props.socialPlayerId ? '玩家主页' : sections[props.page]}</h1>
+    {!props.headerOwnsTitle && <h1 className="page-title" ref={placeholder}>{props.socialPlayerId ? '玩家主页' : sections[props.page]}</h1>}
     {feedback}
   </div>;
 }
@@ -52,7 +52,7 @@ export function Pages(props) {
   const deferred = screen && <DeferredPage pageModule={screen} props={props} />;
   if (screen?.ownsHeading) return deferred;
   return <div className="page-body">
-    <h1 className="page-title">{sections[page] || '今天'}</h1>
+    {!props.headerOwnsTitle && <h1 className="page-title">{sections[page] || '今天'}</h1>}
     {page === 'growth' ? <ModuleDirectory go={go} /> : page === 'ledger'
       ? <FundsLedger key={s.player?.id || 'guest'} state={s} open={open} login={login} applyFunds={applyFunds} openingLedger={props.openingLedger} />
       : deferred}

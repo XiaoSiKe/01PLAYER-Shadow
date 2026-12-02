@@ -123,14 +123,18 @@ const groups = {
 function taskCounts(db, owner, today, goalId, throughToday = false) {
   const counts = { today: 0, overdue: 0, upcoming: 0, undated: 0, todayDone: 0, completed: 0 };
   const rows = db.prepare(`SELECT CASE WHEN t.due_date IS NULL THEN 'undated' WHEN t.due_date<? THEN 'overdue'
-    WHEN t.due_date=? THEN 'today' ELSE 'upcoming' END AS period, ${done} AS completed, count(*) AS n
+    WHEN t.due_date=? THEN 'today' ELSE 'upcoming' END AS period, ${done} AS completed,
+    count(*) AS n, count(*) FILTER (WHERE t.priority=0) AS important
     FROM active_tasks t WHERE t.owner_id=? ${goalId ? 'AND t.goal_id=?' : ''} ${throughToday ? 'AND t.due_date<=?' : ''} GROUP BY 1,2`)
     .all(today, today, owner, ...(goalId ? [goalId] : []), ...(throughToday ? [today] : []));
   for (const row of rows) {
     if (row.completed) {
       counts.completed += row.n;
       if (row.period === 'today') counts.todayDone = row.n;
-    } else counts[row.period] = row.n;
+    } else {
+      counts[row.period] = row.n;
+      if (row.period === 'overdue') counts.importantOverdue = row.important;
+    }
   }
   return counts;
 }
@@ -182,7 +186,7 @@ function readSnapshot(db, read) {
 export function taskSummary(db, owner, today, timezone, limit = 2) {
   return readSnapshot(db, () => {
     const counts = taskCounts(db, owner, today, null, true);
-    return { today, timezone, todayCount: counts.today, overdueCount: counts.overdue, todayDoneCount: counts.todayDone,
+    return { today, timezone, todayCount: counts.today, overdueCount: counts.overdue, importantOverdueCount: counts.importantOverdue || 0, todayDoneCount: counts.todayDone,
       preview: counts.today ? pageRows(db, owner, today, null, 'today', limit) : [] };
   });
 }

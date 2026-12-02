@@ -1,14 +1,15 @@
+import { exportTurnImages, readTurnImage, removeTurnImage } from './shadow-media.mjs';
 import { shadowTurn, shadowHistory, shadowExcerpt, acceptProposal, changePlanSource, dismissProposal } from './shadow.mjs';
 import { createVoiceGateway, voiceOwner } from './voice.mjs';
 import { taskDay, taskPage, taskRow, taskSearch, taskTimeline } from './planning.mjs';
 import { checkLampSimulatorAccess, lampAction, lampOutput, lampState } from './lamp-device.mjs';
-import { createLampPairLimiter, issueLampPairCode, lampDeviceRequest, resetLampConnections } from './lamp-link.mjs';
+import { lampLinkState, createLampPairLimiter, issueLampPairCode, lampDeviceRequest, resetLampConnections } from './lamp-link.mjs';
 import { changeLampSchedule, lampScheduleState, startLampScheduler } from './lamp-schedules.mjs';
 import { taskDiagnostics } from './task-diagnostics.mjs';
 import { taskChangeRoutes } from '../shared/task-operations.js';
 import { createShadowJobs } from './shadow-jobs.mjs';
 import { planScheduleTask, schedulePlanRevision } from './shadow-schedule-plan.mjs';
-import { shadowConversations } from './shadow-conversations.mjs';
+import { manageConversations, shadowConversations } from './shadow-conversations.mjs';
 import { providerList, saveProvider, removeProvider, selectModel } from './model-providers.mjs';
 import { providerOperation } from './shadow-protocol.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -41,6 +42,7 @@ import { changeFundEntry, readFundPage, validateFundMonth } from './funds-ledger
 import { saveSupplies, supplyReport } from './survival.mjs';
 import { analyze, citation, probe } from './ai.mjs';
 import { decisionEvidence } from './decision-evidence.mjs';
+import { createWhoop } from './whoop.mjs';
 import { hevyAction } from './hevy.mjs';
 import { createFeishu, exportFeishu } from './feishu.mjs';
 import { createWecom } from './wecom.mjs';
@@ -185,14 +187,14 @@ function exportData(db, user) {
     domains,
   };
 }
-export function createSuite({ env = process.env, transport, feishuAdapters, wecomAdapters, opsOptions } = {}) {
+export function createSuite({ env = process.env, transport, whoopFetch, feishuAdapters, wecomAdapters, opsOptions } = {}) {
   const traffic = createTrafficControl(env);
   const limitLampPairs = createLampPairLimiter();
   const p = paths(env);
   checkStorageLocation(p.dir);
   checkStorageLocation(p.backupRoot);
   const release = lockDirectory(p.dir);
-  let db, community, key, shadowJobs;
+  let db, community, key, shadowJobs, whoop;
   const operations = createOpsHost(() => createOperations(p,env,db,opsOptions), opsOptions?.retryMs);
   const ops = operations.get;
   const stopOperations = operations.stop;
@@ -206,6 +208,7 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
     clearInterval(lampTimer);
     const stopped = stopOperations();
     voice.close();
+    whoop?.close();
     try {
       shadowJobs?.close();
       db?.close();
@@ -236,6 +239,7 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
     key = loadKey(p.dir);
     db = openStore(p.database, { instanceId: community.instanceId, demo: p.demo });
     verifyConnectionKey(db, key, { sample: true });
+    whoop = createWhoop({ db, key, env, demo: p.demo, transport: whoopFetch, accountRevision: community.activeAccountRevision });
     purgeExpiredRhythm(db);
     rhythmCleanup = setInterval(() => purgeExpiredRhythm(db), 60_000).unref();
     resetLampConnections(db);
@@ -302,6 +306,10 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
         if (!mayScrape(join(p.dir,'operations'),env,req.headers.authorization)) problem(401,'抓取指标需要实例授权。');
         return await ops().scrape(req,res);
       }
+      if (req.method === 'GET' && url.pathname === prefix + 'voice/ready') {
+        const voiceStatus = voice.readiness();
+        return send(res, voiceStatus.status === 'ready' ? 200 : 503, voiceStatus);
+      }
       const user = community.resolveUser(req);
       diagnostic?.exclude(user?.id);
       if (url.pathname.startsWith(prefix + 'voice/')) {
@@ -321,13 +329,20 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
         checkAccount();
         return send(res, 200, response);
       }
-      const feishuSession = () => createHash('sha256')
+      const oauthSession = () => createHash('sha256')
         .update((req.headers.cookie || '').match(/(?:^|;\s*)lingyi_session=([^;]+)/)?.[1] || '').digest('hex');
-      if (req.method === 'GET' && url.pathname === prefix + 'feishu/callback') {
-        const result = user ? await feishu.callback(user.id, feishuSession(), url.searchParams,
+      if (req.method === 'GET' && url.pathname === prefix + 'whoop/callback') {
+        const result = user ? await whoop.callback(user.id, oauthSession(), url.searchParams,
           () => { if (community.resolveUser(req)?.id !== user.id) problem(401, '登录已失效。'); },
           () => ensurePlayer(db, user.id, { name: user.name })) : 'invalid';
-        res.writeHead(303, { Location: '/player/?feishu=' + result + '#connections', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+        res.writeHead(303, { Location: '/player/?whoop=' + result + '#interconnect-whoop', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      if (req.method === 'GET' && url.pathname === prefix + 'feishu/callback') {
+        const {result, returnPage} = user ? await feishu.callback(user.id, oauthSession(), url.searchParams,
+          () => { if (community.resolveUser(req)?.id !== user.id) problem(401, '登录已失效。'); },
+          () => ensurePlayer(db, user.id, { name: user.name }), { includeReturnPage:true }) : {result:'invalid', returnPage:'connections'};
+        res.writeHead(303, { Location: '/player/?feishu=' + result + '#' + returnPage, 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
         return res.end();
       }
       if (!user) problem(401, '登录后可以保存到你的玩家档案。');
@@ -409,6 +424,14 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
         if (route === 'lamp/state') return send(res, 200, lampState(db, user.id));
         if (route === 'lamp/schedule') return send(res, 200, lampScheduleState(db, user.id, url.searchParams.get('deviceId')));
         if (route === 'lamp/output') return send(res, 200, lampOutput(db, user.id, url.searchParams.get('deviceId')));
+        if (route === 'interconnect/status') {
+          const label = status => status.setup ? 'setup' : status.state;
+          const device = db.prepare('SELECT id FROM lamp_devices WHERE owner_id=?').get(user.id);
+          return send(res, 200, { whoop: label(whoop.summary(user.id)), feishu: label(feishu.summary(user.id)),
+            lamp: !device ? 'disconnected' : lampLinkState(db,user.id,device.id,Date.now()).paired ? 'paired' : 'virtual' });
+        }
+        if (route === 'whoop/previous') return send(res, 200, whoop.previousCopy(user.id,url.searchParams.get('id')));
+        if (route === 'whoop/status') return send(res, 200, whoop.status(user.id));
         if (route === 'feishu/status') return send(res, 200, feishu.status(user.id));
         if (route === 'wecom/status') return send(res, 200, wecom.status(user.id));
         if (route === 'feishu/document') return send(res, 200, feishu.localDocument(user.id, url.searchParams.get('id')));
@@ -416,13 +439,14 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
         if (route === 'shadow/jobs') return send(res, 200, shadowJobs.list(user.id, url.searchParams.get('before')));
         if (route === 'shadow/job') return send(res, 200, shadowJobs.get(user.id, url.searchParams.get('id')));
         if (route === 'shadow/conversations')
-          return send(res, 200, shadowConversations(db, user.id, url.searchParams.get('before')));
+          return send(res, 200, shadowConversations(db, user.id, url.searchParams.get('before'), url.searchParams.get('q')));
         if (route === 'shadow/history')
           return send(
             res,
             200,
             shadowHistory(db, user.id, url.searchParams.get('before'), url.searchParams.get('conversationId')),
           );
+        if (route === 'shadow/image') return send(res, 200, readTurnImage(db,key,user.id,url.searchParams.get('seq')));
         if (route === 'shadow/excerpt')
           return send(
             res,
@@ -477,12 +501,10 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
         }
         const compact = req.headers['x-player-view'] === 'compact';
         if (route === 'state' || route === 'timeline') res.setHeader('Vary', 'X-Player-View');
-        if (route === 'state')
-          return send(
-            res,
-            200,
-            readPlayerState(db, user, deviceZone, p.demo, Date.now(), { compact }),
-          );
+        if (route === 'state') {
+          const state = readPlayerState(db, user, deviceZone, p.demo, Date.now(), { compact });
+          return send(res, 200, { ...state, whoopNotice:whoop.notice(user.id,state.player.timezone) });
+        }
         if (route === 'ledger') return send(res, 200, readFundPage(db, user.id, url.searchParams.get('month'), {
           cursor: url.searchParams.get('cursor'), version: url.searchParams.get('version'),
         }));
@@ -558,8 +580,13 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
           requireCurrentUser();
           res.setHeader('Content-Disposition', 'attachment; filename="01player-export.json"');
           const data = exportData(db, user);
+          data.records.shadow_saved_images = exportTurnImages(db,key,user.id);
           data.records.rhythm = rhythmExport(db,user.id,accountRevision());
+          data.records.whoop = whoop.copy(user.id);
+          data.records.whoop_previous = whoop.exportPrevious(user.id);
           data.records.feishu_documents = exportFeishu(db, key, user.id);
+          data.records.feishu_publications = db.prepare(`SELECT note_id AS noteId,space_id AS spaceId,node_token AS nodeToken,
+            block_id AS blockId,published_at AS publishedAt FROM feishu_publications WHERE owner_id=? AND block_id IS NOT NULL`).all(user.id);
           data.records.shadow_jobs = db.prepare('SELECT id FROM shadow_jobs WHERE owner_id=? ORDER BY created_at,id')
             .all(user.id).map(({ id }) => shadowJobs.get(user.id, id));
           return send(res, 200, data);
@@ -573,7 +600,7 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
       if (!reqKey || reqKey.length > 160) problem(400, '缺少有效的操作编号。');
       if ((group === 'providers' || (group === 'ai' && action === 'config')) && p.demo) problem(403, '请在个人模式下配置模型。');
       if (route === 'domains/achievement.define' || route === 'domains/achievement.claim')
-        problem(410, '成就由系统依据记录自动解锁。');
+        problem(410, '成就功能已下线。');
       releaseCostly = await traffic.enterCostly('POST', route, user.id);
       releaseBody = traffic.reserveBody(req.headers['content-length']);
       const body = await input(req,group === 'ops' ? 4096 : playerBodyLimit);
@@ -592,8 +619,13 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
         if (res.destroyed) controller.abort();
         controller.signal.throwIfAborted();
       }
+      if (group === 'whoop') {
+        const result = await whoop.action(action, user.id, oauthSession(), body, requireCurrentUser);
+        requireCurrentUser();
+        return send(res, 200, result);
+      }
       if (group === 'feishu') {
-        const result = await feishu.action({ action, owner: user.id, session: feishuSession(), body, reqKey, check: requireCurrentUser });
+        const result = await feishu.action({ action, owner: user.id, session: oauthSession(), body, reqKey, check: requireCurrentUser });
         requireCurrentUser();
         return send(res, 200, result);
       }
@@ -669,7 +701,13 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
               traceId: diagnostic?.traceId,
               body,
               ensureProfile,
-              authorize: requireCurrentUser,
+              authorize: () => {
+                requireCurrentUser();
+                if (body.whoopRefs !== undefined) {
+                  if (!Array.isArray(body.whoopRefs) || body.whoopRefs.length > 8) problem(400,'WHOOP 指标引用无效。');
+                  for (const ref of body.whoopRefs) whoop.excerpt(user.id, ref, 'model');
+                }
+              },
               signal: controller.signal,
               onProgress: stream ? (tool) => emit({ tool }) : undefined,
             }).finally(() => {
@@ -801,9 +839,15 @@ export function createSuite({ env = process.env, transport, feishuAdapters, weco
             problem(404, '社区项目不存在或未开放。');
           return { ...domainAction(db, user.id, action, body), traceId: diagnostic?.traceId };
         }
+        if (route === 'domains/square.publish' && body.whoopRef) {
+          if (body.audience !== 'friends') problem(403, 'WHOOP 分享只面向已确认的好友。');
+          whoop.excerpt(user.id, body.whoopRef, 'friends');
+        }
         if (group === 'domains') return domainAction(db, user.id, action, body);
         if (route === 'profile/save') return saveProfile(db, user, body);
         if (route === 'social/site') return saveSocialSiteSettings(db, body);
+        if (route === 'shadow/remove-image') return removeTurnImage(db,user.id,body.seq);
+        if (route === 'shadow/manage-conversations') return manageConversations(db, user.id, body);
         if (route === 'shadow/preferences') return saveShadowPreferences(db, user.id, body);
         if (group === 'shadow' && (action === 'delegate' || action.startsWith('job-')))
           return shadowJobs.change(user.id, action, body);

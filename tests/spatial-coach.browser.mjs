@@ -54,7 +54,8 @@ test('手机预览后把一段反馈发给独立 A2A 服务，电脑审核并保
   };
   const player=await phone.newPage(),pc=await desktop.newPage();
   async function open(page) {
-    await page.getByRole('button',{name:'添加到对话',exact:true}).click();
+    await page.locator('header').getByRole('button',{name:'设置',exact:true}).click();
+    await page.getByRole('button',{name:/^Agent 与记忆/}).click();
     await page.getByRole('button',{name:'空间设计教练',exact:true}).click();
     const panel=page.getByRole('dialog',{name:'委托空间设计教练'});
     await panel.getByLabel('将发送的原文').waitFor();

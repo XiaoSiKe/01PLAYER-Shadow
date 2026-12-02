@@ -1,10 +1,6 @@
 import { localDay, problem, zoneOf } from './domain-common.mjs';
 import { healthStates } from './health-evidence.mjs';
 
-export const selfSavior = {
-  id: 'own-savior', hidden: true, title: '自己的救世主', icon: 'lantern',
-  message: '当你意识到世界上根本不存在什么救世主，真正的救世主就在这一刻降临了。',
-};
 const chapters = [
   { eyebrow: '状态事件 · 一', title: '留一盏灯', icon: 'lantern',
     message: '今晚把安排留松一点，为自己留一份余量。' },
@@ -36,7 +32,6 @@ export function moneyCents(value, { signed = false } = {}) {
 export function recordFundsBalance(db, owner, version, available, daily, stamp) {
   if (Math.abs(available) > 99999999999) problem(400, '记账后余额超出可记录的范围。');
   db.prepare('INSERT INTO supply_reports VALUES(?,?,?,?,?)').run(owner, version + 1, available, daily, stamp);
-  checkSurvivalRecovery(db, owner, Date.parse(stamp));
   return { version: version + 1 };
 }
 export function saveSupplies(db, owner, body, stamp = new Date().toISOString()) {
@@ -79,22 +74,6 @@ function stage({ health, funds }) {
     if (low || short) return { level, reason: low && short ? 'both' : low ? 'health' : 'funds' };
   }
   return { level: 0 };
-}
-
-export function survivalChapter(db, owner) {
-  return db.prepare("SELECT created_at FROM reward_deliveries WHERE owner_id=? AND kind='event' AND event_id='survival-3'").get(owner)?.created_at ?? null;
-}
-export function checkSurvivalRecovery(db, owner, ms) {
-  const entered = survivalChapter(db, owner);
-  if (!entered || db.prepare('SELECT 1 FROM reward_unlocks WHERE owner_id=? AND achievement_id=?').get(owner, selfSavior.id)) return;
-  const zone = zoneOf(db, owner);
-  const { health, funds } = inputs(db, owner, zone, ms);
-  if (!health || !funds || health.value <= 40 || funds.availableCents <= 7 * funds.dailyCents) return;
-  // A correction exposing an earlier healthy baseline is not a new recovery observation.
-  const afterEntry = health.at.length === 10 ? health.at > localDay(entered, zone) : Date.parse(health.at) > Date.parse(entered);
-  if (afterEntry && funds.recordedAt > entered)
-    db.prepare('INSERT OR IGNORE INTO reward_unlocks(owner_id,achievement_id,unlocked_at,notify) VALUES(?,?,?,1)')
-      .run(owner, selfSavior.id, new Date(ms).toISOString());
 }
 
 export function nextSurvivalChapter(db, owner, zone, ms) {

@@ -1,7 +1,7 @@
 import { generateText, Output } from 'ai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { z } from 'zod';
-import { problem } from './domain-common.mjs';
+import { localDay, problem, zoneOf } from './domain-common.mjs';
 import { modelService } from './model-providers.mjs';
 import { createOpenAI } from '@ai-sdk/openai';
 
@@ -176,14 +176,7 @@ const referenceTables = [
   ['reading', 'books', '书籍', 'updated_at', 'title', "status || ' · ' || progress"],
 ];
 function domainReferences(db, owner, filter, { from, to, id, decisionMode = false } = {}) {
-  const zone =
-    db.prepare('SELECT timezone FROM players WHERE id=?').get(owner)?.timezone || 'Asia/Shanghai';
-  const localDay = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
+  const zone = zoneOf(db, owner);
   const rows = [];
   for (const [category, table, prefix, stamp, title, detail] of referenceTables) {
     if (!filter.includes(category) || (id && !id.startsWith(table + ':'))) continue;
@@ -233,7 +226,7 @@ function domainReferences(db, owner, filter, { from, to, id, decisionMode = fals
       ' WHERE ' +
       where;
     for (const row of db.prepare(query).all(...params)) {
-      const date = row.stamp.length === 10 ? row.stamp : localDay.format(new Date(row.stamp));
+      const date = row.stamp.length === 10 ? row.stamp : localDay(row.stamp, zone);
       if ((from && date < from) || (to && date > to)) continue;
       rows.push({
         id: table + ':' + row.id,

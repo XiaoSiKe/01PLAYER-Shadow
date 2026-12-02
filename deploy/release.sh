@@ -40,7 +40,7 @@ with tarfile.open(sys.argv[1], 'r:gz') as archive:
                 shutil.copyfileobj(source, dest)
             target.chmod(0o755 if member.mode & 0o111 else 0o644)
 PY
-for required in package.json package-lock.json dist/index.html server/start.mjs server/maintenance.mjs; do
+for required in package.json package-lock.json dist/index.html server/start.mjs server/maintenance.mjs server/voice/install.py; do
   [[ -f "$stage/$required" ]] || { echo "Missing $required" >&2; exit 1; }
 done
 function healthy() {
@@ -69,6 +69,11 @@ if [[ -e "$destination" ]]; then
 fi
 chown -R 01player-shadow:01player-shadow "$stage"
 runuser -u 01player-shadow -- bash -c 'cd "$1"; npm ci --omit=dev --ignore-scripts --no-audit --no-fund' -- "$stage"
+# Check the staged worker before its first startup can migrate the live database.
+systemd-run --quiet --wait --pipe --collect --property=User=01player-shadow --property=Group=01player-shadow \
+  --property=ProtectHome=yes --property=ProtectSystem=strict --property=NoNewPrivileges=yes \
+  --property=EnvironmentFile=-/etc/01player-shadow/environment --setenv=PLAYER_ASR_HOME=/var/lib/01player-shadow/asr \
+  /usr/bin/python3 -B "$stage/server/voice/install.py" --check
 if [[ -n "$previous" && -f "$previous/server/maintenance.mjs" ]]; then
   runuser -u 01player-shadow -- env PLAYER_DATA_DIR=/var/lib/01player-shadow/personal \
     "$node" "$previous/server/maintenance.mjs" backup
@@ -80,7 +85,7 @@ python3 /usr/local/lib/01player-shadow/release-state.py "$base" cache "$destinat
 ln -s "$destination" "$base/.next"
 mv -Tf "$base/.next" "$base/current"
 systemctl restart 01player-shadow || true
-for attempt in {1..30}; do
+for attempt in {1..60}; do
   if verified; then
     echo "Shadow deployed: $revision"
     python3 /usr/local/lib/01player-shadow/release-state.py "$base" prune "${previous:-$destination}"

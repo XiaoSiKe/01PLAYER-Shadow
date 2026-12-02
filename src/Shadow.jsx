@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import ShadowAttachments from './ShadowAttachments';
 import ChoiceSelect from './ChoiceSelect';
 import {AddRhythmObservation,rhythmVoiceText} from './RhythmObservation';
 import {hasFeishuExcerpt} from '../shared/feishu-excerpt';
@@ -11,7 +12,7 @@ import TaskBatch from './TaskBatch';
 import SpatialCoach from './SpatialCoach';
 import { BackgroundPlans, PlanEvidence, PlanFields } from './ShadowPlan';
 import { explicitTaskWrite, isScheduleTask, parseTaskCommand } from '../shared/shadow-task';
-import { availableSkills, externalCommand, shadowDefaults } from '../shared/shadow-preferences';
+import { externalCommand, shadowDefaults } from '../shared/shadow-preferences';
 import { attachVoice, draftVoiceSource, editDraft, messageLimit, sentDraft, splitDraft, taskWordCorrection } from './voice-draft';
 import './shadow.css';
 import './shadow-thinking.css';
@@ -69,7 +70,7 @@ export default function Shadow(props) {
 }
 
 function ShadowChat({
-  compact = false, conversation = false, conversationId, desk,
+  compact = false, conversation = false, conversationId, desk, enterChat, voiceSlot,
   preferences = shadowDefaults, timezone, session, config = {}, login, open, go, write, reload,
   contextPrompt, consumePrompt, grants, setGrants, local, setLocal,
 }) {
@@ -111,7 +112,12 @@ function ShadowChat({
   }, []);
   const [chosenThinking, setChosenThinking] = useState(null);
   const [savingThinking, setSavingThinking] = useState(false);
-  const [extras, setExtras] = useState(false), [source, setSource] = useState(null);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false), [source, setSource] = useState(null);
+  const [permissions,setPermissions] = useState(false);
+  const [imageView,setImageView] = useState(null);
+  useEffect(() => {
+    if (imageView && turns.some(turn => turn.seq === imageView.seq && !turn.attachments.media?.saved)) setImageView(null);
+  }, [turns,imageView]);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
   const delegateAttempt = useRef(null);
@@ -119,6 +125,13 @@ function ShadowChat({
   const [sourceEdit, setSourceEdit] = useState(null);
   const [observationTurn,setObservationTurn]=useState(null);
   const field = useRef(null), log = useRef(null), prepend = useRef(null), lastScroll = useRef('');
+  useLayoutEffect(() => {
+    if (!conversation || !chat.entryAction) return;
+    if (chat.entryAction === 'permissions') setPermissions(true);
+    if (chat.entryAction === 'jobs') setBackgroundOpen(true);
+    if (chat.entryAction === 'coach') setCoachOpen(true);
+    desk.update(id,{entryAction:null});
+  }, [conversation,chat.entryAction,desk,id]);
   useEffect(() => {
     const textarea = field.current;
     if (!textarea) return;
@@ -141,7 +154,7 @@ function ShadowChat({
     setGrants((all) => ({ ...all, [accessKey]: { ...(all[accessKey] || defaults), ...patch } }));
   }
   const thinking = chosenThinking || preferences.thinking || shadowDefaults.thinking;
-  const hasText = Boolean(!pending && text.trim());
+  const hasText = Boolean(!pending && (text.trim() || chat.media));
   async function changeThinking(value) {
     if (savingThinking) return;
     setChosenThinking(value);
@@ -158,7 +171,7 @@ function ShadowChat({
       setSavingThinking(false);
     }
   }
-  const research = externalCommand(text);
+  const research = !chat.media && externalCommand(text);
   const historyEnabled = preferences.history && useHistory !== false;
   const taskCommand = parseTaskCommand(text);
   const reschedule = taskCommand?.kind === 'reschedule';
@@ -171,7 +184,7 @@ function ShadowChat({
     (!selected.memoryVersion || (preferences.memoryEnabled && Boolean(preferences.memory) && useMemory)) : !!chat.before);
   const displayDay = day(timezone);
   const privateExcerpt=hasFeishuExcerpt(text,chat.feishuExcerpt);
-  const allowWrite = !privateExcerpt && !text.trimStart().startsWith('/') && scope.includes('agenda') && (!reschedule || canReferToTask) &&
+  const allowWrite = !chat.media && !privateExcerpt && !text.trimStart().startsWith('/') && scope.includes('agenda') && (!reschedule || canReferToTask) &&
     explicitTaskWrite(text, mode, taskCommand) && taskDueDate(taskCommand, displayDay) !== null;
   const sendLabel = allowWrite ? '发送并保存待办' : '发送';
   const sync = useCallback(async (before = null) => {
@@ -185,6 +198,15 @@ function ShadowChat({
     } catch (e) {
       const current = desk.get(id);
       if (ticket !== current.readRequest || (e.status === 404 && current.newConversation)) return;
+      if (e.status === 404 || e.status === 410) {
+        desk.forget([id]);
+        if (mounted.current) {
+          setImageView(null); setSource(null);
+          desk.update(null,{error:'这段对话已删除或不可用。'});
+          go('chat',{replace:true});
+        }
+        return;
+      }
       throw e;
     }
     const current = desk.get(id);
@@ -225,7 +247,9 @@ function ShadowChat({
         const current=desk.get(id), joined=[current.text,contextPrompt.appendText].filter(Boolean).join('\n\n');
         if(joined.length>messageLimit) setError('草稿已发生变化，剩余字数不足。可从数据连接重新选一段。');
         else if(externalCommand(joined)) setError('请先将外部搜索草稿改为普通提问，再加入私人摘录。');
-        else desk.update(id,{...editDraft(current,joined,[current.text.length,current.text.length],'insertFromPaste'),feishuExcerpt:true});
+        else if (contextPrompt.whoopRef && (current.whoopRefs?.length || 0) >= 8) setError('每次最多选择八条 WHOOP 指标。');
+        else desk.update(id,{...editDraft(current,joined,[current.text.length,current.text.length],'insertFromPaste'),feishuExcerpt:true,
+          ...(contextPrompt.whoopRef && {whoopRefs:[...(current.whoopRefs || []),contextPrompt.whoopRef]})});
       }
       else setText(contextPrompt.text);
       field.current?.focus();
@@ -258,12 +282,15 @@ function ShadowChat({
     e.preventDefault();
     if (!owner) return login();
     const current = desk.get(id);
-    if (current.busy || !current.text.trim() || current.text.length > messageLimit || !ready) return;
-    if (current.taskRef && !scope.includes('agenda')) {setError('请在「添加到对话」中授权读取待办，或移除引用。'); return;}
+    if (current.busy || (!current.text.trim() && !current.media) || current.text.length > messageLimit || !ready) return;
+    if (current.media && mode !== 'model') { setError('请先选择可处理附件的模型。'); return; }
+    if (current.taskRef && !scope.includes('agenda')) {setError('请在「对话设置」中授权读取待办，或移除引用。'); return;}
     const target = id || newKey();
     const body = {
-      conversationId: target, text: current.text.trim(), scopes: scope, ...draftVoiceSource(current),
+      conversationId: target, text: current.text.trim() || (current.media?.kind === 'image' ? '请描述这张图片。' : '请总结这段文件内容。'), scopes: scope, ...draftVoiceSource(current),
       ...(privateExcerpt && {feishuExcerpt:true}),
+      ...(current.whoopRefs?.length && {whoopRefs:current.whoopRefs}),
+      ...(current.media && {media:current.media}),
       ...(current.taskRef && {taskId:current.taskRef.id}),
       ...(allowWrite && {displayZone:timezone,displayDay}),
       ...(preferences.history ? (useHistory !== undefined && { useHistory }) : { useHistory: false }),
@@ -281,13 +308,13 @@ function ShadowChat({
     desk.update(target, {
       ...(!id && { newConversation: true, ready: true, title: body.text, updatedAt: new Date().toISOString() }),
       readRequest: null, attempt, controller, pending: body.text, pendingTask, text: current.text, voiceRemainder: current.voiceRemainder,
-      voiceOrigin: current.voiceOrigin, voiceReviewed: current.voiceReviewed, taskRef:current.taskRef, feishuExcerpt:privateExcerpt,
+      voiceOrigin: current.voiceOrigin, voiceReviewed: current.voiceReviewed, media:current.media, taskRef:current.taskRef, feishuExcerpt:privateExcerpt, whoopRefs:current.whoopRefs || [],
       error: '', refreshTrace: null, busy: allowWrite ? (mode === 'model' ? 'Shadow 正在理解待办…' : '正在提交待办…') :
         scope.includes('agenda') && /待办|任务清单/u.test(body.text) ? '正在核对待办…' :
         mode === 'model' ? 'Shadow 正在处理…' : '正在读取档案…',
     });
     if (!id) {
-      desk.update(null, { ...sentDraft({}), taskRef:null, feishuExcerpt:false, error: '' });
+      desk.update(null, { ...sentDraft({}), taskRef:null, feishuExcerpt:false, whoopRefs:[], error: '' });
       go('chat', { conversationId: target, replace: conversation });
     }
     try {
@@ -418,6 +445,12 @@ function ShadowChat({
                 data-live-receipt={freshSeq === t.seq || undefined}
               >
                 <p className="shadow-user">{t.prompt}</p>
+                {t.attachments.media && <div className="shadow-media-marker">{t.attachments.media.kind === 'image' ? '图片' : '文件选段'} · {t.attachments.media.name}
+                  {t.attachments.media.saved && <button type="button" onClick={()=>act('正在打开图片…',async()=>{
+                    const result = await request(playerPath+'shadow/image?seq='+t.seq);
+                    if (mounted.current) setImageView(result);
+                  })}>查看图片</button>}
+                </div>}
                 {rhythmVoiceText(t) &&
                   <button type="button" className="text-action" onClick={()=>setObservationTurn(t)}>选取作息观察</button>}
                   {!(t.attachments.task && t.attachments.taskReceiptOnly) && <div className="shadow-answer">
@@ -477,7 +510,7 @@ function ShadowChat({
                       {t.attachments.task ? <span className="shadow-receipt-check" aria-hidden="true">✓</span> : <Icon name="flag" size={19} />}
                       <div>
                         <small>
-                          {t.attachments.task ? '待办已保存' : '待办草稿'}
+                          {t.attachments.task ? (t.attachments.taskAction ? '待办已更新' : '已创建待办') : '待办草稿'}
                           {(t.attachments.task || t.attachments.proposal).dueDate
                             ? ' · ' +
                               (t.attachments.task || t.attachments.proposal)
@@ -490,6 +523,7 @@ function ShadowChat({
                       </div>
                       {t.attachments.task ? (
                         <button
+                          className="shadow-open-receipt"
                           onClick={() => editTask(t.attachments.task.id)}
                           type="button"
                         >
@@ -520,21 +554,11 @@ function ShadowChat({
           </div>
         )}
         <div className="shadow-composer">
-          {extras && (
-            <Modal title="添加到对话" onClose={() => setExtras(false)}>
-              {owner && <button type="button" onClick={() => {setExtras(false);setBackgroundOpen(true);}}>后台委托</button>}
-              {owner && <button type="button" onClick={() => {setExtras(false);setCoachOpen(true);}}>空间设计教练</button>}
-              <h3 className="chat-shortcuts-title">快捷指令</h3>
-              <div className="settings-shortcuts">
-                {[...availableSkills(preferences.skills),
-                  ...(preferences.web ? [{name:'联网搜索',prompt:'联网搜索：'}] : []),
-                  ...(preferences.docsMcp ? [{name:'微软文档',prompt:'微软文档：'}] : []),
-                ].map(skill=><button type="button" key={skill.name+'-'+skill.prompt} onClick={()=>{
-                  setExtras(false);
-                  setText(skill.method || preferences.skills.includes(skill) ? '/'+skill.name+' ' : skill.prompt);
-                  requestAnimationFrame(() => field.current?.focus());
-                }}>{skill.name}</button>)}
-              </div>
+          {attachmentsOpen && <ShadowAttachments close={()=>setAttachmentsOpen(false)} attach={media=>{
+            desk.update(id,{media,error:''}); setAttachmentsOpen(false); field.current?.focus();
+          }}/>}
+          {permissions && (
+            <Modal title="对话设置" onClose={() => setPermissions(false)}>
               <fieldset className="shadow-permissions" disabled={!!busy}>
                 <legend>本轮可用资料</legend>
                 {categories.map(([id, name]) => (
@@ -590,7 +614,7 @@ function ShadowChat({
               </button>
             </Modal>
           )}
-          {mode === 'model' && !pending && text.trim() && (
+          {mode === 'model' && !chat.media && !pending && text.trim() && (
             <p className="shadow-disclosure">
               将发送给{config.providerName}。
               {scope.length || (historyEnabled && turns.length)
@@ -605,14 +629,12 @@ function ShadowChat({
                 : ''}
               {preferences.agent && '已应用 Agent 偏好。'}
               {preferences.memoryEnabled && useMemory && preferences.memory && '本轮附带个人记忆。'}
-              {owner && taskCommand?.kind === 'create' && !scope.includes('agenda') && !privateExcerpt &&
+              {owner && (taskCommand?.kind === 'create' || isScheduleTask(text)) && !scope.includes('agenda') && !privateExcerpt &&
                 <button type="button" className="text-action" onClick={() => updateAccess({scopes:[...scope,'agenda']})}>
                   允许查阅主线、待办与课表
                 </button>}
             </p>
           )}
-          {owner && hasText && isScheduleTask(text) && <button type="button" className="shadow-background-open"
-            disabled={!!busy || text.length > 4000} onClick={() => setBackgroundOpen(true)}>交给后台拟待办</button>}
           {research && <p className="shadow-disclosure">搜索词将发给 {research.service === 'web' ? 'Exa' : 'Microsoft Learn'}。</p>}
           {reschedule && !taskCommand.targetTitle && !chat.taskRef && <p className="shadow-disclosure">
             {canReferToTask
@@ -653,7 +675,7 @@ function ShadowChat({
           {chat.voiceAddition && <div className="shadow-feedback">
             <p>{chat.voiceAddition.text}</p>
             <button type="button" disabled={!!busy} onClick={() => desk.update(id, {
-              ...attachVoice(chat, chat.voiceAddition.text, chat.voiceAddition.source), voiceAddition: '', voiceNotice: '',
+              ...attachVoice(chat, chat.voiceAddition.text, chat.voiceAddition.source, chat.voiceAddition.sourceOffset), voiceAddition: '', voiceNotice: '',
             })}>追加到当前草稿</button>
             <button type="button" onClick={() => desk.update(id, { voiceAddition: '', voiceNotice: '' })}>丢弃这段录音</button>
           </div>}
@@ -670,6 +692,15 @@ function ShadowChat({
               text: text + chat.voiceRemainder, voiceRemainder: '',
             })}>合并回全文</button>
           </p>}
+          {chat.media && !pending && <div className="shadow-media-preview">
+            {chat.media.kind === 'image' && <img src={chat.media.data} alt="待发送图片预览"/>}
+            <div><strong>{chat.media.name}</strong>
+              {chat.media.kind === 'document' && <p>{chat.media.text.slice(0,160)}</p>}
+              <small>{mode === 'model' ? '本轮将发送给 '+config.providerName+' · '+config.defaultModel : '请选择支持附件的模型。'}</small>
+              <button type="button" onClick={()=>go('providers')}>选择模型</button>
+              {chat.media.kind === 'image' && <label><input type="checkbox" checked={chat.media.save} disabled={!!busy} onChange={e=>desk.update(id,{media:{...chat.media,save:e.target.checked}})}/>随对话保存图片</label>}
+            </div><button type="button" disabled={!!busy} onClick={()=>desk.update(id,{media:null})}>移除</button>
+          </div>}
           <form className={'shadow-form' + (compact && !text && !busy ? ' shadow-form--idle' : '')} onSubmit={send}>
             <label className="shadow-compose">
               <textarea
@@ -679,7 +710,7 @@ function ShadowChat({
                 data-voice-review={chat.voiceReviewed && text ? 'true' : undefined}
                 value={pending ? '' : text}
                 disabled={!!busy}
-                placeholder={mode === 'model' ? '问 Shadow…' : compact ? '查档案…' : '查档案，或记件事…'}
+                placeholder="请输入"
                 onChange={(e) => {
                   setText(e.target.value, editSelection.current?.range ?? null, editSelection.current?.type || e.nativeEvent.inputType || 'unknown');
                   editSelection.current = null;
@@ -690,7 +721,7 @@ function ShadowChat({
                     e.nativeEvent.keyCode !== 229 && (preferences.sendKey === 'enter' || e.metaKey || e.ctrlKey)
                   ) {
                     e.preventDefault();
-                    if (!busy && text.trim()) e.currentTarget.form.requestSubmit();
+                    if (!busy && hasText) e.currentTarget.form.requestSubmit();
                   }
                 }}
               />
@@ -702,8 +733,9 @@ function ShadowChat({
                 深度思考
               </button>
               <div className="shadow-input-actions">
-                <button className="shadow-square-button" type="button" aria-label="添加到对话" title="添加到对话"
-                  aria-haspopup="dialog" aria-expanded={extras} disabled={!!busy} onClick={() => setExtras(true)}>
+                {conversation && voiceSlot}
+                <button className="shadow-square-button" type="button" aria-label="添加附件" title="添加附件"
+                  aria-haspopup="dialog" aria-expanded={attachmentsOpen} disabled={!!busy} onClick={() => setAttachmentsOpen(true)}>
                   <Icon name="compose-add" />
                 </button>
                 {hasText && text.length <= messageLimit && <button type="submit" className="shadow-square-button shadow-send"
@@ -713,8 +745,16 @@ function ShadowChat({
               </div>
             </div>
           </form>
+          {!compact && !conversation && <button type="button" className="text-action" onClick={()=>enterChat ? enterChat('permissions') : setPermissions(true)}>对话设置</button>}
         </div>
       </div>
+      {imageView && <Modal title="对话图片" onClose={()=>setImageView(null)}><img className="shadow-saved-image" src={imageView.data} alt="已保存的对话图片"/>
+        {imageView.removing && <p>从这段对话删除已保存的图片？问答文字会保留。</p>}
+        <button type="button" disabled={!!busy} onClick={()=> {
+          if (!imageView.removing) { setImageView({...imageView,removing:true}); return; }
+          act('正在删除图片…',async()=>{await write('shadow/remove-image',{seq:imageView.seq});setImageView(null);await sync();});
+        }}>{imageView.removing ? '确认删除图片' : '删除已保存图片'}</button>
+        {error && <p role="alert">{error}</p>}</Modal>}
       {editingProposal && <Modal title="编辑待办草稿" onClose={()=>setEditingProposal(null)} busy={!!busy}>
         <PlanFields proposal={editingProposal.attachments.proposal} busy={!!busy} confirm={edits=>confirmTask(editingProposal,edits)}/>
         {chat.savingSeq === editingProposal.seq && <Processing text="正在保存待办…" />}

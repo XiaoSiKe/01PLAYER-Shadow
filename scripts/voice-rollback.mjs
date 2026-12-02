@@ -49,6 +49,11 @@ try {
       }
       assert.equal((await api('player/v1/shadow/task?id='+taskId)).id,taskId);
       await suite.prewarmVoice();
+      const readiness=await fetch(origin+'/api/player/v1/voice/ready');
+      assert.equal(readiness.status,fail?503:200);
+      assert.match(readiness.headers.get('cache-control') || '',/no-store/);
+      assert.equal(readiness.headers.get('set-cookie'),null);
+      assert.deepEqual(await readiness.json(),{status:fail?'missing':'ready'});
       const sessionId=randomUUID();
       const voice=(action,body={},status)=>api('player/v1/voice/'+action,{sessionId,...body},status);
       const start=await voice('start',{},fail?503:200);

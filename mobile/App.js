@@ -1,6 +1,7 @@
+import { providerPage } from '../shared/provider-route';
 import { averagePace, formatPace } from '../shared/run-pace';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import Constants from 'expo-constants';
@@ -157,6 +158,9 @@ function Shell() {
   const permitted = `window.top===window && location.origin===${JSON.stringify(origin)} && (location.pathname==='/player/'||location.pathname==='/player/index.html')`;
   const hello = `if (${permitted}) {
     window.__lingyiRunToken = ${JSON.stringify(token)};
+    window.__lingyiOpenProvider = provider => window.ReactNativeWebView.postMessage(
+      JSON.stringify({ kind: 'lingyi-provider-browser', provider, token: ${JSON.stringify(token)} })
+    );
     window.__lingyiTaskSelection = () => window.ReactNativeWebView.postMessage(
       JSON.stringify({ kind: 'lingyi-task-selection', token: ${JSON.stringify(token)} })
     );
@@ -180,6 +184,18 @@ function Shell() {
       return;
     }
     if (!request || request.token !== token) return;
+    if (request.kind === 'lingyi-provider-browser') {
+      const page = providerPage(request.provider);
+      if (!page) return;
+      const url = address + '#' + page;
+      if (!origin.startsWith('https://')) {
+        Alert.alert('授权需要 HTTPS', '请在使用 HTTPS 的 Shadow 实例中连接。');
+        return;
+      }
+      try { await Linking.openURL(url); }
+      catch { Alert.alert('请在系统浏览器打开', url); }
+      return;
+    }
     if (request.kind === 'lingyi-task-selection') {
       try {
         if (Platform.OS === 'android') await Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick);

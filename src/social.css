@@ -2,25 +2,14 @@
   max-width: 660px;
   margin-inline: auto;
 }
-.square-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 3px 16px;
-  margin-bottom: 14px;
-}
-.square-heading .page-title, .square-heading p, .social-identity h1, .social-identity p { margin: 0; }
-.square-heading p, .square-compose small, .square-post time, .square-note,
+.social-hub .page-title { margin: 0 0 22px; }
+.social-identity h1, .social-identity p { margin: 0; }
+.square-compose small, .square-post time, .square-note,
 .social-identity-copy p, .social-identity small, .profile-post header > span { color: var(--muted); }
-.square-heading p { font-size: .82rem; }
-.square-heading strong { color: var(--secondary); font-variant-numeric: tabular-nums; }
 .social-author, .square-post header, .square-compose-actions, .social-identity {
   display: flex;
   align-items: center;
 }
-.social-hub .square-heading { display: block; margin-bottom: 22px; }
-.social-hub .square-heading p { margin-top: 7px; }
 .social-entrances { border-top: 1px solid var(--line); }
 .social-entrances a {
   display: flex;

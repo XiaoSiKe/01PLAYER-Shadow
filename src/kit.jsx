@@ -245,7 +245,7 @@ export function makeBody(fields, values) {
   }
   return out;
 }
-export function Modal({ title, onClose, children, busy = false, className = '', initialFocus, returnFocusFallback }) {
+export function Modal({ title, onClose, children, busy = false, className = '', initialFocus, returnFocusFallback, renderHeader }) {
   const dialog = useRef(null),
     titleId = useId();
   useEffect(() => {
@@ -290,7 +290,7 @@ export function Modal({ title, onClose, children, busy = false, className = '', 
         if (!busy) onClose();
       }}
     >
-      <div className="sheet-heading">
+      {renderHeader ? renderHeader(titleId) : <div className="sheet-heading">
         <h2 id={titleId}>{title}</h2>
         <button
           className="community-icon-button close"
@@ -301,7 +301,7 @@ export function Modal({ title, onClose, children, busy = false, className = '', 
         >
           ×
         </button>
-      </div>
+      </div>}
       {children}
     </dialog>
   );

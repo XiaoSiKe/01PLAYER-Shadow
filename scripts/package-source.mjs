@@ -11,8 +11,8 @@ const exportDirectory = outputArgument < 0 ? resolve(root, '.local/exports')
   : resolve(process.argv[outputArgument + 1]);
 const handoff = process.argv.includes('--handoff');
 const destination = join(exportDirectory, handoff ? '零一玩家-Shadow-跨机开发移交.zip' : '零一玩家-Shadow-开发源码.zip');
-// This project carries its own identity and UI compatibility modules.
-const inputs = readdirSync(root).sort();
+// An extracted handoff contains its old manifest. Recompute it from this export.
+const inputs = readdirSync(root).filter(name => name !== 'SHA256SUMS').sort();
 const generated = new Set(handoff ? [] : ['mobile/android', 'mobile/ios']);
 const skipNames = new Set([
   '.git', '.local', '.private', 'private', 'node_modules', 'dist', 'build', 'backups', 'artifacts', '.artifacts',
@@ -73,9 +73,9 @@ for (const path of inputs) collect(path);
 if (handoff) {
   for (const name of ['01-rd-layout', 'spatial-design-coach']) {
     const relative = '.agents/skills/' + name;
-    const carried = join(root, relative);
-    const source = [carried, join(homedir(), relative), join(homedir(), '.codex/skills', name)].find(existsSync);
-    if (source) collect(relative, source === carried ? source : realpathSync(source));
+    if (existsSync(join(root, relative))) continue;
+    const source = [join(homedir(), relative), join(homedir(), '.codex/skills', name)].find(existsSync);
+    if (source) collect(relative, realpathSync(source));
     else console.warn('本机未提供附带技能：' + name);
   }
   const manifest = Object.keys(files).sort().map(path => {

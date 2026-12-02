@@ -44,6 +44,21 @@ function NameCard({ player, command, close }) {
       setCopied(ok ? '玩家编号已复制。' : '编号已选中，可以手动复制。');
     }
   }
+  const inviteUrl = new URL('/player/', location.origin);
+  inviteUrl.hash = 'friend-invite?' + new URLSearchParams({ player: player.id });
+  const [showLink, setShowLink] = useState(false);
+  async function shareInvite() {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: '零一玩家 · 好友邀请', text: '在 Shadow 加我为好友', url: inviteUrl.href });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteUrl.href);
+      setCopied('邀请链接已复制。');
+    } catch (error) {
+      if (error.name !== 'AbortError') setShowLink(true);
+    }
+  }
   async function activate() {
     setBusy(true);
     try {
@@ -68,6 +83,8 @@ function NameCard({ player, command, close }) {
           <Button kind="primary wide" onClick={copy}>
             复制玩家编号
           </Button>
+          <Button kind="wide" onClick={shareInvite}>分享好友邀请链接</Button>
+          {showLink && <label>我的好友邀请链接<input readOnly value={inviteUrl.href} onFocus={event => event.target.select()} /></label>}
           <p className="friend-feedback" role="status">
             {copied}
           </p>

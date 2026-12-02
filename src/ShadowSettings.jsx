@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { ThemeSwitch } from '@official/ThemeControl';
 import ChoiceSelect from './ChoiceSelect';
 import McpReader from './McpReader';
 import SocialPrivacySettings from './SocialPrivacySettings';
 import { Icon } from './icons';
 import { playerPath, request } from './api';
 import { availableSkills, builtinSkills, shadowDefaults } from '../shared/shadow-preferences';
+import { noticeModules, resolveNoticeFocus } from '../shared/home-notice-preferences';
 import { ImportDocuments } from './Knowledge';
 import './shadow-settings.css';
 
@@ -22,6 +24,7 @@ function SettingsList({ s, go, session }) {
     ),
   ]);
   const status = {
+    'settings-notices': s.player && noticeModules[resolveNoticeFocus(s.player.preferences?.noticeFocus)],
     providers: config.providerSource === 'personal' ? config.defaultModel : config.aiConfigured ? '站点默认' : '按需接入',
     'settings-web': prefs.web ? '已开启' : '未开启',
     'settings-mcp':
@@ -70,6 +73,51 @@ function SettingsList({ s, go, session }) {
       )}
     </section>
   );
+}
+
+function InterfaceSettings({ page, s, session, write, reload, login }) {
+  const [saving, setSaving] = useState('');
+  const [message, setMessage] = useState('');
+  const notices = page === 'settings-notices';
+  const preference = notices ? 'noticeFocus' : 'handedness';
+  const stored = s.player?.preferences?.[preference];
+  const current = notices ? resolveNoticeFocus(stored) : stored || 'right';
+  const disabled = Boolean(saving) || !s.player;
+  async function save(value) {
+    if (disabled || value === current) return;
+    setSaving(value);
+    setMessage('');
+    try {
+      await write('profile/save', { version: s.player.version, preferences: { [preference]: value } });
+      await reload();
+      setMessage(notices ? '首页通知偏好已保存。' : '操作偏好已保存。');
+    } catch (error) {
+      if (!error.sessionChanged && error.status !== 401) {
+        setMessage(error.message);
+        if (error.status === 409) await reload().catch(() => {});
+      }
+    } finally {
+      setSaving('');
+    }
+  }
+  if (notices) return session ? <div className="settings-fields">
+    <label>优先关注
+      <ChoiceSelect aria-label="优先关注" name="noticeFocus" disabled={disabled} value={saving || current}
+        onChange={event => save(event.target.value)}>
+        {Object.entries(noticeModules).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </ChoiceSelect>
+    </label>
+    {message && <p role="status">{message}</p>}
+  </div> : <button className="settings-primary" onClick={login}>登录后设置首页通知</button>;
+  return <div className="settings-fields">
+    <ThemeSwitch renderButton={({ label, toggleTheme, icon }) => <button type="button" className="appearance-theme" onClick={toggleTheme}>{icon}{label}</button>} />
+    {session ? <fieldset className="hand-options" disabled={disabled}>
+      <legend>惯用手</legend>
+      {[['right', '右手'], ['left', '左手']].map(([value, label]) =>
+        <label key={value}><input type="radio" name="handedness" checked={(saving || current) === value} onChange={() => save(value)} />{label}</label>)}
+    </fieldset> : <button className="settings-primary" onClick={login}>登录后设置惯用手</button>}
+    {message && <p role="status">{message}</p>}
+  </div>;
 }
 
 function NetworkTest({ service, enabled }) {
@@ -294,7 +342,7 @@ const sectionFields = {
   'settings-chat': ['sendKey'],
   'settings-context': ['contextChars', 'compression', 'threshold'],
 };
-function Preferences({ page, s, reload, write, askShadow }) {
+function Preferences({ page, s, reload, write, askShadow, enterChat }) {
   const [base, setBase] = useState(s.shadow),
     [form, setForm] = useState(s.shadow);
   const [busy, lock] = useState(false),
@@ -489,6 +537,10 @@ function Preferences({ page, s, reload, write, askShadow }) {
           载入最新设置
         </button>
       )}
+      {page === 'settings-agent' && <div className="settings-group">
+        <button type="button" onClick={() => enterChat('jobs')}>后台委托<Icon name="chevron" size={15} /></button>
+        <button type="button" onClick={() => enterChat('coach')}>空间设计教练<Icon name="chevron" size={15} /></button>
+      </div>}
       {service && <NetworkTest service={service} enabled={base[service]} />}
     </>
   );
@@ -501,7 +553,7 @@ export default function ShadowSettings(props) {
   return (
     <section className="page-body settings-detail">
       <h1 className="page-title">{settingsTitles[page]}</h1>
-      {!session ? (
+      {page === 'settings-appearance' || page === 'settings-notices' ? <InterfaceSettings key={page} {...props} /> : !session ? (
         <button className="settings-primary" onClick={login}>
           登录玩家档案
         </button>

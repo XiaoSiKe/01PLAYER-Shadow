@@ -27,7 +27,7 @@ function reused(db, owner, at = stamp, compact = false) {
   return result;
 }
 
-test('跨玩家写入和节律轮询保留本人的缓存，当前共享、头像、解锁和撤权始终重新读取', (t) => {
+test('跨玩家写入和节律轮询保留本人的缓存，当前共享、头像和撤权始终重新读取', (t) => {
   const db = open(t);
   for (const id of ['a', 'b', 'c']) ensurePlayer(db, id);
   const warm = getState(db, 'a');
@@ -46,10 +46,7 @@ test('跨玩家写入和节律轮询保留本人的缓存，当前共享、头�
   assert.deepEqual(received.health.records, []);
   received.domains.journals.push({ title: '修改后的副本' });
   assert.equal(received.domains.sharedGoals[0].progress, 1);
-  assert.deepEqual(
-    received.domains.achievements,
-    domainView(db, 'a', { sparseAchievements: true }).achievements,
-  );
+  assert.equal(Object.hasOwn(received.domains, 'achievements'), false);
   assert.ok(!JSON.stringify(received).includes('只能我看见'));
   const profile = db.prepare(
     "INSERT INTO player_settings(owner_id,avatar,preferences) VALUES(?,?,'{}')",
@@ -72,7 +69,6 @@ test('跨玩家写入和节律轮询保留本人的缓存，当前共享、头�
   assert.deepEqual(revoked.domains.sharedGoals, []);
   assert.deepEqual(revoked.domains.relationships, []);
   const fresh = domainView(db, 'a', {
-    sparseAchievements: true,
     stamp: new Date(stamp).toISOString(),
   });
   assert.deepEqual(revoked.domains, fresh);
@@ -236,7 +232,7 @@ test('千日混合资料按批次计算旧基线，连续读取及其他玩家�
       cold.toFixed(1) +
       '，另一个玩家写入及本人轮询后读取中位数 ' +
       repeated.toSorted((a, b) => a - b)[4].toFixed(1) +
-      '，本账号记录并同步成就 ' +
+      '，写入本账号记录 ' +
       writeMs.toFixed(1) +
       '，其后重新读取 ' +
       reloadMs.toFixed(1),

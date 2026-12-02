@@ -49,7 +49,7 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   const homeStart=performance.now();
   await page.goto(origin+'/player/');
   const home=page.getByRole('tabpanel',{name:'待办',exact:true});
-  await home.getByText('今天待做 2 件').waitFor();
+  await page.locator('.home-tabs').getByText('今天待做 2 件').waitFor();
   const firstHomeMs=Math.round(performance.now()-homeStart);
   for (const width of [360,390]) {
     await page.setViewportSize({width,height:width===360?640:844});
@@ -82,7 +82,7 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
     const {receipt}=await (await recovering).json();
     assert.ok(receipt?.id && receipt.updatedAt && receipt.traceId);
   } finally {release.resolve();}
-  await home.getByText('今天待做 3 件').waitFor();
+  await page.locator('.home-tabs').getByText('今天待做 3 件').waitFor();
   await button(page,'查看已找回的待办 · '+title).click();
   const recoveredEditor=page.getByRole('dialog',{name:'修改待办'});
   assert.equal(await recoveredEditor.getByLabel('待办内容').inputValue(),title);
@@ -103,7 +103,7 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   await button(desktop,'确认改期').waitFor();
   assert.equal(dbRow()[0].dueDate,today);
   await button(desktop,'确认改期').click();
-  await desktop.getByText(/待办已保存|已改期/).waitFor();
+  await desktop.getByText(/待办已更新|已改期/).waitFor();
   assert.equal(dbRow()[0].dueDate,tomorrow);
   await desktop.goto(origin+'/player/#tasks');
   await desktop.locator('#agenda-day-'+today).waitFor();

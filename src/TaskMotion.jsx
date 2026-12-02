@@ -62,8 +62,8 @@ export class FlipList extends React.Component {
       if (!focus && active && active !== document.body && node.contains(active)) {
         focus = {
           node, list: node.parentElement, next: neighbour(node, 'nextElementSibling'), previous: neighbour(node, 'previousElementSibling'),
-          control: active.classList.contains('task-mark') ? '.task-mark' : '.task-open',
-          heading: node.closest('section')?.querySelector('h2[tabindex]'),
+          control: active.matches('[data-swipe-action]') ? '[data-swipe-action]' : ':is(.task-open, .home-task-detail)',
+          heading: node.closest('section')?.querySelector('h2[tabindex], .home-task-all'),
         };
       }
     }
@@ -118,23 +118,25 @@ export class FlipList extends React.Component {
       } else if (!node.closest('.task-collapse[data-moving]')) {
         // New, or back from a hidden group. Rows revealed by an opening group are left to it.
         enters.push({ node, from: 0 });
+        if (this.props.homePreview && node === after.at(-1) && node.tagName === 'LI')
+          moves.push({ node, dx: 0, dy: rect.height });
       }
     }
-    if (exits.length <= maxGhosts) {
+    if (!this.props.homePreview && exits.length <= maxGhosts) {
       const layerRect = this.layer.current.getBoundingClientRect();
       for (const [key, { node, rect }] of exits) this.addGhost(key, node, rect, layerRect);
     }
-    const delay = exits.length ? 50 : 0;
+    const delay = !this.props.homePreview && exits.length ? 50 : 0;
     for (const { node, dx, dy } of moves) {
       const distance = Math.hypot(dx, dy);
       play(node, 'move', [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
-        duration: Math.min(360, 220 + distance * .12), delay, easing: distance > 120 ? longEase : motionEase, fill: 'backwards',
+        duration: this.props.homePreview ? 280 : Math.min(360, 220 + distance * .12), delay, easing: distance > 120 ? longEase : motionEase, fill: 'backwards',
       });
       running.get(node).layout = node.offsetLeft + ',' + node.offsetTop;
     }
     for (const { node, from } of enters) {
       play(node, 'fade', [{ opacity: from }, { opacity: 1 }], {
-        duration: 200, delay: from ? 0 : moves.length || exits.length ? 90 : 0, easing: 'ease-out', fill: 'backwards',
+        duration: 200, delay: from || this.props.homePreview ? 0 : moves.length || exits.length ? 90 : 0, easing: 'ease-out', fill: 'backwards',
       });
     }
     if (lostFocus) {

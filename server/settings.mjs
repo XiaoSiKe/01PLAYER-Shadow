@@ -3,6 +3,7 @@ import { effectiveProvider, providerRevision, saveProvider } from './model-provi
 import { problem } from './domain-common.mjs';
 import { headwear, outfits, worn } from '../shared/wardrobe.js';
 import { academicFields } from '../shared/academic-profile.js';
+import { resolveNoticeFocus } from '../shared/home-notice-preferences.js';
 import { socialVisibility } from '../shared/social-privacy.js';
 import { socialSiteSettings } from './social-privacy.mjs';
 import { checkSocialText } from './social-moderation.mjs';
@@ -69,6 +70,10 @@ export function saveProfile(db, user, body) {
       if (settings.nickname && settings.nickname !== previous.avatar.nickname) checkSocialText(settings.nickname);
     }
     if (field === 'preferences') {
+      if (Object.hasOwn(patch, 'noticeFocus') && resolveNoticeFocus(patch.noticeFocus) !== patch.noticeFocus)
+        problem(400, '请选择有效的首页通知关注模块。');
+      if (Object.hasOwn(patch, 'handedness') && !['right', 'left'].includes(patch.handedness))
+        problem(400, '请选择左手或右手。');
       for (const key of ['schoolVisibility', 'majorVisibility']) {
         if (Object.hasOwn(patch, key) && (typeof patch[key] !== 'string' || !Object.hasOwn(socialVisibility, patch[key])))
           problem(400, '请选择资料的可见范围。');

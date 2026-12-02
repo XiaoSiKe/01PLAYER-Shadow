@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, fmt } from './kit';
 import { Icon } from './icons';
 import { PixelIcon } from './PixelIcon';
@@ -54,15 +54,9 @@ const destinations = [
   ['friends', '好友', 'ticket', '查找玩家与查看邀请'],
 ];
 
-function SocialHub({ go, active }) {
-  const counts = useSocialPage('square/count', active);
+function SocialHub({ go, headerOwnsTitle }) {
   return <div className="page-body square-page social-hub">
-    <header className="square-heading">
-      <h1 className="page-title">社交</h1>
-      {counts.data && <p><span><strong>{counts.data.playerCount.toLocaleString('zh-CN')}</strong> 位玩家已建立档案</span>
-        {counts.data.onlineCount != null && <span> · 近两分钟 <strong>{counts.data.onlineCount.toLocaleString('zh-CN')}</strong> 人在线</span>}</p>}
-      {counts.error && <button className="text-action" onClick={() => counts.read()}>重新读取人数</button>}
-    </header>
+    {!headerOwnsTitle && <h1 className="page-title">社交</h1>}
     <div className="social-entrances" role="group" aria-label="社交入口">
       {destinations.map(([id, title, icon, hint]) => <a key={id} id={'enter-' + id} href={'#' + id} aria-label={title}
         onClick={event => {
@@ -78,7 +72,7 @@ function SocialHub({ go, active }) {
   </div>;
 }
 
-function SocialFeed({ page, s, session, login, write, reload, showProfile, active, draft, setDraft }) {
+function SocialFeed({ page, s, session, login, write, reload, showProfile, active, draft, setDraft, whoopRef, clearMetric }) {
   const channel = page === 'circle' ? 'friends' : 'square';
   const friends = channel === 'friends';
   const [notice, setNotice] = useState('');
@@ -87,8 +81,8 @@ function SocialFeed({ page, s, session, login, write, reload, showProfile, activ
   async function publish(event) {
     event.preventDefault();
     if (!draft.trim()) return;
-    if (await mutation.save('square.publish', { text: draft.trim(), audience: channel })) {
-      setDraft('', draft);
+    if (await mutation.save('square.publish', { text: draft.trim(), audience: channel, ...(friends && whoopRef && {whoopRef}) })) {
+      setDraft('', draft); if (friends) clearMetric();
       setNotice('已发布到' + socialChannels[page] + '。');
       await feed.read();
       if (!s.player?.persisted) void reload().catch(() => {});
@@ -99,7 +93,7 @@ function SocialFeed({ page, s, session, login, write, reload, showProfile, activ
     {session ? <form className="square-compose" onSubmit={publish}>
       <textarea aria-label={friends ? '朋友圈动态' : '广场动态'} placeholder={friends ? '和好友聊聊近况…' : '想和大家分享什么？'}
         maxLength={500} value={draft} disabled={mutation.busy}
-        onChange={event => setDraft(event.target.value)} />
+        onChange={event => { setDraft(event.target.value); if (friends && !event.target.value) clearMetric(); }} />
       <div className="square-compose-actions">
         <small>{friends ? '仅自己和好友可见' : '所有登录玩家可见'}</small>
         <Button kind="small primary" type="submit" disabled={mutation.busy || !draft.trim()}>发布</Button>
@@ -117,12 +111,19 @@ function SocialFeed({ page, s, session, login, write, reload, showProfile, activ
 
 export default function Social(props) {
   const [drafts, setDrafts] = useState({ circle: '', square: '' });
-  const { page } = props;
-  if (page === 'social') return <SocialHub go={props.go} active={props.active} />;
+  const [metric, setMetric] = useState(null);
+  const { page, friendsPrompt, consumeFriendsPrompt } = props;
+  useEffect(() => {
+    if (page !== 'circle' || !friendsPrompt) return;
+    setDrafts(previous => ({...previous,circle:friendsPrompt.text}));
+    setMetric(friendsPrompt.ref);
+    consumeFriendsPrompt();
+  }, [page, friendsPrompt]);
+  if (page === 'social') return <SocialHub go={props.go} headerOwnsTitle={props.headerOwnsTitle} />;
   function setDraft(value, expected) {
     setDrafts(old => expected !== undefined && old[page] !== expected ? old : { ...old, [page]: value });
   }
-  return <SocialFeed key={page} {...props} draft={drafts[page]} setDraft={setDraft} />;
+  return <SocialFeed key={page} {...props} draft={drafts[page]} setDraft={setDraft} whoopRef={page === 'circle' ? metric : null} clearMetric={()=>setMetric(null)} />;
 }
 
 export function SocialProfile({ s, session, login, playerId, write, reload, searchProof }) {

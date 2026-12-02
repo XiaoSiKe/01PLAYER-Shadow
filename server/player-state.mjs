@@ -10,7 +10,7 @@ import { localDay } from './domain-common.mjs';
 import { personalSummary } from './personal-modules.mjs';
 
 // Only cache the player's private projections. Relationship permissions, peer
-// names/avatars, award delivery and sharing progress are read on every request.
+// names/avatars and sharing progress are read on every request.
 const privateTables = [
   'activities',
   'activity_inputs',
@@ -118,7 +118,8 @@ function localProjection(db, reader, player, stamp, compact) {
   });
   const health = healthView(db, owner, { zone, stamp, summary: compact });
   if (compact) delete health.timeline;
-  const summary = taskSummary(db, owner, day, zone);
+  const { preview, ...counts } = taskSummary(db, owner, day, zone, 4);
+  const summary = { ...counts, preview: preview.slice(0, 2), upNext: preview.slice(2) };
   const value = { domains, health, taskSummary: summary };
   if (!player.persisted) return value;
   // Both representations share one private cache. Keep a single timeline
@@ -173,7 +174,7 @@ export function readPlayerState(
       supplyReport: report,
       attention: attentionSignals(db, user.id, player.timezone, stamp, report),
       personal: personalSummary(db, user.id, player.timezone, stamp),
-      domains: { ...domains, ...liveDomainFields(db, user.id, { sparseAchievements: true }) },
+      domains: { ...domains, ...liveDomainFields(db, user.id) },
       health,
       shadow: shadowPreferences(db, user.id),
       config: publicConfig(db, user, demo),

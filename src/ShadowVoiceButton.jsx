@@ -1,43 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal } from './kit';
+import { createPortal } from 'react-dom';
+import VoiceRecordingPanel from './VoiceRecordingPanel';
 import { Icon } from './icons';
 import { createVoiceStream } from './voice-stream';
 
-const statuses = {
-  opening: '正在打开麦克风', connecting: '正在连接识别', listening: '正在听', finishing: '正在整理最后一句',
-};
+function orderedParts(attempt) {
+  return [...attempt.segments.values()].sort((a, b) => a.segment - b.segment);
+}
 
-export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText, owner }) {
+function finishedClips(attempt) {
+  const text = orderedParts(attempt).filter(part => part.final).map(part => part.text).join('').trim();
+  return text ? [...attempt.kept, { text, source: attempt.source }] : attempt.kept;
+}
+
+export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText, owner, anchor }) {
   const active = useRef(null);
   const [status, setStatus] = useState(''), [error, setError] = useState('');
   const [parts, setParts] = useState([]), [levels, setLevels] = useState([]);
   const [elapsed, setElapsed] = useState(0);
-  const started = useRef(0), textArea = useRef(null);
+  const started = useRef(0);
   useEffect(() => {
-    const hide = () => { if (document.hidden) active.current?.stream.interrupt(); };
-    document.addEventListener('visibilitychange', hide);
-    window.addEventListener('pagehide', hide);
     return () => {
-      document.removeEventListener('visibilitychange', hide);
-      window.removeEventListener('pagehide', hide);
       const attempt = active.current;
       active.current = null;
       attempt?.stream.cancel();
     };
   }, []);
   const recording = ['connecting', 'listening'].includes(status);
+  const hasFinal = parts.some(part => part.final && part.text.trim());
   useEffect(() => {
     if (!recording) return;
     const timer = setInterval(() => setElapsed(Math.floor((performance.now() - started.current) / 1000)), 250);
     return () => clearInterval(timer);
   }, [recording]);
-  useEffect(() => { textArea.current?.scrollTo(0, textArea.current.scrollHeight); }, [parts]);
+  function accept(attempt) {
+    const clips = finishedClips(attempt);
+    const last = clips.at(-1);
+    if (!last) return;
+    const text = clips.map(clip => clip.text).join('\n');
+    active.current = null;
+    setStatus(''); setError('');
+    onText(text, attempt.original, attempt.notice, last.source, text.length - last.text.length);
+  }
 
-  function start() {
-    if (active.current || disabled) return;
-    const attempt = { segments: new Map(), original: getDraft() };
+  function capture(original, kept) {
+    const attempt = { segments: new Map(), original, kept, notice: '' };
+    const earlier = kept.map((clip, i) => ({ segment: i - kept.length, text: clip.text, final: true }));
     active.current = attempt;
-    setElapsed(0); setStatus('opening'); setError(''); setParts([]); setLevels([]);
+    setElapsed(0); setStatus('opening'); setError(''); setParts(earlier); setLevels([]);
     attempt.stream = createVoiceStream({
       owner,
       onStatus(next) {
@@ -55,44 +65,50 @@ export default function ShadowVoiceButton({ disabled, reviewed, getDraft, onText
           if (previous?.final || (previous && event.revision <= previous.revision)) continue;
           attempt.segments.set(event.segment, event);
         }
-        setParts([...attempt.segments.values()].sort((a, b) => a.segment - b.segment));
+        setParts([...earlier, ...orderedParts(attempt)]);
       },
       onEnd(message, discard, source) {
         if (active.current !== attempt) return;
-        active.current = null;
-        setStatus('');
-        if (discard) return;
-        const ordered = [...attempt.segments.values()].sort((a, b) => a.segment - b.segment);
-        const text = ordered.filter(part => part.final).map(part => part.text).join('').trim();
-        const tail = ordered.filter(part => !part.final).map(part => part.text).join('');
-        const notice = [message, tail && '待补说的尾段：「' + tail + '」'].filter(Boolean).join(' ');
-        if (text) onText(text, attempt.original, notice, source);
-        else setError(notice || '没有识别到语音。请再说一次，或用键盘输入。');
+        if (discard) {
+          active.current = null;
+          setStatus(''); setError('');
+          return;
+        }
+        attempt.source = source;
+        const tail = orderedParts(attempt).filter(part => !part.final).map(part => part.text).join('');
+        attempt.notice = [message, tail && '待补说的尾段：「' + tail + '」'].filter(Boolean).join(' ');
+        if (!message && finishedClips(attempt).length) return accept(attempt);
+        attempt.notice ||= '没有识别到语音。请再说一次，或用键盘输入。';
+        setLevels([]); setError(attempt.notice); setStatus('error');
       },
     });
     void attempt.stream.start();
   }
+  function start() {
+    if (!active.current && !disabled) capture(getDraft(), []);
+  }
+  function cancel() {
+    const attempt = active.current;
+    active.current = null;
+    attempt?.stream.cancel();
+    setStatus(''); setError('');
+  }
+  function finish() {
+    const attempt = active.current;
+    if (!attempt) return;
+    if (attempt.notice) accept(attempt);
+    else void attempt.stream.finish();
+  }
+  function retry() {
+    const attempt = active.current;
+    if (attempt?.notice && !disabled) capture(attempt.original, finishedClips(attempt));
+  }
   const label = reviewed ? '再说一句' : '说话';
-  return <div className="bottom-voice-slot">
-    <button type="button" className="bottom-voice" disabled={disabled}
+  return <>
+    {anchor && createPortal(<button type="button" className="bottom-voice" disabled={disabled} aria-label={label} title={label}
       aria-haspopup="dialog" onClick={start} onKeyDown={e => { if (e.repeat) e.preventDefault(); }}>
-      <Icon name="microphone" size={18} /><span>{label}</span>
-    </button>
-    {error && <p className="bottom-voice-feedback" role="alert">{error}</p>}
-    {status && <Modal title="语音输入" className="voice-recording" onClose={() => active.current?.stream.cancel()}>
-      <div className="voice-status"><span role="status">{statuses[status]}</span>
-        <time aria-label={'已录音 ' + elapsed + ' 秒'}>{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</time>
-      </div>
-      <div className="voice-transcript" ref={textArea}>
-        <div aria-live="polite" aria-relevant="additions">{parts.filter(p => p.final).map(p => <span key={p.segment}>{p.text}</span>)}</div>
-        <span className="voice-partial">{parts.filter(p => !p.final).map(p => p.text).join('')}</span>
-      </div>
-      <div className="voice-levels" aria-hidden="true">{levels.map((n, i) => <i key={i} style={{ height: (2 + 32 * n) + 'px' }} />)}</div>
-      <div className="voice-actions">
-        <button type="button" onClick={() => active.current?.stream.cancel()}>取消</button>
-        <button type="button" className="voice-finish" disabled={!recording}
-          onClick={() => active.current?.stream.finish()}>完成</button>
-      </div>
-    </Modal>}
-  </div>;
+      <Icon name="shadow-voice" size={28} />
+    </button>, anchor)}
+    {status && <VoiceRecordingPanel {...{ status, elapsed, parts, levels, error, hasFinal, cancel, finish, retry }} />}
+  </>;
 }

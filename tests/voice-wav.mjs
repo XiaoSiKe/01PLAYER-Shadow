@@ -4,7 +4,10 @@ import {readFile} from 'node:fs/promises';
 export async function installWavMicrophone(page, path) {
   const wav = (await readFile(path)).toString('base64');
   await page.addInitScript(base64 => {
-    navigator.mediaDevices.getUserMedia = async () => {
+    // Keep the patched wrapper alive when WebKit releases its DOM wrappers between tasks.
+    const devices = navigator.mediaDevices;
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: devices });
+    devices.getUserMedia = async () => {
       const context = new AudioContext(), dest = context.createMediaStreamDestination();
       const source = context.createBufferSource();
       source.buffer = await context.decodeAudioData(Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer);

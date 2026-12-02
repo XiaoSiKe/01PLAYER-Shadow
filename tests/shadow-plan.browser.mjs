@@ -79,9 +79,6 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
     assert.ok(cookies.some(c=>c.httpOnly && c.secure),'登录应使用安全会话 cookie');
   }
   const draft = page.getByLabel('给 Shadow 发消息');
-  await button(page,'添加到对话').click();
-  await page.getByLabel('主线、待办与课表').check();
-  await button(page.getByRole('dialog'),'关闭').click();
   if (wav) {
     await button(page,'说话').click();
     await page.getByText('正在听',{exact:true}).waitFor().catch(async e => {
@@ -96,7 +93,7 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
     assert.equal(db.prepare('SELECT count(*) AS n FROM shadow_turns WHERE owner_id=?').get(owner).n,0);
   }
   if (wav) {
-    const suggestion = button(page,/^将「.+」改为「待办」$/);
+    const suggestion = button(page,/^将「.+」改为「.*待办」$/);
     if (await suggestion.count()) {
       await suggestion.click();
       assert.match(await draft.inputValue(),/待办/);
@@ -111,6 +108,7 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
     await draft.evaluate((el,start)=>{el.focus();el.setSelectionRange(start,el.value.length);},shared);
     await page.keyboard.insertText(instruction.slice(shared));
   } else await draft.fill(instruction);
+  await button(page,'允许查阅主线、待办与课表').click();
   await button(page,'发送').click();
   const card = page.locator('.shadow-scheduled-result');
   await card.getByText('查看课表依据').click({timeout:deployed ? 130_000 : 12_000});
@@ -121,7 +119,7 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
   page.on('request',req=>{if (new URL(req.url()).pathname.endsWith('/shadow/accept')) frontKeys.push(req.headers()['idempotency-key']);});
   await page.route('**/shadow/accept',async route=>{await route.fetch();await route.abort('failed');},{times:1});
   await button(card,'确认保存').click();
-  await page.getByText(/待办已保存/).waitFor();
+  await page.getByText(/已创建待办/).waitFor();
   assert.equal(frontKeys.length,2);
   assert.ok(frontKeys[0] && frontKeys[0] === frontKeys[1]);
   const turn = db.prepare('SELECT prompt,attachments FROM shadow_turns WHERE owner_id=?').get(owner);
@@ -145,12 +143,17 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
   assert.ok(course.ok(),await course.text());
   await button(page,'返回首页').click();
   await draft.fill(instruction);
-  await button(page,'交给后台拟待办').click();
+  assert.equal(await button(page,'交给后台拟待办').count(), 0);
+  await button(page.locator('header'),'设置').click();
+  await page.getByRole('button',{name:/^Agent 与记忆/}).click();
+  await button(page,'后台委托').click();
   await button(page,'确认委托').click();
   await page.locator('.shadow-job strong').filter({hasText:/已接单|正在核对|待确认/}).first().waitFor();
   await page.close();
-  await button(pc,'添加到对话').click();
-  await button(pc.getByRole('dialog'),'后台委托').click();
+  await button(pc,'返回首页').click();
+  await button(pc.locator('header'),'设置').click();
+  await pc.getByRole('button',{name:/^Agent 与记忆/}).click();
+  await button(pc,'后台委托').click();
   const dialog = pc.getByRole('dialog',{name:'后台委托'});
   await dialog.getByText('待确认',{exact:true}).waitFor({timeout:deployed ? 130_000 : 12_000});
   await dialog.getByText('查看课表依据').click();

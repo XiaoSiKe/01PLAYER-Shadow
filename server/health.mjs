@@ -1,9 +1,7 @@
 import { healthStates } from './health-evidence.mjs';
 import { randomUUID } from 'node:crypto';
-import { markRewards, flushRewards } from './rewards.mjs';
-import { checkSurvivalRecovery } from './survival.mjs';
 import { linkSharedActivity } from './domain-social.mjs';
-import { instant, problem } from './domain-common.mjs';
+import { instant, problem, zoneOf } from './domain-common.mjs';
 import {
   healthMetrics,
   sourceHash,
@@ -30,11 +28,6 @@ const periods = {
   晚上: '20',
   夜晚: '22',
 };
-function ownZone(db, owner) {
-  return (
-    db.prepare('SELECT timezone FROM players WHERE id=?').get(owner)?.timezone || 'Asia/Shanghai'
-  );
-}
 function activity(db, owner, id) {
   if (typeof id !== 'string') problem(400, '缺少记录编号。');
   const r = db.prepare('SELECT * FROM activities WHERE owner_id=? AND id=?').get(owner, id);
@@ -679,7 +672,7 @@ function installBatch(db, owner, batches, provider, account, deletedIds = [], ma
   return result;
 }
 function action(db, owner, op, b) {
-  const tz = ownZone(db, owner);
+  const tz = zoneOf(db, owner);
   if (op === 'log') {
     const i = normalizeActivityInput(b, tz);
     const manualExercises = i.details.exercises;
@@ -859,24 +852,10 @@ function action(db, owner, op, b) {
   problem(404, '健康操作不存在。');
 }
 export function healthAction(db, owner, op, body = {}) {
-  if (op === 'preview') return action(db, owner, op, body);
-  const write = () => {
-    const result = action(db, owner, op, body);
-    const imported = op === 'import' || op === 'sync-import';
-    if (
-      op !== 'keep-separate' &&
-      (!imported || result.created || result.updated || result.merged || result.deleted)
-    ) {
-      markRewards(db, owner);
-      checkSurvivalRecovery(db, owner, Date.now());
-    }
-    return result;
-  };
-  if (db.isTransaction) return write();
+  if (op === 'preview' || db.isTransaction) return action(db, owner, op, body);
   db.exec('BEGIN IMMEDIATE');
   try {
-    const result = write();
-    flushRewards(db);
+    const result = action(db, owner, op, body);
     db.exec('COMMIT');
     return result;
   } catch (error) {
@@ -972,7 +951,7 @@ export function timelinePage(db, owner, { cursor, limit = 40 } = {}) {
 export function healthView(
   db,
   owner,
-  { cursor, limit, zone = ownZone(db, owner), stamp = Date.now(), summary = false } = {},
+  { cursor, limit, zone = zoneOf(db, owner), stamp = Date.now(), summary = false } = {},
 ) {
   const { records, nextCursor } = timelinePage(db, owner, { cursor, limit });
   const candidates = [],

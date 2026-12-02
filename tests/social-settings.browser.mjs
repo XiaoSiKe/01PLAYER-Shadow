@@ -62,7 +62,7 @@ test('手机社交设置：资料可见范围、个人和全站加好友开关�
   }
   async function settings(page) {
     await go(page, 'me');
-    await page.getByRole('button', { name: /^设置/ }).click();
+    await page.locator('header').getByRole('button', { name: '设置', exact: true }).click();
     await page.getByLabel('搜索设置').fill('社交');
     await page.getByRole('button', { name: /^社交与隐私/ }).click();
     await page.getByRole('heading', { name: '社交与隐私', exact: true }).waitFor();

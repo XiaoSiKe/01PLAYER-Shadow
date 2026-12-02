@@ -96,11 +96,13 @@ export async function fundsJourney(browser, address, register, captures) {
     await button('确认删除').click();
     await account.getByText('¥380.00', { exact: true }).waitFor();
     await page.goto(address + '#today');
-    await page.getByRole('button', { name: /生活费.*380\.00/ }).waitFor();
+    await page.getByRole('button', { name: /零一互联/ }).waitFor();
+    assert.equal(await page.getByText('¥380.00', { exact: true }).count(), 0);
     const archive = await (await context.request.get(new URL('/api/player/v1/export', address).href)).json();
     assert.equal(archive.records.fund_entries.filter(r => r.kind === 'income').length, 1);
     assert.equal(archive.records.fund_entries.some(r => r.note === '食堂午饭'), false);
-    await page.getByRole('button', { name: /生活费.*380\.00/ }).click();
+    await page.goto(address + '#health');
+    await page.getByRole('button', { name: /生活费账本/ }).click();
     await total.getByText('¥80.00', { exact: true }).first().waitFor();
     const origin = new URL(address).origin;
     const otherSave = await context.request.post(origin + '/api/player/v1/ledger/save', {
@@ -135,7 +137,6 @@ export async function fundsJourney(browser, address, register, captures) {
     await page.unroute('**/api/player/v1/state');
     for (const [route, entrance] of [
       ['growth', page.getByRole('link', { name: '生活费账本' })],
-      ['today', page.getByRole('button', { name: /生活费.*380\.00/ })],
       ['health', page.getByRole('button', { name: /生活费账本/ })],
     ]) {
       const reads = [];

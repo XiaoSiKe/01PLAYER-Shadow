@@ -1,15 +1,12 @@
 import { useState } from 'react';
 import { Icon, lineIcon } from './icons';
 import { PlayerArchive } from './PlayerArchive';
-import { SYSTEM_ACHIEVEMENTS } from '../shared/reward-catalog';
 import { Frame } from './OfficialUi';
 import { PixelIcon, vehicleIcon } from './PixelIcon';
-import { Mainline } from './Mainline';
-import { HomeFunds } from './LivingFunds';
+import { LedgerLink } from './LivingFunds';
 import { Wardrobe } from './PersonalModules';
 import Knowledge from './Knowledge';
 import { Running, RunHistory, formatDistance, formatDuration } from './Running';
-import { AchievementBook } from './Rewards';
 import HealthMetrics from './HealthMetrics';
 import {FeishuKnowledge} from './FeishuKnowledge';
 import FeishuExcerpt from './FeishuExcerpt';
@@ -84,17 +81,14 @@ export default function PersonalPages(props) {
   if (page === 'wardrobe') body = <Wardrobe {...props} state={s} />;
   if (page === 'knowledge') body = <Knowledge {...props} state={s} />;
   if (page === 'me') {
-    const latest = (d.achievements || []).filter((a) => a.unlocked)
-      .sort((a, b) => String(b.unlockedAt || '').localeCompare(String(a.unlockedAt || '')))[0];
     body = (
       <>
         <PlayerArchive {...props} />
         <section className="hub-group me-hub" aria-labelledby="me-space-title">
           <h2 className="hub-title" id="me-space-title">我的空间</h2>
           <div className="list-group">
-            {target('goals', 'flag', '主线、方向与待办')}
+            {target('goals', 'flag', '当前主线与人生方向')}
             {target('wardrobe', 'shirt', '服装、头饰与外观')}
-            {target('badges', 'award', latest && (latest.title || SYSTEM_ACHIEVEMENTS.find(item => item.id === latest.id)?.title) ? '最近达成 · ' + (latest.title || SYSTEM_ACHIEVEMENTS.find(item => item.id === latest.id)?.title) : '成就条件与解锁进度')}
             <Row icon="friends" title="好友" detail="好友、邀请与共同目标" onClick={() => go('friends')} />
             {target('timeline', 'clock', '记录、来源与回收站')}
             {target('growth', 'growth', '笔记、待办、决定和生活记录')}
@@ -173,7 +167,7 @@ export default function PersonalPages(props) {
         </div>
         <Row icon="run" title="户外跑步" detail={props.runner.active ? '查看进行中的跑步' : '开始跑步、查看运动记录'} onClick={() => go('running')} />
         <HealthMetrics snapshot={s.health} owner={p.id} zone={p.timezone} open={open} />
-        <HomeFunds detailed state={s} go={go} login={login} />
+        <LedgerLink state={s} go={go} login={login} />
         <Heading title="近 7 天训练" />
         <p>
           {h.weekly
@@ -210,46 +204,43 @@ export default function PersonalPages(props) {
     );
   if (page === 'goals')
     body = (
-      <>
-        <Mainline state={s} go={go} open={open} changeTaskStatus={props.changeTaskStatus} />
-        <section className="life-direction">
-          <div className="section-line"><h2>人生方向</h2>
-            <button type="button" onClick={() => open('direction')}>{p.preferences?.lifeDirection ? '修改方向' : '写下方向'}</button></div>
-          <p>{p.preferences?.lifeDirection || '你希望未来几年，把时间投入到什么事情上？'}</p>
+      <div className="mainline-page">
+        <section aria-labelledby="mainline-detail-title">
+          <div className="section-head">
+            <h2 id="mainline-detail-title">当前主线</h2>
+            {goal && btn('修改主线', 'goal', goal, 'small text')}
+          </div>
+          {goal ? <>
+            <h3 className="mainline-title">{goal.title}</h3>
+            {goal.nextStep && <p className="mainline-next"><span>下一步</span>{goal.nextStep}</p>}
+          </> : <p className="mainline-note">还没有进行中的主线。</p>}
         </section>
-        {addition(
-          '我的主线',
-          '添加主线',
-          'goal',
-          items(
+        <section aria-labelledby="mainline-list-title">
+          <div className="section-head">
+            <h2 id="mainline-list-title">我的主线</h2>
+            {btn('添加主线', 'goal', null, 'small')}
+          </div>
+          {items(
             d.goals,
             (r) => (
-              <Panel
-                key={r.id}
-                label={r.title}
-                detail={
-                  name(r.status) +
-                  ' · ' +
-                  r.completedTasks +
-                  '/' +
-                  r.totalTasks +
-                  ' 项待办完成'
-                }
-              >
+              <Panel key={r.id} label={r.title} detail={name(r.status)}>
                 <p>理由 · {r.reason}</p>
                 <p>下一步 · {r.nextStep}</p>
                 <p>完成标准 · {r.criteria}</p>
                 {btn('修改主线或状态', 'goal', r)}
-                <Button onClick={() => go('tasks', { taskView: 'pending', goalId: r.id })}>查看这条主线的待办</Button>
               </Panel>
             ),
-            '先写一条自己愿意探索的方向。',
-          ),
-        )}
-        <Heading title="待办">{btn('新建待办', 'task', null, 'small')}</Heading>
-        <Row title="查看全部待办" icon="flag" onClick={() => go('tasks')} />
-        {target('reflection', 'leaf', '回答后确认当天计划')}
-      </>
+            '你写下的主线会保存在这里。',
+          )}
+        </section>
+        <section aria-labelledby="life-direction-title">
+          <div className="section-head">
+            <h2 id="life-direction-title">人生方向</h2>
+            {btn(p.preferences?.lifeDirection ? '修改方向' : '写下方向', 'direction', null, 'small text')}
+          </div>
+          <p className="mainline-note">{p.preferences?.lifeDirection || '你希望未来几年，把时间投入到什么事情上？'}</p>
+        </section>
+      </div>
     );
   if (page === 'books')
     body = (
@@ -384,10 +375,6 @@ export default function PersonalPages(props) {
           ),
         )}
       </>
-    );
-  if (page === 'badges')
-    body = (
-      <AchievementBook achievements={d.achievements} timezone={p.timezone} entered={d.survivalChapterAt} />
     );
   if (page === 'timeline')
     body = (

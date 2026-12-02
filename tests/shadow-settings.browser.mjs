@@ -103,7 +103,7 @@ test(
       await input.press('Enter');
     }
     await open(phone, 'me');
-    await btn(phone, /^设置/).click();
+    await btn(phone.locator('header'), '设置').click();
     for (const title of [
       '模型与 API 接入',
       '联网搜索',
@@ -126,7 +126,7 @@ test(
       await phone.screenshot({
         path: join(process.env.SHADOW_SCREENSHOTS, 'Shadow-手机设置.png'),
       });
-    assert.equal(await phone.locator('.shadow-settings button').count(), 9);
+    await btn(phone, /外观与操作|外观与惯用手/).waitFor();
     await phone.getByLabel('搜索设置').fill('订阅');
     await phone.getByText('没有找到匹配的设置。').waitFor();
     await open(phone, 'settings-retired');
@@ -205,9 +205,12 @@ test(
     await methodInput.fill('/毛选方法 我的小组作业总是拖到最后一天');
     await sendWithEnter(methodInput);
     await pc.getByRole('log').getByText(/找主要矛盾/).waitFor();
-    await btn(pc, '添加到对话').click();
-    await btn(pc, '主动学习').click();
-    assert.equal(await methodInput.inputValue(), '/主动学习 ');
+    await btn(pc, '对话设置').click();
+    assert.equal(await btn(pc.getByRole('dialog'), '主动学习').count(), 0);
+    await btn(pc.getByRole('dialog'), '关闭').click();
+    await methodInput.fill('/主动学习 帮我记住上次的错题');
+    await sendWithEnter(methodInput);
+    await pc.getByRole('log').getByText('/主动学习 帮我记住上次的错题', {exact:true}).waitFor();
     await open(pc, 'settings-skills');
     await pc.getByLabel('导入 SKILL.md').setInputFiles({
       name: 'SKILL.md',
@@ -234,11 +237,11 @@ test(
     await pcInput.fill('/记事 去北入口踏勘');
     await sendWithEnter(pcInput);
     await btn(pc, '确认保存').click();
-    await pc.getByRole('log').getByText('待办已保存').waitFor();
+    await pc.getByRole('log').getByText('已创建待办').waitFor();
     await phone.reload();
     await btn(phone, '聊天记录').click();
     await phone.getByRole('dialog', { name: '聊天记录' }).getByRole('button', { name: /记事 去北入口踏勘/ }).click();
-    await phone.getByRole('log').getByText('待办已保存').waitFor();
+    await phone.getByRole('log').getByText('已创建待办').waitFor();
     await input.fill('改到明天');
     await sendWithEnter(input);
     const changeTurn = phone.getByRole('log').locator('article').filter({hasText:'改到明天'});

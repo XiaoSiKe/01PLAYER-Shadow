@@ -2,21 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 
 test('换机源码包保留示例与启动脚本，排除个人导出、私有配置和实例数据', t => {
   const temp = mkdtempSync(join(tmpdir(), 'shadow-package-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const project = join(temp, '换机 测试');
-  const player = project;
-  mkdirSync(join(project, 'scripts'), { recursive: true });
+  const player = join(temp, '换机 测试');
+  mkdirSync(join(player, 'scripts'), { recursive: true });
   for (const name of ['.gitignore', '.nvmrc', 'AGENTS.md', 'README.md', 'SOURCE_OF_TRUTH.md', '开发交接.md'])
-    writeFileSync(join(project, name), '');
-  writeFileSync(join(project, 'package.json'), '{}');
+    writeFileSync(join(player, name), '');
+  writeFileSync(join(player, 'package.json'), '{}');
   mkdirSync(join(player, '设计'));
   writeFileSync(join(player, '设计/现行规格.md'), 'current design');
   writeFileSync(join(player, '设计/退役设计.zip'), 'excluded');
@@ -69,13 +68,13 @@ test('换机源码包保留示例与启动脚本，排除个人导出、私有�
     prefix + '设计/现行规格.md',
   ]);
   assert.ok(!Object.keys(files).some(path => path.includes('/.figma/')));
-  mkdirSync(join(project, 'community/server'), {recursive:true});
-  writeFileSync(join(project, 'community/server/identity.mjs'), 'export const identity = true;');
+  mkdirSync(join(player, 'community/server'), {recursive:true});
+  writeFileSync(join(player, 'community/server/identity.mjs'), 'export const identity = true;');
   const profile = join(temp, 'fixture-profile');
   const mockProfile = join(temp, 'profile.cjs');
   writeFileSync(mockProfile, `require('node:os').homedir = () => ${JSON.stringify(profile)}; require('node:module').syncBuiltinESMExports();`);
   for (const [base, name, value] of [
-    [join(project, '.agents/skills'), '01-rd-layout', 'project'],
+    [join(player, '.agents/skills'), '01-rd-layout', 'project'],
     [join(profile, '.agents/skills'), '01-rd-layout', 'agents'],
     [join(profile, '.codex/skills'), '01-rd-layout', 'codex'],
     [join(profile, '.codex/skills'), 'spatial-design-coach', 'codex'],
@@ -87,7 +86,8 @@ test('换机源码包保留示例与启动脚本，排除个人导出、私有�
   }
 
   execFileSync(process.execPath, ['--require', mockProfile, script, '--handoff']);
-  const archive = unzipSync(readFileSync(join(player, '.local/exports/零一玩家-Shadow-跨机开发移交.zip')));
+  const handoffZip = '.local/exports/零一玩家-Shadow-跨机开发移交.zip';
+  const archive = unzipSync(readFileSync(join(player, handoffZip)));
   for (const name of ['community/server/identity.mjs', '.agents/skills/spatial-design-coach/SKILL.md', 'SOURCE_OF_TRUTH.md'])
     assert.ok(Object.hasOwn(archive, '01PLAYER/' + name), name);
   assert.equal(Buffer.from(archive['01PLAYER/.agents/skills/01-rd-layout/SKILL.md']).toString(), 'project');
@@ -108,4 +108,13 @@ test('换机源码包保留示例与启动脚本，排除个人导出、私有�
     assert.equal(createHash('sha256').update(archive['01PLAYER/' + name]).digest('hex'), hash);
   }
 
+  const unpacked = join(temp, '原电脑');
+  for (const [name, data] of Object.entries(archive)) {
+    const path = join(unpacked, name.slice(prefix.length));
+    mkdirSync(dirname(path), {recursive:true});
+    writeFileSync(path, data);
+  }
+  symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(unpacked, 'node_modules'), 'junction');
+  execFileSync(process.execPath, ['--require', mockProfile, join(unpacked, 'scripts/package-source.mjs'), '--handoff']);
+  assert.deepEqual(unzipSync(readFileSync(join(unpacked, handoffZip))), archive);
 });

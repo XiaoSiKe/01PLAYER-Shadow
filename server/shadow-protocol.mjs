@@ -30,7 +30,7 @@ async function rejectedContext(response) {
   }
 }
 
-async function exchange(service, url, payload, signal) {
+async function exchange(service, url, payload, signal, hasImage = false) {
   service.check();
   let data;
   try {
@@ -47,6 +47,8 @@ async function exchange(service, url, payload, signal) {
       if (payload && [400, 413, 422].includes(response.status)) {
         if (await rejectedContext(response)) throw contextError();
       } else await response.body?.cancel();
+      if (hasImage && [400,415,422].includes(response.status))
+        problem(422, '当前提供方未接受这张图片。请在「选择模型」中使用支持图片的模型，或更换图片后重试。');
       if (response.status === 408 || response.status === 504) problem(504, '模型服务响应超时，请重试。');
       problem(
         502,
@@ -90,7 +92,19 @@ function wireMessages(messages, responses) {
   });
 }
 
-export function completion(service) {
+function withTurnImage(request, image, responses) {
+  if (!image) return request;
+  const field = responses ? 'input' : 'messages';
+  const items = [...request[field]];
+  const index = items.findLastIndex(item => item.role === 'user');
+  const text = items[index].content;
+  items[index] = { ...items[index], content: responses
+    ? [{type:'input_text',text}, {type:'input_image',image_url:image,detail:'auto'}]
+    : [{type:'text',text}, {type:'image_url',image_url:{url:image,detail:'auto'}}] };
+  return {...request,[field]:items};
+}
+
+export function completion(service, image = null) {
   const responses = service.protocol === 'responses';
   return async ({ model, messages, tools, signal }) => {
     const input = wireMessages(messages, responses);
@@ -100,7 +114,8 @@ export function completion(service) {
     if (tools.length) payload.tools = tools.map(({ name, description, parameters }) => responses
       ? { type: 'function', name, description, parameters, strict: false }
       : { type: 'function', function: { name, description, parameters } });
-    const budget = contextInputBudget(model);
+    const budget = contextInputBudget(model) - (image ? 2048 : 0);
+    if (budget <= 0) throw contextError();
     let request = fitRequest(payload, budget);
     let size = estimateRequest(request);
     if (size > budget) throw contextError();
@@ -108,7 +123,7 @@ export function completion(service) {
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
       try {
-        result = await exchange(service, service.endpoint, request, signal);
+        result = await exchange(service, service.endpoint, withTurnImage(request,image,responses), signal, Boolean(image));
         if (result?.error && windowRejected(result.error)) throw contextError();
         break;
       } catch (error) {

@@ -27,8 +27,10 @@ if (development) {
 const assetCacheDir = process.env.PLAYER_ASSET_CACHE_DIR;
 if (assetCacheDir) checkAssetCacheLocation(assetCacheDir);
 const suite = createSuite();
-// Only application startup preloads an installed engine. API readiness is independent of model loading.
-void suite.prewarmVoice().catch(() => console.warn('[voice] 语音引擎预热失败，可通过 npm run setup:voice 复核安装。'));
+void suite.prewarmVoice().then(ready => {
+  if (!ready && process.env.NODE_ENV === 'production')
+    console.warn('[voice] 运行账号找不到语音环境或模型，请核对 PLAYER_ASR_HOME 并运行 npm run setup:voice。');
+}).catch(() => console.warn('[voice] 语音引擎预热失败，请以运行账号执行 npm run setup:voice -- --check。'));
 let vite, stopControl;
 const playerAssets = serveAssets(playerBuild, { assetCacheDir });
 const websiteAssets = serveAssets(websiteBuild, { website: true });

@@ -1,18 +1,46 @@
+import { useState } from 'react';
+import { resolveNoticeFocus } from '../shared/home-notice-preferences';
 import { wallTime } from './api';
+import { homeNotices } from './home-notices';
 import { Icon } from './icons';
 import './today-courses.css';
 
-// Today's schedule for the home page: courses still ahead (or in session), timed events
-// and a low-health alert that the status section shows.
+export function HomeNotice({ state, schedule, emptyMessage }) {
+  const [selection, select] = useState(null);
+  const date = schedule.today;
+  const notices = homeNotices(state, schedule).filter(({ key }) => {
+    try { return localStorage.getItem('01player-notice-' + state.player.id + '-' + key) !== date; }
+    catch { return true; }
+  });
+  if (!notices.length && !emptyMessage) return null;
+  const focus = resolveNoticeFocus(state.player?.preferences?.noticeFocus);
+  const queue = [state.player?.id, date, focus, notices[0]?.key].join('/');
+  const index = selection?.queue === queue ? Math.max(0, notices.findIndex(item => item.key === selection.key)) : 0;
+  const notice = notices[index] || { title: emptyMessage };
+  const copy = <span className="home-notice-copy">
+    <strong>{notice.title}</strong>
+    {notice.detail && <small>{notice.detail}</small>}
+  </span>;
+  return <aside className="home-notice" aria-label="今日提醒" aria-live="polite" aria-atomic="true">
+    {notices.length > 1 ? (
+      <button type="button" className="home-notice-row" aria-description="下一条提醒" title="下一条提醒"
+        onClick={() => select({ queue, key: notices[(index + 1) % notices.length].key })}>
+        {copy}
+        <Icon name="refresh" size={18} />
+      </button>
+    ) : <div className="home-notice-row">{copy}</div>}
+  </aside>;
+}
+
 export function todayReminders(state, now, activeRun) {
   const zone = state.player?.timezone;
   const today = wallTime(now, zone).slice(0, 10);
   // The API supplies non-cancelled courses in start-time order, including classes
   // still in progress from the preceding day. Retire them on the minute tick.
-  const courses = (state.domains?.upcoming || []).filter(
+  const upcomingToday = (state.domains?.upcoming || []).filter(
     course => course.localDate <= today && Date.parse(course.endsAt) > now,
-  ).slice(0, 6);
-  const { health } = state.attention || {};
+  );
+  const courses = upcomingToday.slice(0, 6);
   const focus = state.focus;
   const events = [];
   if (activeRun) events.push({
@@ -24,12 +52,7 @@ export function todayReminders(state, now, activeRun) {
   });
   const decision = state.domains?.decisions?.find(x => x.reviewDate && x.reviewDate <= today && !x.result);
   if (decision) events.push({ key: 'decision', page: 'decisions', title: '回看决定 · ' + decision.title, detail: decision.reviewDate });
-  const alert = health && {
-    title: '健康自评偏低 · ' + health.value + ' / 100',
-    detail: '最近记录 ' + (health.at.length > 10 ? wallTime(health.at, zone).slice(0, 10) : health.at),
-    record: { metricKey: 'life' },
-  };
-  return { courses, events, alert, now, zone };
+  return { courses, moreCourses: upcomingToday.length > courses.length, events, today, now, zone };
 }
 
 function CourseItem({ course, next, now, zone, open }) {
@@ -59,7 +82,7 @@ function CourseItem({ course, next, now, zone, open }) {
   </li>;
 }
 
-export default function HomeSchedule({ schedule, open, go, signedIn }) {
+export default function HomeSchedule({ schedule, open, go, signedIn, guestLogin }) {
   const { courses, events, now, zone } = schedule;
   const next = courses.find(course => Date.parse(course.startsAt) > now);
   return <div className="home-schedule">
@@ -74,10 +97,12 @@ export default function HomeSchedule({ schedule, open, go, signedIn }) {
     </ul>}
     {courses.length ? <ol className="schedule-list" aria-label="今日课程">
       {courses.map(course => <CourseItem key={course.id} course={course} next={next} now={now} zone={zone} open={open} />)}
-    </ol> : !events.length && <p className="home-empty" role="status">{signedIn ? '今天没有课程或日程。' : '登录后查看课程与日程。'}</p>}
+    </ol> : !events.length && !guestLogin && <p className="home-empty" role="status">{signedIn ? '今天没有课程或日程。' : '登录后查看课程与日程。'}</p>}
     <div className="home-panel-links">
-      <button type="button" className="text-button subtle" onClick={() => go('schedule')}>完整课表 <Icon name="chevron" size={14} /></button>
       <button type="button" className="text-button subtle" onClick={() => go('overview')}>今日概览 <Icon name="chevron" size={14} /></button>
+      <button type="button" className="text-button subtle" onClick={guestLogin || (() => go('schedule'))}>
+        {guestLogin ? '登录后可查看全部日程' : '查看全部日程'} <Icon name="chevron" size={14} />
+      </button>
     </div>
   </div>;
 }

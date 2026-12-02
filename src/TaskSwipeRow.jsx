@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useSwipeDirection } from './handedness';
 import './task-swipe.css';
 
 const threshold = 72;
@@ -8,11 +9,14 @@ const availableAction = '[data-swipe-action]:not(:disabled):not([aria-disabled="
 
 function selectionFeedback() {
   try {
-    if (typeof window.__lingyiTaskSelection === 'function') window.__lingyiTaskSelection();
-    else navigator.vibrate?.(12);
-  } catch {
-    // The visual cue and action also work on devices without haptics.
-  }
+    if (typeof window.__lingyiTaskSelection === 'function') {
+      window.__lingyiTaskSelection();
+    } else if (typeof navigator.vibrate === 'function') {
+      // Some touch browsers activate vibration only upon release of the first gesture.
+      return navigator.vibrate(12) === false && navigator.userActivation?.hasBeenActive === false;
+    }
+  } catch {}
+  return false;
 }
 
 // 1:1 with the finger up to the threshold, then a soft rubber band.
@@ -21,7 +25,8 @@ function resist(distance) {
   return threshold + 26 * (1 - Math.exp((threshold - distance) / 64));
 }
 
-export default function TaskSwipeRow({ action, className = '', children, ...props }) {
+export default function TaskSwipeRow({ action, hint, className = '', children, ...props }) {
+  const direction = useSwipeDirection();
   const row = useRef(null);
   const gesture = useRef(null);
   const suppressClick = useRef(false);
@@ -88,7 +93,7 @@ export default function TaskSwipeRow({ action, className = '', children, ...prop
   function move(event) {
     const track = gesture.current;
     if (!track || event.pointerId !== track.id) return;
-    const dx = event.clientX - track.x;
+    const dx = (event.clientX - track.x) * direction;
     const dy = Math.abs(event.clientY - track.y);
     if (!track.dragging && Math.max(Math.abs(dx), dy) < slop) return;
     suppressClick.current = true;
@@ -104,7 +109,7 @@ export default function TaskSwipeRow({ action, className = '', children, ...prop
     }
     if (dx >= threshold && !track.signalled) {
       track.signalled = true;
-      selectionFeedback();
+      track.retryFeedback = selectionFeedback();
     }
     follow(event.currentTarget, dx);
   }
@@ -112,12 +117,15 @@ export default function TaskSwipeRow({ action, className = '', children, ...prop
   function end(event) {
     const track = gesture.current;
     if (!track || track.id !== event.pointerId) return;
-    const dx = event.clientX - track.x;
+    const dx = (event.clientX - track.x) * direction;
     const commit = action && track.dragging && track.signalled && dx >= threshold &&
       Math.abs(event.clientY - track.y) <= dx * 0.65;
     gesture.current = null;
     settle(commit);
-    if (commit) event.currentTarget.querySelector(availableAction)?.click();
+    if (commit) {
+      if (track.retryFeedback && navigator.userActivation?.hasBeenActive) selectionFeedback();
+      event.currentTarget.querySelector(availableAction)?.click();
+    }
   }
 
   function cancel(event) {
@@ -134,9 +142,14 @@ export default function TaskSwipeRow({ action, className = '', children, ...prop
       if (suppressClick.current && event.detail > 0) { event.preventDefault(); event.stopPropagation(); }
     }}>
     {action && <span className="task-swipe-indicator" aria-hidden="true">
-      <span className="task-swipe-label" data-phase="hint">右滑{action}</span>
+      <span className="task-swipe-label" data-phase="hint">{hint ?? ((direction > 0 ? '右滑' : '左滑') + action)}</span>
       <span className="task-swipe-label" data-phase="ready">松手{action}</span>
     </span>}
     {children}
   </li>;
+}
+
+export function SwipeHint({ children, prefix = '' }) {
+  const direction = useSwipeDirection();
+  return <span className="task-swipe-hint">{prefix}{direction > 0 ? '右滑' : '左滑'}{children}</span>;
 }

@@ -1,0 +1,120 @@
+.reward-basis { color: var(--secondary); font-size: 12px; }
+.reward-popup {
+  position: fixed;
+  z-index: 9;
+  left: 50%;
+  top: calc(62px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  width: min(calc(100% - 24px), calc(var(--width) - 24px));
+  max-height: min(46vh, 240px);
+  max-height: min(46dvh, 240px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 11px;
+  align-items: start;
+  padding: 10px 6px 4px 12px;
+  border: 1px solid var(--strong-line);
+  border-radius: 12px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 24%);
+}
+@media (min-width: 700px) {
+  .reward-popup { top: calc(88px + env(safe-area-inset-top, 0px)); }
+}
+.reward-popup-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  align-self: center;
+}
+.reward-popup-copy {
+  min-width: 0;
+}
+.reward-eyebrow {
+  display: block;
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.reward-popup-copy strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.reward-popup-copy p {
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 2px;
+}
+.reward-dismiss {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 6px;
+  font-size: 22px;
+  line-height: 1;
+}
+.reward-popup-actions {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.reward-popup-actions button {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  text-align: start;
+  padding: 3px 5px;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 620;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.reward-popup[data-kind='event'] .reward-popup-actions {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding-bottom: 3px;
+}
+.reward-popup[data-kind='event']:not(:has(.reward-popup-actions)) {
+  padding-bottom: 12px;
+}
+.reward-popup button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .reward-dismiss:hover,
+  .reward-popup-actions button:hover {
+    background-color: var(--hover-surface);
+  }
+}
+.reward-dismiss:active,
+.reward-popup-actions button:active {
+  background-color: var(--press-surface);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reward-popup {
+    animation: reward-enter 185ms var(--ease-out);
+  }
+  @keyframes reward-enter {
+    from {
+      opacity: 0.9;
+      transform: translate(-50%, -6px);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+}

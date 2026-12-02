@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { parentOf, sections, taskViews } from './navigation';
+import { mobilePageName, parentOf, sections, taskViews } from './navigation';
 import { isCalendarDay } from '../shared/calendar-week.js';
 
 function pageRoute(page, playerId, conversationId, { taskView, taskGroup, taskDate, goalId } = {}) {
@@ -32,7 +32,7 @@ function routeMotion(from, to, reverse) {
   return reverse ? 'back' : 'forward';
 }
 
-export function useNavigation(closeForm) {
+export function useNavigation(closeForm, mobile) {
   const [view, setView] = useState(() => ({ route: locationRoute() }));
   const mainRef = useRef(null);
   const current = useRef(view.route);
@@ -46,14 +46,17 @@ export function useNavigation(closeForm) {
     goalId: params.get('goalId'), group: params.get('group'), date: params.get('date'),
   };
   useLayoutEffect(() => {
-    document.title = page === 'today' ? '零一玩家 Shadow · 今天' : '零一玩家 Shadow · ' + (socialPlayerId ? '玩家主页' : sections[page]);
+    const title = mobile ? mobilePageName(page) : sections[page];
+    document.title = '零一玩家 Shadow · ' + (socialPlayerId ? '玩家主页' : title);
+  }, [page, socialPlayerId, mobile]);
+  useLayoutEffect(() => {
     if (!view.position || view.keepFocus) return;
     const links = mainRef.current.querySelectorAll('a.module-link');
     const socialOrigin = document.getElementById(view.position.originId);
     const origin = socialOrigin || Array.from(links).find(
       (link) => link.hash === view.position.playerModule,
     );
-    const heading = mainRef.current.querySelector('h1');
+    const heading = mainRef.current.querySelector('h1') || document.querySelector('.topbar h1');
     if (heading) heading.tabIndex = -1;
     (origin || heading)?.focus({ preventScroll: true });
     window.scrollTo(0, view.position.playerScroll || 0);
