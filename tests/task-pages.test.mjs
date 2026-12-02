@@ -127,7 +127,7 @@ test('按当地日一次读取首页摘要，包含完整数量；日期、账�
   assert.deepEqual(today.todayDone.items, []);
   assert.deepEqual(ids(page({ view:'today', group:'todayDone' }).groups[0].items), ['done']);
   assert.deepEqual(summary(), { today:day, timezone:zone, todayCount:64, overdueCount:1, importantOverdueCount:0, todayDoneCount:1,
-    preview:today.today.items.slice(0,2) });
+    preview:today.today.items.slice(0,2), upNext:today.today.items.slice(2,4) });
   db.prepare("UPDATE tasks SET priority=0 WHERE owner_id='a' AND id='overdue'").run();
   assert.equal(summary().importantOverdueCount, 1);
   const cursor = today.today.nextCursor;

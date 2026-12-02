@@ -14,19 +14,19 @@
   flex: none;
   min-height: 44px;
   padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: 0;
+  border: 1px solid var(--strong-line);
+  border-radius: 10px;
   color: var(--muted);
   white-space: nowrap;
 }
 .shadow-controls .shadow-thinking-toggle[aria-pressed='true'] {
-  border-color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 78%, var(--paper));
   color: var(--ink);
-  background: var(--hover-surface);
-  font-weight: 650;
+  background: color-mix(in srgb, var(--ink) 23%, var(--sheet));
 }
+html[data-theme='dark'] .shadow-thinking-toggle[aria-pressed='true'] { color: #fff; }
 @media (hover: hover) {
-  .shadow-controls :is(.shadow-square-button:not(.shadow-send), .shadow-thinking-toggle):hover:not(:disabled) {
+  .shadow-controls :is(.shadow-square-button:not(.shadow-send), .shadow-thinking-toggle[aria-pressed='false']):hover:not(:disabled) {
     background: var(--hover-surface);
     color: var(--ink);
   }
@@ -116,7 +116,6 @@
   to { transform: scale(1); }
 }
 
-.shadow-controls .shadow-thinking-toggle[aria-pressed='true'] { font-size:1.025em; color:var(--ink); }
 .shadow-controls .shadow-square-button { border-radius:10px; }
 .shadow-committed { position:relative; }
 .shadow-open-receipt::after { content:''; position:absolute; inset:0; border-radius:inherit; }

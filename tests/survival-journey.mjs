@@ -8,9 +8,6 @@ export async function survivalJourney(browser, address, register, captureDir) {
   try {
     await register(context, address, '点灯玩家', 'lantern@01player.test');
     const page = await context.newPage();
-    await page.goto(address + '#badges');
-    await page.getByRole('region', { name: '成就图鉴' }).waitFor();
-    assert.equal(await page.getByText('自己的救世主', { exact: true }).count(), 0);
     await page.goto(address + '#health');
     const dialog = page.getByRole('dialog');
     const click = (scope, name) => scope.getByRole('button', { name, exact: true }).click();
@@ -49,19 +46,10 @@ export async function survivalJourney(browser, address, register, captureDir) {
     await click(chapter, '查看我的记录');
     await health('45');
     await money('250');
-    const award = page.getByRole('complementary', { name: '获得隐藏成就' });
-    await award.getByText('自己的救世主', { exact: true }).waitFor();
-    await award.getByText('当你意识到世界上根本不存在什么救世主，真正的救世主就在这一刻降临了。').waitFor();
-    await capture('survival-award.png');
-    await click(award, '查看成就');
-    await page.waitForURL(/#badges$/);
-    const book = page.getByRole('region', { name: '成就图鉴' });
-    await book.getByText('自己的救世主', { exact: true }).waitFor();
-    await page.reload();
-    await book.getByText('自己的救世主', { exact: true }).waitFor();
+    await page.waitForURL(/#health$/);
+    assert.equal(await page.getByRole('complementary', { name: '获得隐藏成就' }).count(), 0);
     const exported = await (await context.request.get(new URL('/api/player/v1/export', address).href)).json();
     assert.deepEqual(exported.records.supply_reports.map((r) => r.available_cents), [3000, 25000]);
-    assert.equal(exported.records.reward_unlocks.filter((r) => r.achievement_id === 'own-savior').length, 1);
   } finally {
     await context.close();
   }

@@ -23,11 +23,7 @@ npm ci
 npx expo prebuild --platform android --no-install
 ```
 
-换机包附有原生工程和 Gradle Wrapper。Expo 会复用已有的 `android/`。在 `mobile/` 目录检查 `android/app/debug.keystore`，仅在文件缺失时用 JDK 的 `keytool` 生成本机的 debug 和 USB 测试签名。下面这条命令可在 macOS 终端或 Windows PowerShell 原样执行。
-
-```sh
-keytool -genkeypair -keystore android/app/debug.keystore -storetype JKS -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -storepass android -keypass android
-```
+换机工程已附 Android 源码和 Gradle Wrapper。首次调试构建由 Android Gradle Plugin 准备本机调试签名。要覆盖安装已有测试包，需要使用该包原来的签名。
 
 在 macOS 终端构建 USB 测试包。
 
@@ -57,7 +53,7 @@ npx expo run:ios --device --configuration Release
 
 Android 的 `app/build.gradle` 当前也让 `release` 使用调试签名。发布 Android 版本前设置正式的 `PLAYER_APP_ORIGIN`，并将 `release` 改为该应用的发行或上传签名配置。发行密钥和密码由发布方独立保管。
 
-仓库保留原生工程源码；调试签名使用 Android Gradle Plugin 默认的本机 `~/.android/debug.keystore`，首次调试构建由工具生成。密钥不进入 Git；已有本机 `android/app/debug.keystore` 仅保留在本机。
+本工程使用 Gradle 默认调试签名，通常在本机 `~/.android/debug.keystore`。已有的签名文件通过私有介质单独迁移。
 
 ## 真机验收
 

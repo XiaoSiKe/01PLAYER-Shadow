@@ -166,16 +166,34 @@ test(
     await summary.waitFor();
     assert.equal(await summary.getByRole('button', { name: '写下主线' }).count(), 0);
     assert.equal(await summary.getByText('添加一条待办').count(), 0);
-    await btn(phone, '收起提示').waitFor();
     await btn(phone, '聊天记录').click();
-    await btn(phone.getByRole('dialog', { name: '聊天记录' }), '关闭').click();
-    if (await btn(phone, '收起提示').isVisible()) await btn(phone, '收起提示').click();
+    const mobileHistory = phone.getByRole('dialog', { name: '聊天记录' });
+    await mobileHistory.waitFor();
+    assert.equal(await btn(mobileHistory, '关闭').count(), 0);
+    await btn(mobileHistory, '收起聊天记录').tap();
+    await mobileHistory.waitFor({ state: 'hidden' });
     const dueToday = new Intl.DateTimeFormat('en-CA', { timeZone: phoneState.player.timezone }).format(new Date());
     await post(mobile, 'player/v1/domains/task.save', { title: '整理校园踏勘笔记', dueDate: dueToday });
     await phone.reload();
     const firstTask = summary.getByRole('button', { name: '整理校园踏勘笔记', exact: true });
     await firstTask.waitFor();
-    assert.deepEqual(await summary.locator('.status-value').allTextContents(), ['86','75','39','82']);
+    assert.equal(await summary.locator('.home-status').count(), 0);
+    const homeField = phone.getByLabel('给 Shadow 发消息');
+    const homeURL = phone.url();
+    await homeField.tap();
+    await homeField.and(phone.locator(':focus')).waitFor();
+    await phone.keyboard.insertText('整理今天的笔记');
+    assert.equal(await homeField.inputValue(), '整理今天的笔记');
+    assert.equal(phone.url(), homeURL);
+    const initialSize = phone.viewportSize();
+    await phone.setViewportSize({ width: initialSize.width, height: 448 });
+    await phone.waitForFunction(() => {
+      const input = document.activeElement;
+      return input.matches('.shadow-compose textarea') &&
+        input.form.getBoundingClientRect().bottom <= window.visualViewport.height + 1;
+    });
+    await phone.setViewportSize(initialSize);
+    await homeField.fill('');
     for (const [width, height] of [[320,568], [360,640], [390,844]]) {
       await phone.setViewportSize({ width, height });
       await firstTask.scrollIntoViewIfNeeded();
@@ -187,16 +205,16 @@ test(
       const geometry = await phone.evaluate(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const selectors = { summary: '.mobile-player-summary', profile: '.home-profile', link: '.home-interconnect', mainline: '.home-mainline',
-          metrics: '.status-grid', tasks: '.home-tabs', input: '.shadow-form', nav: 'nav[aria-label="一级导航"]' };
+          tasks: '.home-tabs', input: '.shadow-form', nav: 'nav[aria-label="一级导航"]' };
         return { ...Object.fromEntries(Object.entries(selectors).map(([key, selector]) => [key,
           document.querySelector(selector).getBoundingClientRect().toJSON()])),
           viewport: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth };
       });
-      const { summary: scrollArea, profile, link, mainline, metrics, tasks, input, nav } = geometry;
-      assert.ok(input.height > 0 && metrics.height > 0
+      const { summary: scrollArea, profile, link, mainline, tasks, input, nav } = geometry;
+      assert.ok(input.height > 0
         && link.top >= profile.top - 1 && link.bottom <= profile.bottom + 1
-        && mainline.top >= profile.bottom - 1 && metrics.top >= mainline.bottom - 1
-        && tasks.top >= metrics.bottom - 1 && input.top >= scrollArea.bottom - 1 && input.bottom <= nav.top + 1
+        && mainline.top >= profile.bottom - 1 && tasks.top >= mainline.bottom - 1
+        && input.top >= scrollArea.bottom - 1 && input.bottom <= nav.top + 1
         && nav.height >= 40 && Math.abs(nav.bottom - geometry.viewport) <= 1 && geometry.overflow <= 1,
         '手机首页各区块与输入框不重叠：' + JSON.stringify(geometry));
       // Exercise the same bottom-anchored list in both themes.
@@ -232,6 +250,12 @@ test(
     assert.equal(homeAppearance.selectedBackground, homeAppearance.inactiveBackground);
     assert.notEqual(homeAppearance.selectedColor, homeAppearance.inactiveColor);
     assert.ok(parseFloat(homeAppearance.font) > parseFloat(homeAppearance.inactiveFont));
+    const headerCenters = () => phone.locator('header.topbar').evaluate(header =>
+      ['.history-toggle svg', '.top-settings svg'].map(selector => {
+        const { x, y, width, height } = header.querySelector(selector).getBoundingClientRect();
+        return [x + width / 2, y + height / 2];
+      }));
+    const centersAtHome = await headerCenters();
     for (const label of ['生活', '广场', '我的', '今天']) {
       await btn(mobileTabs, label).tap();
       await mobileTabs.locator('button[aria-current="page"]').filter({ hasText: label }).waitFor();
@@ -239,9 +263,18 @@ test(
       if (label === '今天') await title.locator('.shadow-wordmark').waitFor();
       else await title.getByText(label, { exact: true }).waitFor();
       assert.deepEqual(await tabAppearance(), homeAppearance, label + '的导航样式应与首页一致');
+      assert.deepEqual(await headerCenters(), centersAtHome, label + '的顶栏图标应在同一位置');
+      if (label === '生活') {
+        await phone.evaluate(() => window.scrollTo(0, 200));
+        await phone.waitForFunction(() => scrollY > 0);
+        assert.deepEqual(await headerCenters(), centersAtHome, '滚动模块目录时两侧图标仍固定');
+      }
     }
+    const homeRefresh = phone.waitForResponse(r => r.url().endsWith('/player/v1/state') && r.ok());
     await btn(summary, '完成整理校园踏勘笔记').click();
     await firstTask.waitFor({ state: 'hidden' });
+    await homeRefresh;
+    assert.equal(await phone.locator('.toast').count(), 0, '手机首页点击完成后没有底部提示');
     await post(desktop, 'player/v1/personal/import', {
       documents: [
         { title: '校园踏勘', text: '北入口与食堂外的人流还没比较。' },
@@ -253,15 +286,15 @@ test(
       await pc.setViewportSize({ width, height: 950 });
       const geometry = await pc.evaluate(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const selectors = { profile: '.home-profile', mainline: '.home-mainline', metrics: '.status-grid',
+        const selectors = { profile: '.home-profile', mainline: '.home-mainline',
           tasks: '.home-tabs', summary: '.home-summary', form: '.shadow-form', nav: 'nav[aria-label="一级导航"]' };
         return { ...Object.fromEntries(Object.entries(selectors).map(([key, selector]) => [key,
           document.querySelector(selector).getBoundingClientRect().toJSON()])),
           overflow: document.documentElement.scrollWidth - innerWidth };
       });
-      const { profile, mainline, metrics, tasks, summary, form, nav } = geometry;
+      const { profile, mainline, tasks, summary, form, nav } = geometry;
       assert.ok(profile.height > 0 && mainline.top >= profile.bottom - 1
-        && metrics.top >= mainline.bottom - 1 && tasks.top >= metrics.bottom - 1
+        && tasks.top >= mainline.bottom - 1
         && (form.left >= summary.right - 1 || form.top >= summary.bottom - 1)
         && nav.height >= 40 && geometry.overflow <= 1, '平板与电脑布局：' + JSON.stringify(geometry));
     }
@@ -270,7 +303,7 @@ test(
     // macOS Safari uses Option-Tab for full keyboard navigation between buttons.
     const tabKey = process.platform === 'darwin' && browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
     await pc.keyboard.press(tabKey);
-    await btn(pc, '添加到对话').and(pc.locator(':focus')).waitFor();
+    await btn(pc, '添加附件').and(pc.locator(':focus')).waitFor();
     await pc.keyboard.press(tabKey);
     await btn(pc, '对话设置').and(pc.locator(':focus')).waitFor();
 
@@ -325,6 +358,7 @@ test(
       await btn(personal.locator('header'), '设置').click();
       await btn(personal, /^模型与 API 接入/).click();
       await personal.getByText('站点默认 · shadow-second', { exact:true }).waitFor();
+      assert.equal(await personal.getByRole('alert').count(), 0, '首次添加个人模型时可直接填写');
       assert.equal(await btn(personal, '站点默认').count(), 0);
       await personal.getByLabel('API 地址', {exact:true}).fill('https://api.01yapi.com');
       await personal.getByLabel('API Key').fill('fixture-personal-key');
@@ -334,6 +368,13 @@ test(
       assert.equal(await personal.getByLabel('API Key').inputValue(), '');
       await personal.reload();
       await personal.getByText('api.01yapi.com / my-test-model', {exact:true}).waitFor();
+      const providerErrors = [];
+      personal.on('pageerror', error => providerErrors.push(error.message));
+      await btn(personal, '添加提供方').click();
+      await personal.getByRole('heading', {name:'添加模型提供方'}).waitFor();
+      assert.equal(await personal.getByPlaceholder('输入模型 ID').inputValue(), '');
+      assert.deepEqual(providerErrors, []);
+      await btn(personal, /api\.01yapi\.com.*个模型/).click();
       await btn(personal, '恢复默认').click();
       await personal.getByText('站点默认 · shadow-second', {exact:true}).waitFor();
       await personal.getByLabel('API Key').getAttribute('placeholder').then(value=>assert.match(value,/已保存密钥/));
@@ -371,7 +412,7 @@ test(
     await messageField.click();
     assert.equal(await messageField.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
     await messageField.fill('翻一下踏勘笔记，帮我选一件事，加到今天待办。');
-    assert.match(pc.url(), /#chat$/, '输入时进入全屏草稿');
+    assert.match(pc.url(), /#chat$/, '从对话设置进入的草稿仍可编辑');
     let resumeSend;
     const pendingSend = new Promise(resolve => { resumeSend = resolve; });
     const requestKeys = [];

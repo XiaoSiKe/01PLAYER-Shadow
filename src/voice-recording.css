@@ -1,0 +1,153 @@
+dialog.voice-recording {
+  --voice-feather: clamp(40px, 8dvh, 80px);
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 53vh;
+  height: clamp(216px, 53dvh, 40rem);
+  max-height: 90dvh;
+  padding: var(--space-4) var(--gutter) max(var(--space-5), env(safe-area-inset-bottom));
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+}
+.voice-recording[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 34rem);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.voice-recording::backdrop { background: rgb(0 0 0 / 7%); }
+.voice-recording::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--voice-feather)) 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--paper) 54%);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--voice-feather));
+  mask-image: linear-gradient(to bottom, transparent, black var(--voice-feather));
+}
+.voice-panel-header,
+.voice-signal-caption,
+.voice-levels,
+.voice-wing,
+.voice-actions {
+  display: flex;
+  align-items: center;
+}
+.voice-panel-header {
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.voice-panel-title {
+  margin: 0;
+  font-size: var(--fs-headline);
+  font-weight: var(--fw-semibold);
+}
+.voice-panel-title:focus { outline: none; }
+.voice-clock, .voice-db { font-variant-numeric: tabular-nums; }
+.voice-clock {
+  font-size: var(--fs-subhead);
+  font-weight: var(--fw-medium);
+  color: var(--secondary);
+}
+.voice-stage {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 3dvh, 28px);
+}
+.voice-monitor { flex: none; }
+.voice-levels { justify-content: center; gap: var(--space-3); }
+.voice-wing { gap: 3px; height: 44px; }
+.voice-wing-left { flex-direction: row-reverse; }
+.voice-wing i {
+  width: 3px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  transition: transform 75ms linear;
+}
+.voice-wing i:nth-child(n + 10) { opacity: .62; }
+.voice-wing i:nth-child(n + 14) { opacity: .36; }
+.voice-meter-mic {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+}
+.voice-signal-caption {
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--secondary);
+  font-size: var(--fs-subhead);
+}
+.voice-db {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--space-2);
+  font-size: var(--fs-footnote);
+}
+.voice-copy {
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.voice-transcript {
+  font-size: var(--fs-title-2);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.voice-partial, .voice-error { color: var(--secondary); }
+.voice-error { font-size: var(--fs-callout); }
+.voice-actions {
+  justify-content: center;
+  gap: var(--space-3);
+}
+.voice-actions .button {
+  min-height: var(--control-h-lg);
+  padding-inline: var(--space-5);
+  border-radius: var(--radius-full);
+}
+.voice-actions .primary { min-width: min(38vw, 152px); }
+.voice-actions .button.text { padding-inline: var(--space-3); color: var(--secondary); }
+.voice-actions:has(> :nth-child(3)) { gap: var(--space-2); }
+.voice-stop-icon {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voice-recording[open]::before { animation: voice-fade-in 200ms ease-out both; }
+  .voice-recording[open] > * { animation: voice-panel-in 220ms var(--ease-out) both; }
+}
+@keyframes voice-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes voice-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .voice-wing { visibility: hidden; }
+}
+@media (max-height: 520px) {
+  dialog.voice-recording { padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom)); }
+  .voice-recording[open], .voice-stage { gap: var(--space-2); }
+  .voice-meter-mic { width: 40px; height: 40px; }
+  .voice-signal-caption { margin-top: 0; }
+  .voice-transcript { font-size: var(--fs-headline); }
+}

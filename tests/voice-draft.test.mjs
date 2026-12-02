@@ -25,6 +25,14 @@ test('首段与剩余文字分别继承各自的语音依据', () => {
   assert.equal(draftVoiceSource(sentDraft(next)).voiceSource, undefined);
 });
 
+test('中断后补说保留旧定稿，最新录音来源仅覆盖补说的文字', () => {
+  const draft = attachVoice({ text: '手写' }, '旧定稿\n补说的文字', source, '旧定稿\n'.length);
+  assert.equal(draft.text, '手写\n旧定稿\n补说的文字');
+  const { voiceSource } = draftVoiceSource(draft);
+  assert.equal(draft.text.slice(voiceSource.span.start, voiceSource.span.end), '补说的文字');
+  assert.equal(voiceSource.sessionId, source.sessionId);
+});
+
 test('只提示语音片段中建待办的同音词，保留键入、代办业务、否定和日期', () => {
   const draft = attachVoice({text:'键入：帮我拟一条明天到期的代办'}, '明天也许去跑步，先别给我建代办。', source);
   const correction = taskWordCorrection(draft);

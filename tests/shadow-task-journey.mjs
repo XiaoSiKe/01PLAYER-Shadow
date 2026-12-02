@@ -12,7 +12,7 @@ async function checkLoginDraft(browser, origin, post) {
     let sends = 0;
     page.on('request', r => { if (r.url().endsWith('/shadow/send')) sends++; });
     await page.goto(origin + '/player/#today');
-    await page.getByRole('button', { name: '登录后查看个人资料', exact: true }).waitFor();
+    await page.getByRole('button', { name: '登录后查看待办', exact: true }).waitFor();
     await draft.fill('帮我回顾今天的安排');
     await page.getByRole('button', { name: '发送', exact: true }).click();
     const dialog = page.getByRole('dialog');
@@ -131,7 +131,8 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.equal(changed.goalId, before.goalId);
     assert.equal(changed.dueDate, tomorrow);
     const listPage = await phone.newPage();
-    await listPage.goto(origin + '/player/#goals');
+    await listPage.goto(origin + '/player/#today');
+    await listPage.getByRole('tab', { name: '待办', exact: true }).click();
     await listPage.getByRole('button', { name: '查看全部待办' }).click();
     await listPage.getByRole('button', { name: '待处理', exact:true }).click();
     await listPage.getByRole('button', { name: /^带模型答辩/ }).click();

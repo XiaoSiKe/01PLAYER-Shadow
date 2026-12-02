@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { day, newKey, playerPath, request, wallTime } from './api';
+import { day, newKey, playerPath, request } from './api';
 import { Modal } from './kit';
 import Avatar from './Avatar';
+import { groupConversations } from './shadow-history-groups';
 import { Icon } from './icons';
 import './shadow-history.css';
 
-function bucket(item, today, zone) {
-  if (item.pinned) return '置顶';
-  const age = (Date.parse(today) - Date.parse(wallTime(item.updatedAt, zone).slice(0,10))) / 86400000;
-  if (age <= 0) return '今天';
-  if (age === 1) return '昨天';
-  if (age <= 7) return '7 天内';
-  return age <= 30 ? '30 天内' : '更早';
+function subscribeToDate(notify) {
+  const timer = setInterval(notify, 60000);
+  document.addEventListener('visibilitychange', notify);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', notify);
+  };
 }
 
 function accountName(account) {
@@ -19,7 +20,7 @@ function accountName(account) {
   return name.includes('@') ? name.replace(/^(.{1,3})[^@]*(@.*)$/, '$1****$2') : name;
 }
 
-export default function ShadowHistory({ owner, account, appearance, close, login, select, zone, desk, currentId, write, onSettings, onDeleted }) {
+export default function ShadowHistory({ mobile, owner, account, appearance, close, login, select, zone, desk, currentId, write, onSettings, onDeleted }) {
   const [items, setItems] = useState([]);
   const [before, setBefore] = useState(null);
   const [busy, setBusy] = useState(Boolean(owner));
@@ -66,10 +67,8 @@ export default function ShadowHistory({ owner, account, appearance, close, login
   const unlisted = [...local].filter(([id, c]) => id && c.title && (c.newConversation || inFlight.has(id)) &&
     !items.some(row => row.id === id) && c.title.toLowerCase().includes(query.trim().toLowerCase()));
   const visible = [...unlisted.reverse().map(([id, c]) => ({ id, title:c.title, updatedAt:c.updatedAt, pending:c.newConversation })), ...items];
-  const today = day(zone);
-  const groups = new Map(['置顶','今天','昨天','7 天内','30 天内','更早'].map(label => [label, []]));
-  for (const item of visible) groups.get(bucket(item,today,zone)).push(item);
-  const populated = [...groups].filter(([, rows]) => rows.length);
+  const today = useSyncExternalStore(subscribeToDate, () => day(zone));
+  const populated = groupConversations(visible, today, zone);
   const allPinned = selection.length > 0 && selection.every(id => items.find(row => row.id === id)?.pinned);
   async function apply(action) {
     if (saving || !selection.length) return;
@@ -99,12 +98,36 @@ export default function ShadowHistory({ owner, account, appearance, close, login
     setConfirmDelete(false);
     setSelection(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   }
-  return <Modal title={manage ? '选择对话' : '聊天记录'} className={'shadow-history-drawer'+(manage ? ' is-managing' : '')} onClose={()=>{
-    if (manage) { setManage(false); setSelection([]); setConfirmDelete(false); } else close();
-  }} busy={saving}>
-    {owner && !manage && <div className="history-search"><Icon name="search" size={18}/>
-      <input type="search" aria-label="搜索对话内容" placeholder="搜索对话内容…" maxLength={200}
-        value={query} disabled={saving} onChange={e => setQuery(e.target.value)}/></div>}
+  function exitManage() {
+    setManage(false);
+    setSelection([]);
+    setConfirmDelete(false);
+  }
+
+  const title = manage ? '选择对话' : '聊天记录';
+  const searchField = owner && !manage && <div className="history-search"><Icon name="search" size={18}/>
+    <input type="search" aria-label="搜索对话内容" placeholder="搜索对话内容…" maxLength={200}
+      value={query} disabled={saving} onChange={e => setQuery(e.target.value)}/></div>;
+
+  function mobileHeader(titleId) {
+    return <header className="history-mobile-header">
+      {!manage && <button type="button" className="history-back" aria-label="收起聊天记录" onClick={close}>
+        <Icon name="back" size={20}/>
+      </button>}
+      <h2 id={titleId} className={searchField ? 'history-accessible-title' : undefined}>{title}</h2>
+      {searchField}
+      <button type="button" className="history-mode-button"
+        aria-label={manage ? '退出管理' : '管理'}
+        disabled={saving || (!manage && !visible.some(item => !item.pending))}
+        onClick={() => manage ? exitManage() : setManage(true)}>
+        <Icon name={manage ? 'close' : 'manage-list'} size={20}/>
+      </button>
+    </header>;
+  }
+
+  return <Modal title={title} className={'shadow-history-drawer' + (manage ? ' is-managing' : '')}
+    onClose={manage ? exitManage : close} busy={saving} renderHeader={mobile ? mobileHeader : undefined}>
+    {!mobile && searchField}
     <div className="history-scroll">
       {!owner && <p>登录后可以查看自己的对话。</p>}
       {owner && !busy && !error && !visible.length && <p>{query ? '没有匹配的对话。' : '发送第一条消息后，对话会出现在这里。'}</p>}
@@ -112,7 +135,7 @@ export default function ShadowHistory({ owner, account, appearance, close, login
         <section key={label}>
           <div className="history-group-heading">
             <h3>{label}</h3>
-            {!manage && index === 0 && <button type="button" className="history-manage" onClick={()=>setManage(true)}>
+            {!mobile && !manage && index === 0 && <button type="button" className="history-manage" onClick={()=>setManage(true)}>
               <Icon name="manage-list" size={18}/>管理
             </button>}
           </div>
@@ -120,7 +143,7 @@ export default function ShadowHistory({ owner, account, appearance, close, login
           {rows.map(item => <li key={item.id}><button type="button" aria-current={item.id === currentId ? 'true' : undefined}
             aria-pressed={manage ? selection.includes(item.id) : undefined} disabled={saving || (manage && item.pending)}
             onClick={() => manage ? toggle(item.id) : select(item.id)}>
-            {manage && <i className="history-check" aria-hidden="true">{selection.includes(item.id) ? '✓' : ''}</i>}
+            {manage && <i className="history-check" aria-hidden="true">{selection.includes(item.id) && <Icon name="check" size={14}/>}</i>}
             <span>{item.title}</span></button></li>)}
           </ul>
         </section>

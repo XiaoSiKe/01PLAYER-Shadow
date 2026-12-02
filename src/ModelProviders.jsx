@@ -59,7 +59,7 @@ function ProviderEditor({ s, scope, reload }) {
     setForm({ ...blank(), ...row, apiKey: '' });
     setIds(row.models.join('\n'));
     setModel(
-      selected?.providerId === row.id ? selected.model : row.models[0] || '',
+      selected && selected.providerId === row.id ? selected.model : row.models[0] || '',
     );
     setMessage('');
     setError('');
@@ -343,7 +343,7 @@ function ProviderEditor({ s, scope, reload }) {
                   onClick={() => action('select')}
                   disabled={
                     !changed &&
-                    data.selected?.providerId === form.id &&
+                    data.selected && data.selected.providerId === form.id &&
                     data.selected.model === target
                   }
                 >

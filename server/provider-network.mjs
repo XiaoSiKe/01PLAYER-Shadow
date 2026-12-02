@@ -6,6 +6,7 @@ import { problem } from './domain-common.mjs';
 
 export const yapiOrigin = 'https://api.01yapi.com';
 const benchmark = ipaddr.parseCIDR('198.18.0.0/15');
+const benchmarkV6 = ipaddr.parseCIDR('2001:2::/48');
 const globalV6 = ipaddr.parseCIDR('2000::/3');
 const specialV6 = ipaddr.parseCIDR('2001::/23');
 
@@ -31,16 +32,25 @@ export function allowedModelAddress(address, hostname, yapiTunnel) {
   return publicAddress(ip);
 }
 
+export function modelSocketAddresses(records, host, yapiTunnel) {
+  // Some VPNs pair their IPv4 tunnel with an unusable IPv6 benchmark address.
+  const candidates = yapiTunnel && host === 'api.01yapi.com'
+    ? records.filter(({ address, family }) => family !== 6 || !ipaddr.parse(address).match(benchmarkV6))
+    : records;
+  return candidates.every(({ address }) => allowedModelAddress(address, host, yapiTunnel)) ? candidates : [];
+}
+
 function dispatcherFor(yapiTunnel) {
   // This is the socket's actual lookup, so a second resolution cannot substitute a private address.
   return new Agent({ connect: {
     lookup(host, options, callback) {
       lookup(host, { ...options, all: true }, (error, records) => {
         if (error) return callback(error);
-        if (!records.length || records.some(({ address }) => !allowedModelAddress(address, host, yapiTunnel)))
+        const candidates = modelSocketAddresses(records, host, yapiTunnel);
+        if (!candidates.length)
           return callback(new Error('个人模型接口仅允许公网地址。'));
-        if (options.all) return callback(null, records);
-        callback(null, records[0].address, records[0].family);
+        if (options.all) return callback(null, candidates);
+        callback(null, candidates[0].address, candidates[0].family);
       });
     },
   } });

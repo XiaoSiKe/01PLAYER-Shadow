@@ -4,7 +4,6 @@ import { createRunDistance } from '../shared/run-distance.js';
 import { problem } from './domain-common.mjs';
 import { normalizeActivityInput, sourceHash } from './health-input.mjs';
 import { createActivity } from './health.mjs';
-import { markRewards } from './rewards.mjs';
 import { validateZone } from './settings.mjs';
 
 const dayMs = 86400000;
@@ -185,7 +184,7 @@ export async function prepareRunFinish(db, owner, body, signal) {
   return prepared;
 }
 
-// The caller owns the same write transaction as the command receipt and rewards.
+// The caller owns the same write transaction as the command receipt.
 export function finishRun(db, owner, { run, hash, distanceM, digests }) {
   if (!db.isTransaction) throw Error('跑步保存需要写事务。');
   const saved = savedSession(db, owner, run.runId);
@@ -252,7 +251,6 @@ export function finishRun(db, owner, { run, hash, distanceM, digests }) {
     SELECT owner_id,?,chunk_index,points,digest FROM run_upload_chunks WHERE owner_id=? AND run_id=?`,
   ).run(id, owner, run.runId);
   db.prepare('DELETE FROM run_upload_chunks WHERE owner_id=? AND run_id=?').run(owner, run.runId);
-  markRewards(db, owner);
   return { id, created: 1 };
 }
 

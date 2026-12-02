@@ -1,8 +1,6 @@
 import { changeTaskDeletion, recentTasks, openTasks, goalProgress, taskSave } from './planning.mjs';
 import { createEmptyCard, fsrs, Rating } from 'ts-fsrs';
-import { achievementView, flushRewards, markRewards } from './rewards.mjs';
 import { healthAction } from './health.mjs';
-import { survivalChapter } from './survival.mjs';
 import {
   camel,
   choice,
@@ -376,24 +374,16 @@ function perform(db, owner, a, b) {
   if (a === 'practice.add') return practiceAdd(db, owner, b);
   if (a === 'journal.add') return journalAdd(db, owner, b);
   if (a === 'achievement.define' || a === 'achievement.claim')
-    problem(410, '成就由系统依据记录自动解锁。');
+    problem(410, '成就功能已下线。');
   if (socialActions.has(a)) return socialAction(db, owner, a, b);
   problem(404, '没有这个玩家操作。');
 }
 
 export function domainAction(db, owner, a, b = {}) {
-  if (a === 'course-preview') return perform(db, owner, a, b);
-  const write = () => {
-    const result = perform(db, owner, a, b);
-    // Posts and their reactions do not contribute to the achievement catalog.
-    if (!a.startsWith('square.')) markRewards(db, owner);
-    return result;
-  };
-  if (db.isTransaction) return write();
+  if (a === 'course-preview' || db.isTransaction) return perform(db, owner, a, b);
   db.exec('BEGIN IMMEDIATE');
   try {
-    const result = write();
-    flushRewards(db);
+    const result = perform(db, owner, a, b);
     db.exec('COMMIT');
     return result;
   } catch (error) {
@@ -401,13 +391,11 @@ export function domainAction(db, owner, a, b = {}) {
     throw error;
   }
 }
-export function liveDomainFields(db, owner, { full = false, sparseAchievements = false } = {}) {
+export function liveDomainFields(db, owner, { full = false } = {}) {
   return {
     relationships: socialView(db, owner, 'relationships', full),
     sharedGoals: socialView(db, owner, 'shared_items', full, 'goal'),
     shares: socialView(db, owner, 'shared_items', full, 'other'),
-    achievements: achievementView(db, owner, { sparse: sparseAchievements }),
-    survivalChapterAt: survivalChapter(db, owner),
   };
 }
 export function domainView(
@@ -415,7 +403,6 @@ export function domainView(
   owner,
   {
     full = false,
-    sparseAchievements = false,
     includeLive = true,
     zone = zoneOf(db, owner),
     stamp = now(),
@@ -514,6 +501,6 @@ export function domainView(
     skills: simple('skills'),
     practices: practiceView(db, owner, full),
     journals,
-    ...(includeLive ? liveDomainFields(db, owner, { full, sparseAchievements }) : {}),
+    ...(includeLive ? liveDomainFields(db, owner, { full }) : {}),
   };
 }

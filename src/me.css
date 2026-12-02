@@ -42,7 +42,7 @@
 }
 .me-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -74,7 +74,6 @@
 .me-today .focus-timer { padding: var(--space-3) 0 var(--space-4); border: 0; }
 .me-today .focus-timer .section-line { min-height: var(--control-h); }
 .me-today .focus-timer .section-line h2 { font-size: var(--fs-body); font-weight: var(--fw-semibold); }
-.me-hub .list-group-title, .me-hub .hub-title { margin-top: 0; }
 .me-logout { display: flex; width: 100%; margin-top: var(--space-6); color: var(--secondary); }
 @media (max-width: 359px) {
   .me-profile { grid-template-columns: auto minmax(0, 1fr); }

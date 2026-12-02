@@ -1,7 +1,6 @@
 import { problem } from './domain-common.mjs';
 import { validTrace } from './task-diagnostics.mjs';
 import { taskReceiptRoutes } from '../shared/task-operations.js';
-import { flushRewards } from './rewards.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
@@ -50,7 +49,6 @@ export function openStore(path, { instanceId = 'local', demo = false } = {}) {
         new Date().toISOString(),
       );
     }
-    flushRewards(db);
     db.exec('COMMIT');
     return db;
   } catch (e) {
@@ -132,7 +130,6 @@ export function command(db, owner, key, body, fn) {
     let result = readReceipt(db, owner, key, digest);
     if (!result) {
       result = fn() ?? { ok: true };
-      flushRewards(db);
       if (typeof result.then === 'function') throw Error('数据库命令必须同步执行。');
       const receipt = {};
       // Replays acknowledge the operation; clients read the current state again.

@@ -1,4 +1,4 @@
-import './rewards.css';
+import './pixel-icon.css';
 
 // Each character is one square on a 16×16 canvas. A silhouette, midtone and
 // highlight give each object a face that remains readable at mobile sizes.
@@ -329,42 +329,6 @@ const sprites = {
     .xxxxxxxxxxx.
   `,
   ),
-  award: sprite(
-    'gold',
-    `
-    ....xxxxx....
-    ..xxmmmmmxx..
-    .xmlllllmmsx.
-    .xllmmlmmmsx.
-    xlllmmllmmmsx
-    xllmlllllmmsx
-    .xmlmmlmmmsx.
-    .xmmmlmmsmsx.
-    ..xxmssssxx..
-    ...xmmxxmsx..
-    ..xmmx..xmsx.
-    ..xmx....xsx.
-    ..xx......xx.
-  `,
-  ),
-  trophy: sprite(
-    'gold',
-    `
-    ...xxxxxxxx...
-    xxxxlllmmmxxx.
-    xlxxlllmmmxslx
-    xssxllmmmmsmsx
-    .xssxmmmmsxsx.
-    ..xxxxmmsxxx..
-    .....xmsx.....
-    ......xx......
-    .....xlmx.....
-    .....xmsx.....
-    ...xxllmsxx...
-    ..xmmmmmmmsx..
-    ..xxxxxxxxxx..
-  `,
-  ),
   star: sprite(
     'gold',
     `
@@ -669,12 +633,12 @@ export function vehicleIcon(kind) {
   );
 }
 
-export function PixelIcon({ name, size = 24, muted = false }) {
+export function PixelIcon({ name, size = 24 }) {
   const key = Object.hasOwn(sprites, name) ? name : 'compass';
   const { colors, paths } = sprites[key];
   return (
     <svg
-      className={'pixel-icon' + (muted ? ' pixel-icon--muted' : '')}
+      className="pixel-icon"
       width={size}
       height={size}
       viewBox="0 0 16 16"

@@ -206,8 +206,11 @@ test(
     await sendWithEnter(methodInput);
     await pc.getByRole('log').getByText(/找主要矛盾/).waitFor();
     await btn(pc, '对话设置').click();
-    await btn(pc, '主动学习').click();
-    assert.equal(await methodInput.inputValue(), '/主动学习 ');
+    assert.equal(await btn(pc.getByRole('dialog'), '主动学习').count(), 0);
+    await btn(pc.getByRole('dialog'), '关闭').click();
+    await methodInput.fill('/主动学习 帮我记住上次的错题');
+    await sendWithEnter(methodInput);
+    await pc.getByRole('log').getByText('/主动学习 帮我记住上次的错题', {exact:true}).waitFor();
     await open(pc, 'settings-skills');
     await pc.getByLabel('导入 SKILL.md').setInputFiles({
       name: 'SKILL.md',

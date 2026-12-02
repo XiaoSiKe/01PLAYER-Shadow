@@ -245,3 +245,79 @@
 .hand-options legend { font-weight: 600; }
 .settings-detail .hand-options label { display: inline-flex; margin: 0 20px 0 0; }
 .settings-fields .hand-options input { width: 18px; height: 18px; accent-color: var(--ink); }
+
+@media (max-width: 699px) {
+  main h1[tabindex='-1']:focus { outline: none; }
+  .mcp-custom { min-width: 0; }
+  .mcp-custom > p:first-of-type {
+    margin: 0 0 var(--space-5);
+    color: var(--secondary);
+    font-size: var(--fs-subhead);
+    line-height: 1.65;
+  }
+  .mcp-custom .skill-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    padding-block: var(--space-1);
+  }
+  .mcp-custom .skill-row strong { overflow-wrap: anywhere; }
+  .mcp-custom .skill-row button { text-decoration: none; }
+  .mcp-editor { display: grid; gap: var(--space-4); min-width: 0; }
+  .skill-row + .mcp-editor { margin-top: var(--space-5); }
+  .mcp-editor .mcp-method {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    margin: 0 0 var(--space-1);
+    padding: 3px;
+    border-radius: var(--radius-md);
+    background: var(--fill);
+  }
+  .mcp-method button {
+    min-height: var(--control-h);
+    color: var(--secondary);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-medium);
+    border-radius: 9px;
+  }
+  .mcp-method button[aria-pressed='true'] { background: var(--raised); color: var(--ink); }
+  .mcp-custom .mcp-editor label, .mcp-custom > label {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-semibold);
+  }
+  .mcp-custom .mcp-editor :is(input, textarea), .mcp-custom > label textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-h-lg);
+    margin: 0;
+    padding: 10px var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--sheet);
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: var(--fw-regular);
+    --writing-focus-rule: none;
+  }
+  .mcp-custom .mcp-editor :is(input, textarea):focus { border-color: var(--strong-line); }
+  .mcp-custom .mcp-editor textarea, .mcp-custom > label textarea {
+    min-height: 9rem;
+    line-height: 1.55;
+    font-family: ui-monospace, monospace;
+  }
+  .mcp-editor > .settings-secondary {
+    width: 100%;
+    min-height: var(--control-h-lg);
+    border-radius: var(--radius-md);
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .mcp-editor > .settings-secondary:disabled { opacity: .45; }
+  .mcp-editor ul { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
+  .mcp-custom > :is(pre, details, label, button) { margin-block-start: var(--space-3); }
+  .mcp-custom > button { min-height: var(--control-h); }
+}

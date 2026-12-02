@@ -23,9 +23,9 @@ export function sentDraft(chat) {
 }
 
 // Coordinates cover the editable part followed by any queued remainder. Keep the latest recording.
-export function attachVoice(draft, text, source) {
+export function attachVoice(draft, text, source, sourceOffset = 0) {
   const prefix = draft.text ? draft.text + '\n' : '';
-  return { text: prefix + text, voiceOrigin: { start: prefix.length, end: prefix.length + text.length, source }, voiceReviewed: true };
+  return { text: prefix + text, voiceOrigin: { start: prefix.length + sourceOffset, end: prefix.length + text.length, source }, voiceReviewed: true };
 }
 
 export function draftVoiceSource(chat) {

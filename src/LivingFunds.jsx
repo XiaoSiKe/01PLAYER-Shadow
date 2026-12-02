@@ -2,15 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { day, playerPath, request, sessionVersion } from './api';
 import { Icon } from './icons';
 import { Button, Row } from './kit';
-import { yuan } from '../shared/funds';
+import { fundsCoverageLabel, yuan } from '../shared/funds';
 import './living-funds.css';
-
-function warningLabel(funds) {
-  const days = funds.availableCents / funds.dailyCents;
-  if (days <= 0) return '生活费余额已用完';
-  if (days < 1) return '生活费不足 1 天';
-  return '生活费约够 ' + Number(days.toFixed(1)) + ' 天';
-}
 
 export function LedgerLink({ state, go, login }) {
   const owner = state.player?.id;
@@ -207,7 +200,7 @@ export function FundsLedger({ state, open, login, applyFunds, openingLedger }) {
         <button type="button" onClick={balanceSettings}>校准余额 <Icon name="chevron" size={13} /></button></div>
       <strong className="ledger-balance">{yuan(report.availableCents)}</strong>
       <div className="ledger-account-foot"><p>每日必要开销 {yuan(report.dailyCents)}<br />
-        <span>{report.availableCents > 0 ? '余额约可用 ' + Number((report.availableCents / report.dailyCents).toFixed(1)) + ' 天' : warningLabel(report)}</span></p>
+        <span>{report.availableCents > 0 ? '余额约可用 ' + Number((report.availableCents / report.dailyCents).toFixed(1)) + ' 天' : fundsCoverageLabel(report)}</span></p>
         <Button kind="primary" onClick={() => edit('fund-entry', { localDate: month === currentMonth ? today : lastDay.toISOString().slice(0, 10) })}>
           <Icon name="plus" size={16} />记一笔</Button></div>
     </section>

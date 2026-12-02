@@ -18,10 +18,11 @@ import {taskReport,recordTaskEvent,beginTaskWrite,submitTaskWrite,finishTaskWrit
 import { createShadowDesk } from './shadow-desk';
 import { Handedness } from './handedness';
 import ShadowWordmark from '@official/components/ShadowWordmark';
+import BrandIntro from './BrandIntro';
 import { Pages } from './pages';
 import { pageIntent } from './page-modules';
-import { RewardCenter } from './Rewards';
-import { nav, parentOf, sections } from './navigation';
+import { PlayerEvents } from './PlayerEvents';
+import { mobilePageName, mobileSection, nav, parentOf, sections } from './navigation';
 import { forgetRunIdentity, useRunRecorder } from './useRunRecorder';
 import { specFor } from './specs';
 import { useNavigation } from './useNavigation';
@@ -131,6 +132,14 @@ function Login({ onSuccess, close, demo, expired }) {
   );
 }
 function App() {
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 699px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 699px)');
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const { theme } = useTheme();
   const [session, user] = useState(null),
     [s, store] = useState({}),
@@ -140,8 +149,7 @@ function App() {
     [demo, setDemo] = useState(false),
     [entry, setEntry] = useState(null),
     [notice, tell] = useState(null),
-    [epoch, reset] = useState(0),
-    [rewardRevision, checkRewards] = useState(0);
+    [epoch, reset] = useState(0);
   const [taskRevision, bumpTasks] = useState(0);
   const [taskRecovery, setTaskRecovery] = useState([]);
   const [recoveredTasks,setRecoveredTasks] = useState([]);
@@ -152,7 +160,7 @@ function App() {
   const [voiceAnchor, setVoiceAnchor] = useState(null);
   const [friendsPrompt, setFriendsPrompt] = useState(null);
   const [contextPrompt, setContextPrompt] = useState(null);
-  const { page, socialPlayerId, conversationId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry);
+  const { page, socialPlayerId, conversationId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry, mobile);
   const openingLedger = useRef(null);
   const commands = useRef(new Map()),
     latestRead = useRef(0),
@@ -389,12 +397,10 @@ function App() {
             bumpTasks(n => n + 1);
           }
         }
-        if (!route.includes('preview') && !route.startsWith('ai/') && !route.startsWith('domains/square.'))
-          checkRewards(n => n + 1);
       }
       return result;
     } catch (error) {
-      if (row && marker === sessionVersion && !error.pageLeaving) {
+      if (row && marker === sessionVersion && !error.pageLeaving && !options?.inlineFeedback) {
         setTaskRecovery(pendingTaskWrites(owner));
         if (error.taskReport) setTaskIssue(error.taskReport);
       }
@@ -442,9 +448,9 @@ function App() {
   useEffect(() => {
     if (session?.id) void reconcileTasks(session.id);
   }, [session?.id]);
-  async function saveTask(body, key, route = 'domains/task.save') {
+  async function saveTask(body, key, route = 'domains/task.save', options) {
     const owner = identity.current;
-    const result = await write(route, body, key);
+    const result = await write(route, body, key, options);
     const today = s.taskSummary?.today;
     let message = '待办已保存。';
     if (!body.id) message = !body.dueDate ? '已加入未定日期待办。' : body.dueDate === today ? '已加入今天待办。' : '已加入待办 · ' + body.dueDate;
@@ -456,34 +462,35 @@ function App() {
     else if (body.status === 'done' && result.updatedAt) action = {label:'撤销',run:()=>changeTaskStatus(result,'open')};
     try {
       await reload(result.traceId);
-      if (isCurrentPlayer(owner)) notify(message,false,action);
+      if (!options?.inlineFeedback && isCurrentPlayer(owner)) notify(message,false,action);
     } catch {
-      if (isCurrentPlayer(owner)) {
+      if (!options?.inlineFeedback && isCurrentPlayer(owner)) {
         setTaskIssue(taskReport({traceId:result.traceId,route},'refresh','refresh_failed'));
         notify(route === 'domains/task.save' ? '已保存，暂时无法刷新待办。' : message + '列表暂时无法刷新。',true,route === 'domains/task.save' ? null : action);
       }
     }
     return result;
   }
-  function changeTaskStatus(row,status) {
-    return submitTaskChange('domains/task.save', {id:row.id,expectedUpdatedAt:row.updatedAt,status});
+  function changeTaskStatus(row,status,options) {
+    return submitTaskChange('domains/task.save', {id:row.id,expectedUpdatedAt:row.updatedAt,status},options);
   }
   function changeTaskTrash(row, deleted) {
     const route = deleted ? 'domains/task.delete' : 'domains/task.restore';
     return submitTaskChange(route, {id:row.id,expectedUpdatedAt:row.updatedAt});
   }
-  async function submitTaskChange(route,body) {
+  async function submitTaskChange(route,body,options) {
     const sign = JSON.stringify([route,body]);
     const attempt = commands.current.get(sign) || {key:newKey()};
     if (attempt.running) return false;
     commands.current.set(sign,attempt);
     attempt.running = true;
     try {
-      await saveTask(body,attempt.key,route);
+      await saveTask(body,attempt.key,route,options);
       commands.current.delete(sign);
       return true;
     } catch(e) {
       if (e.status >= 400 && e.status < 500) commands.current.delete(sign);
+      if (options?.inlineFeedback) throw e;
       if (!e.sessionChanged && e.status !== 401) notify(e.message);
       return false;
     } finally {attempt.running=false;}
@@ -637,7 +644,7 @@ function App() {
     } else if (entry.ledger && result.ledger) {
       entry.ledger.receive(result.ledger);
       notify('已保存。');
-      // The very first write also creates a persisted player and enables achievement delivery.
+      // The very first write also creates a persisted player and enables player events.
       if (!s.player?.persisted) await refresh();
     } else {
       await refresh(
@@ -657,7 +664,12 @@ function App() {
   const pageKey = epoch + '-' + (inChat ? 'today' : ['circle', 'square'].includes(page) ? 'social' : page);
   const parent = parentOf[page];
   const tab = parentOf[parent] || parent || page;
-  const moduleName = tab !== 'today' && nav.find(([id]) => id === tab)?.[1];
+  const section = mobileSection(page);
+  const showSectionTitle = mobile || page === 'goals';
+  const moduleName = showSectionTitle && page !== 'today' ? section.title : tab !== 'today' && nav.find(([id]) => id === tab)?.[1];
+  const headerOwnsTitle = showSectionTitle && !socialPlayerId && section.isLanding;
+  const BrandHeading = headerOwnsTitle ? 'h1' : 'div';
+  const backLabel = mobile ? mobilePageName(previous) : sections[previous];
   const sessionUnavailable = sessionCheck === 'unavailable';
   const profileError = session && profileUnavailable && !s.player;
   const voiceTarget = inChat ? conversationId || null : null;
@@ -668,12 +680,13 @@ function App() {
     if (kind) shadowDesk.update(voiceTarget, { entryAction: kind });
     if (!inChat) go('chat');
   }
-  function fillVoiceDraft(text, original, voiceNotice, source) {
+  function fillVoiceDraft(text, original, voiceNotice, source, sourceOffset) {
     const draft = shadowDesk.get(voiceTarget);
     const conflict = draft.text !== original || draft.busy;
     shadowDesk.update(voiceTarget, conflict
-      ? { voiceAddition: { text, source }, voiceNotice: '草稿已有更新，请核对要追加的录音文字。' }
-      : { ...attachVoice(draft, text, source), voiceNotice });
+      ? { voiceAddition: { text, source, sourceOffset }, voiceNotice: '草稿已有更新，请核对要追加的录音文字。' }
+      : { ...attachVoice(draft, text, source, sourceOffset), voiceNotice });
+    if (page !== 'today' && !inChat) enterChat();
   }
   const navigation = (
     <nav className="bottom" aria-label="一级导航">
@@ -689,21 +702,17 @@ function App() {
     </nav>
   );
   const homeNavigation = page === 'today' && !profileError ? navigation : null;
+  const chatBack = inChat && <button type="button" className="chat-return" aria-label="返回首页" onClick={() => {
+    if (previous === 'today' && history.state?.playerFrom === 'today') back();
+    else go('today', { replace: true });
+  }}><Icon name="back" size={18} /><span>返回</span></button>;
   return (
     <Handedness.Provider value={hand}><div className="app community-page" data-page={page} data-hand={hand}
       data-session-state={sessionCheck} data-session-name={session?.name}>
-      {inChat ? <header className="shadow-chat-bar">
-        <button type="button" aria-label="聊天记录" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}><Icon name="history" size={21} /></button>
-        <h1 aria-label="Shadow 对话"><ShadowWordmark aria-hidden="true" /></h1>
-        <div className="chat-header-actions">
-          <button type="button" aria-label="对话设置" aria-haspopup="dialog" onClick={() => enterChat('permissions')}><Icon name="settings" /></button>
-          <button type="button" aria-label="返回首页" onClick={() => {
-          if (previous === 'today' && history.state?.playerFrom === 'today') back();
-          else go('today', { replace: true });
-        }}><Icon name="back" size={18} /><span>返回</span></button></div>
-      </header> : <header className="topbar">
-        <div className="platform-brand">
-          <button type="button" className="history-toggle" aria-label="聊天记录" aria-haspopup="dialog" onClick={()=>setHistoryOpen(true)}><Icon name="history" size={22}/></button>
+      <header className={inChat ? 'shadow-chat-bar' : 'topbar'}>
+        <button type="button" className={!inChat || mobile ? 'history-toggle' : undefined} aria-label="聊天记录"
+          aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}><Icon name="history" size={inChat && !mobile ? 21 : 26}/></button>
+        {inChat ? <h1 aria-label="Shadow 对话"><ShadowWordmark aria-hidden="true" /></h1> : <div className="platform-brand">
           <a className="brand-home" href="https://club.01aiedu.com/" aria-label="零一玩家官网">
               <img
                 className="brand-image"
@@ -713,25 +722,31 @@ function App() {
                 height="63"
               />
           </a>
-          <button type="button" className="shadow-return" aria-label={moduleName ? moduleName + '，回到 Shadow' : '回到 Shadow'}
-            onClick={()=>{setContextPrompt(null);go('today');}}>
-            {moduleName ? <span className="topbar-module-name">{moduleName}</span> : <ShadowWordmark aria-hidden="true" />}
-          </button>
+          <BrandHeading className="brand-heading" aria-label={headerOwnsTitle ? moduleName : undefined}>
+            <button type="button" className="shadow-return" aria-label={moduleName ? moduleName + '，回到 Shadow' : '回到 Shadow'}
+              onClick={()=>{setContextPrompt(null);go('today');}}>
+              {moduleName ? <span className="topbar-module-name">{moduleName}</span> : <ShadowWordmark aria-hidden="true" />}
+            </button>
+          </BrandHeading>
+        </div>}
+        <div className={inChat ? 'chat-header-actions' : 'topbar-actions'}>
+          {mobile && chatBack}
+          {inChat ? <button type="button" className={mobile ? 'icon-button top-settings' : undefined} aria-label="对话设置"
+            aria-haspopup="dialog" onClick={() => enterChat('permissions')}><Icon name={mobile ? 'gear' : 'settings'} size={mobile ? 26 : 20}/></button> :
+            <button type="button" className="icon-button top-settings" aria-label="设置" title="设置" {...pageIntent('settings')}
+              onClick={() => go('settings')}><Icon name="gear" size={26} /></button>}
+          {!mobile && chatBack}
         </div>
-        <div className="topbar-actions">
-          <button type="button" className="icon-button top-settings" aria-label="设置" title="设置" {...pageIntent('settings')}
-            onClick={() => go('settings')}><Icon name="gear" size={21} /></button>
-        </div>
-      </header>}
+      </header>
       <main ref={mainRef} data-motion={motion} key={pageKey}>
         {!inChat && (socialPlayerId || parentOf[page]) && (
           <button
             type="button"
             className="page-back"
             onClick={back}
-            aria-label={'返回' + sections[previous]}
+            aria-label={'返回' + backLabel}
           >
-            <Icon name="back" size={17} /> {sections[previous]}
+            <Icon name="back" size={17} /> {backLabel}
           </button>
         )}
         {profileError && page !== 'today' && page !== 'tasks' && page !== 'operations' ? (
@@ -742,7 +757,7 @@ function App() {
         ) : (
           <Pages
             {...{
-              page,
+              page, mobile, headerOwnsTitle,
               socialPlayerId, taskRoute, taskRevision, changeTaskStatus, changeTaskTrash, sessionCheck,
               s,
               open,
@@ -778,22 +793,23 @@ function App() {
         )}
       </main>
       {!homeNavigation && !inChat && navigation}
-      <ShadowVoiceButton key={JSON.stringify([epoch, session?.id, voiceTarget])} anchor={voiceAnchor} inChat={inChat}
-        disabled={Boolean(voiceDraft.busy || voiceDraft.voiceAddition || profileError)} reviewed={voiceDraft.voiceReviewed && !!voiceDraft.text}
-        owner={session?.id || 'guest'} getDraft={() => shadowDesk.get(voiceTarget).text} onStart={() => enterChat()} onText={fillVoiceDraft} />
+      <ShadowVoiceButton key={JSON.stringify([epoch, session?.id, page, voiceTarget])} anchor={voiceAnchor}
+        disabled={Boolean(sessionCheck !== 'ready' || voiceDraft.busy || voiceDraft.voiceAddition || profileError)} reviewed={voiceDraft.voiceReviewed && !!voiceDraft.text}
+        owner={session?.id || 'guest'} getDraft={() => shadowDesk.get(voiceTarget).text} onText={fillVoiceDraft} />
       <FocusAlarm focus={s.focus} reload={reload} notify={notify} />
-      {historyOpen && <ShadowHistory key={'history-'+(session?.id || 'guest')} owner={session?.id} account={session?.user ?? session} appearance={s.player?.avatar || undefined}
+      {historyOpen && <ShadowHistory key={'history-'+(session?.id || 'guest')} mobile={mobile} owner={session?.id} account={session?.user ?? session} appearance={s.player?.avatar || undefined}
         zone={s.player?.timezone} close={()=>setHistoryOpen(false)} login={openLogin} write={write} desk={shadowDesk} currentId={conversationId}
         onSettings={()=>{setHistoryOpen(false);go('settings');}} onDeleted={ids=>{if(ids.includes(conversationId))go('chat',{replace:true});}}
         select={id=>{setHistoryOpen(false);setContextPrompt(null);go('chat', { conversationId: id });}}/>}
       {s.player?.persisted && session?.id === s.player.id && (
-        <RewardCenter
+        <PlayerEvents
           key={s.player.id}
           owner={s.player.id}
-          revision={rewardRevision}
+          health={s.attention?.health}
+          fundsVersion={s.supplyReport?.version}
+          timezone={s.player.timezone}
           blocked={inChat || historyOpen || !!entry || auth || (page === 'running' && !!runner.active)}
           go={go}
-          reload={reload}
         />
       )}
       <div className="player-notices">
@@ -857,4 +873,4 @@ function App() {
     </div></Handedness.Provider>
   );
 }
-createRoot(document.getElementById('root')).render(<ThemeProvider><App /></ThemeProvider>);
+createRoot(document.getElementById('root')).render(<ThemeProvider><App /><BrandIntro /></ThemeProvider>);

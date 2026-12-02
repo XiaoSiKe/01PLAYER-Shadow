@@ -21,7 +21,11 @@ if (!wav || !/^\d+$/.test(modelPort) || Number(modelPort) > 65535 || !model)
 const spoken = '帮我记个待办，明天下午三点前把方案发给小林。';
 const expectedTitle = '下午三点前把方案发给小林';
 const dir = await mkdtemp(join(tmpdir(), 'shadow-spoken-receipt-'));
-const suite = createSuite({env:{PLAYER_DATA_DIR:dir}});
+const suite = createSuite({env:{
+  PLAYER_DATA_DIR: dir,
+  PLAYER_ASR_HOME: process.env.PLAYER_ASR_HOME,
+  PLAYER_ASR_CHUNK_MS: process.env.PLAYER_ASR_CHUNK_MS,
+}});
 const assets = serveAssets(playerBuild);
 const server = createServer((req,res)=>suite.handle(req,res,()=>assets(
   req.url === '/player/' ? '/index.html' : req.url.slice(7),req,res)));
@@ -30,7 +34,7 @@ try {
   saveProvider(suite.db, loadKey(dir), {name:'本机实测模型', protocol:'chat',
     baseURL:'http://127.0.0.1:' + modelPort + '/v1', models:[model]});
   await new Promise((resolve,reject)=>{server.once('error',reject); server.listen(0,'127.0.0.1',resolve);});
-  await suite.prewarmVoice();
+  assert.ok(await suite.prewarmVoice(), '语音识别模型未就绪，请检查 PLAYER_ASR_HOME 或运行 npm run setup:voice');
   const origin = 'http://127.0.0.1:' + server.address().port;
   browser = await launchBrowser();
   const ctx = await browser.newContext({viewport:{width:390,height:780},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai'});
@@ -81,7 +85,8 @@ try {
         await correction.click();
       }
       const raw = await field.inputValue();
-      if (parseTaskCommand(raw)?.title !== expectedTitle || parseTaskCommand(raw)?.days !== 1) {
+      const command = parseTaskCommand(raw);
+      if (command?.title !== expectedTitle || command.days !== 1) {
         let start=0, tail=0;
         while (start < raw.length && raw[start] === spoken[start]) start++;
         while (tail < raw.length-start && tail < spoken.length-start && raw.at(-1-tail) === spoken.at(-1-tail)) tail++;
@@ -132,6 +137,6 @@ try {
   await browser?.close();
   server.closeAllConnections();
   if (server.listening) await new Promise(resolve=>server.close(resolve));
-  suite.close();
+  await suite.close();
   await rm(dir,{recursive:true,force:true});
 }

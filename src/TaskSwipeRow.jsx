@@ -25,7 +25,7 @@ function resist(distance) {
   return threshold + 26 * (1 - Math.exp((threshold - distance) / 64));
 }
 
-export default function TaskSwipeRow({ action, className = '', children, ...props }) {
+export default function TaskSwipeRow({ action, hint, className = '', children, ...props }) {
   const direction = useSwipeDirection();
   const row = useRef(null);
   const gesture = useRef(null);
@@ -142,7 +142,7 @@ export default function TaskSwipeRow({ action, className = '', children, ...prop
       if (suppressClick.current && event.detail > 0) { event.preventDefault(); event.stopPropagation(); }
     }}>
     {action && <span className="task-swipe-indicator" aria-hidden="true">
-      <span className="task-swipe-label" data-phase="hint">{direction > 0 ? '右滑' : '左滑'}{action}</span>
+      <span className="task-swipe-label" data-phase="hint">{hint ?? ((direction > 0 ? '右滑' : '左滑') + action)}</span>
       <span className="task-swipe-label" data-phase="ready">松手{action}</span>
     </span>}
     {children}

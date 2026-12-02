@@ -192,6 +192,7 @@ export function calendarPreview(ics, zone) {
   }
 }
 function shifted(iso, weeks, zone) {
+  if (weeks === 0) return iso;
   const p = partsAt(Date.parse(iso), zone);
   const day = new Date(Date.UTC(p.year, p.month - 1, p.day + 7 * weeks));
   return wallInstant(
@@ -268,8 +269,8 @@ export function courseAction(db, owner, action, b) {
     startsAt = instant(b.startsAt ?? old?.starts_at),
     endsAt = instant(b.endsAt ?? old?.ends_at);
   if (!startsAt || !endsAt || endsAt <= startsAt) problem(400, '请填写有效的课程起止时间。');
-  const interval = number(b.intervalWeeks ?? 1, 1, 2, '周间隔', true);
-  const weeks = number(b.weeks ?? 1, 1, 54, '教学周', true);
+  const interval = number(b.intervalWeeks, 1, 2, '周间隔', true) ?? 1;
+  const weeks = number(b.weeks, 1, 54, '教学周', true) ?? 1;
   const title = string(b.title ?? old?.title, '课程名', 300, true),
     location = string(b.location ?? old?.location, '教室', 500);
   const values = {
@@ -277,7 +278,7 @@ export function courseAction(db, owner, action, b) {
     location,
     important: number(b.important ?? old?.important ?? 0, 0, 1, '课程重要性', true) ?? 0,
     expected_travel_minutes: number(
-      b.expectedTravelMinutes ?? old?.expected_travel_minutes,
+      b.expectedTravelMinutes === undefined ? old?.expected_travel_minutes : b.expectedTravelMinutes,
       0,
       1440,
       '预计路程分钟',
@@ -293,10 +294,13 @@ export function courseAction(db, owner, action, b) {
   let first,
     count = 0;
   for (let week = 0; week < weeks; week += interval) {
+    const start = shifted(startsAt, week, zone);
+    const end = shifted(endsAt, week, zone);
+    if (end <= start) problem(400, '重复课程在部分教学周的结束时间不晚于开始时间，请调整时间或单独添加。');
     const result = save(db, owner, 'courses', null, {
       ...values,
-      starts_at: shifted(startsAt, week, zone),
-      ends_at: shifted(endsAt, week, zone),
+      starts_at: start,
+      ends_at: end,
     });
     first ??= result.id;
     count++;

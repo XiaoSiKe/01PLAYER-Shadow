@@ -30,7 +30,8 @@ try {
         const m = window.measurement;
         if (!m) return;
         const dialog = document.querySelector('.voice-recording');
-        if (!m.onset && [...document.querySelectorAll('.voice-levels i')].some(el => parseFloat(el.style.height) > 2.05)) m.onset = performance.now();
+        const meter = dialog?.querySelector('.voice-levels[role="meter"]');
+        if (!m.onset && meter && Number(meter.getAttribute('aria-valuenow')) > -60) m.onset = performance.now();
         if (m.onset && !m.first && dialog?.querySelector('.voice-transcript')?.textContent.trim()) m.first = performance.now();
         if (m.finish && !m.editable && !dialog && document.querySelector('.shadow-compose textarea')?.value) m.editable = performance.now();
       }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
@@ -68,7 +69,7 @@ try {
       transcript: document.querySelector('.shadow-compose textarea').value,
     }));
     if (process.env.PLAYER_ASR_TEST_CORRECTION === '1') {
-      const suggestion = page.getByRole('button', {name:/^将「.+」改为「待办」$/});
+      const suggestion = page.getByRole('button', {name:/^将「.+」改为「.*待办」$/});
       result.correction = await suggestion.count() ? await suggestion.innerText() : null;
       if (result.correction) {
         await suggestion.click();

@@ -62,6 +62,29 @@ const ics = (events) =>
     'END:VCALENDAR',
   ].join('\r\n');
 const course = (...properties) => ['BEGIN:VEVENT', ...properties, 'END:VEVENT'].join('\r\n');
+test('重复课程保留首节选定的夏令时偏移，后续教学周出现逆序则整组退回', t => {
+  const { db, act } = setup(t);
+  ensurePlayer(db,'dst',{timezone:'America/New_York'});
+  const rows = () => db.prepare('SELECT starts_at, ends_at FROM courses WHERE owner_id=? ORDER BY starts_at').all('dst');
+  act('dst','course.save',{title:'冬令时首节',weeks:2,startsAt:'2026-11-01T01:15:00-05:00',endsAt:'2026-11-01T01:45:00-05:00'});
+  assert.deepEqual(rows().map(row => row.starts_at), ['2026-11-01T06:15:00.000Z','2026-11-08T06:15:00.000Z']);
+  assert.throws(() => act('dst','course.save',{title:'跨越回拨时刻',weeks:2,
+    startsAt:'2026-11-01T01:40:00-04:00',endsAt:'2026-11-01T01:05:00-05:00'}),err(400));
+  assert.equal(rows().length,2);
+});
+test('课程空教学周默认一节，局部更新保留路程，显式清空可移除人工估算', t => {
+  const { act, view } = setup(t);
+  const schedule = { title:'设计课', startsAt:'2099-12-01T09:00:00Z', endsAt:'2099-12-01T10:00:00Z' };
+  const first = act('a','course.save',{ ...schedule, weeks:'', location:'A101', expectedTravelMinutes:20 });
+  const read = () => view().courses.find(item => item.id === first.id);
+  assert.ok(read());
+  act('a','course.save',{id:first.id,expectedUpdatedAt:read().updatedAt,title:'实验课'});
+  assert.equal(read().expectedTravelMinutes,20);
+  act('a','course.save',{id:first.id,expectedUpdatedAt:read().updatedAt,location:'',expectedTravelMinutes:null});
+  assert.equal(read().location,'');
+  assert.equal(read().expectedTravelMinutes,null);
+  assert.equal(act('a','course.save',{...schedule,weeks:2,intervalWeeks:''}).count,2);
+});
 test('周课表按本地周一边界包含相交课程，密集周完整并隔离其他玩家和撤课', t => {
   const { db, act } = setup(t);
   const zone = 'America/New_York';
@@ -185,7 +208,7 @@ test('ICS 单双周、异动与撤课支持重复导入，同时隔离 UID 相�
   assert.equal(view().courses.length, 5);
   assert.equal(view().courses.filter((r) => r.title === '高数补课').length, 1);
 });
-test('阅读→摘录→练习→主线里程碑，骑行只写一条活动并联动车库与系统成就的当前进度', (t) => {
+test('阅读→摘录→练习→主线里程碑，骑行只写一条活动并更新车库记录', (t) => {
   const { db, act, view } = setup(t);
   const book = act('a', 'book.save', { title: '游戏设计' }),
     goal = act('a', 'goal.save', { title: '制作游戏' });
@@ -210,9 +233,6 @@ test('阅读→摘录→练习→主线里程碑，骑行只写一条活动并�
   assert.equal(view().practices[0].goalId, goal.id);
   assert.ok(Date.parse(view().practices[0].dueAt) >= Date.now() - 1000);
   const v = act('a', 'vehicle.save', { name: '小绿', kind: '自行车', parking: '宿舍' });
-  const badge = () =>
-    view().achievements.find((r) => r.metric === 'tripModes' && r.threshold === 1);
-  assert.equal(badge().unlocked, false);
   const trip = act('a', 'trip.add', {
     vehicleId: v.id,
     mode: 'ride',
@@ -223,13 +243,9 @@ test('阅读→摘录→练习→主线里程碑，骑行只写一条活动并�
   });
   assert.equal(view().vehicles[0].distanceKm, 3);
   assert.equal(view().vehicles[0].parking, '图书馆');
-  assert.equal(badge().unlocked, true);
-  assert.equal(badge().progress, 1);
   assert.equal(db.prepare('SELECT COUNT(*) as n FROM activities').get().n, 3);
   const x = db.prepare('SELECT version FROM activities WHERE id=?').get(trip.id);
   healthAction(db, 'a', 'delete', { id: trip.id, version: x.version });
-  assert.equal(badge().progress, 0);
-  assert.equal(badge().unlocked, true);
   assert.equal(view().vehicles[0].distanceKm, 0);
   assert.equal(view().vehicles[0].parking, '宿舍');
   const y = db.prepare('SELECT version FROM activities WHERE id=?').get(read.id);
@@ -270,9 +286,6 @@ test('撤销和清除练习反馈会重排复习，任务、作品和纪念物�
   const goal = act('a', 'goal.save', { title: '作品集' });
   const practice = act('a', 'practice.add', { title: '画速写', goalId: goal.id });
   act('a', 'task.save', { title: '完成一份速写', goalId: goal.id, practiceId: practice.id });
-  const badge = () =>
-    view().achievements.find((r) => r.metric === 'practiceDays' && r.threshold === 1);
-  assert.equal(badge().unlocked, false);
   const initial = view().practices[0],
     evidence = '私人作品的文字';
   act('a', 'practice.add', {
@@ -300,8 +313,6 @@ test('撤销和清除练习反馈会重排复习，任务、作品和纪念物�
   assert.equal(view().practices[0].evidence, '');
   assert.equal(view().tasks[0].status, 'open');
   assert.equal(view().priorityTask.id, view().tasks[0].id);
-  assert.equal(badge().progress, 0);
-  assert.equal(badge().unlocked, true);
   const restored = healthAction(db, 'a', 'restore', { id: row.id, version: deleted.version });
   assert.equal(view().practices[0].dueAt, graded.dueAt);
   const removed = healthAction(db, 'a', 'delete', { id: row.id, version: restored.version });

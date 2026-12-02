@@ -1,0 +1,99 @@
+.brand-intro {
+  --intro-time: 780ms;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: var(--paper);
+  color: var(--ink);
+  animation: intro-exit var(--intro-time) linear both;
+}
+
+.brand-intro-marks {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: clamp(4px, 1vmin, 12px);
+  width: min(74vw, 510px);
+  animation: intro-push var(--intro-time) both;
+}
+.brand-intro-player {
+  display: block;
+  width: 42%;
+  height: auto;
+  animation: intro-player 280ms var(--ease-out) both;
+}
+html[data-theme='dark'] .brand-intro-player { filter: invert(1); }
+.brand-intro .brand-intro-shadow {
+  width: 100%;
+  height: auto;
+  animation: intro-shadow 310ms var(--ease-out) both;
+}
+
+.brand-intro::before {
+  content: '';
+  position: absolute;
+  width: min(68vmin, 450px);
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  animation: intro-ring var(--intro-time) both;
+}
+.brand-intro-trails {
+  position: absolute;
+  width: min(95vw, 760px);
+  height: clamp(72px, 20vmin, 152px);
+  transform: rotate(-27deg);
+}
+.brand-intro-trails::before,
+.brand-intro-trails::after {
+  --travel: 130%;
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 55%;
+  width: 34%;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  animation: intro-trail var(--intro-time) both;
+}
+.brand-intro-trails::after {
+  --travel: -130%;
+  inset: auto 55% 0 auto;
+  transform-origin: right;
+}
+
+@keyframes intro-player {
+  from { opacity: 0; transform: translate3d(-23%, 34%, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes intro-shadow {
+  from { opacity: 0; transform: translate3d(17%, -40%, 0) scale(.88); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes intro-ring {
+  0%, 16% { opacity: 0; transform: scale(.18); }
+  23% { opacity: .42; }
+  72%, 100% { opacity: 0; transform: scale(1.5); }
+}
+@keyframes intro-trail {
+  0%, 16% { opacity: 0; transform: scaleX(.04); }
+  27% { opacity: .68; transform: scaleX(.88); }
+  64%, 100% { opacity: 0; transform: translateX(var(--travel)) scaleX(.24); }
+}
+@keyframes intro-push {
+  0%, 67% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.5, 0, .88, .4); }
+  100% { opacity: 0; transform: translate3d(4%, -12%, 0) scale(1.55); }
+}
+@keyframes intro-exit {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-intro { display: none; }
+}

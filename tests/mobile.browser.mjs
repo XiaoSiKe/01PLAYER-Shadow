@@ -14,11 +14,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { decisionJourney } from './decision-journey.mjs';
 import { runningJourney } from './running-journey.mjs';
 import { planningJourney } from './planning-journey.mjs';
+import { guestHomeJourney } from './guest-home-journey.mjs';
 import { semesterJourney } from './schedule-journey.mjs';
 import { personalJourney } from './personal-journey.mjs';
 import { fundsJourney } from './funds-journey.mjs';
 import { survivalJourney } from './survival-journey.mjs';
-import { HIDDEN_EVENTS, REWARD_TIERS, SYSTEM_ACHIEVEMENTS } from '../shared/reward-catalog.js';
+import { HIDDEN_EVENTS } from '../shared/reward-catalog.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const captures = process.env.PLAYER_CAPTURE_DIR;
@@ -308,8 +309,7 @@ async function themeJourney(browser, address) {
     }
     async function colors() {
       return page
-        .locator('.status-cell')
-        .first()
+        .locator('.home-tabs-count')
         .evaluate((el) => {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 1;
@@ -326,7 +326,7 @@ async function themeJourney(browser, address) {
           // own sRGB compositor instead of parsing engine-specific CSS strings.
           layers.reverse().forEach(layer);
           const background = paint.getImageData(0, 0, 1, 1).data;
-          layer(getComputedStyle(el.querySelector('.status-label')).color);
+          layer(getComputedStyle(el).color);
           const foreground = paint.getImageData(0, 0, 1, 1).data;
           const luminance = (channels) =>
             [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
@@ -337,7 +337,7 @@ async function themeJourney(browser, address) {
         });
     }
     const [darkInk, darkPaper] = await colors();
-    assert.ok((darkInk + 0.05) / (darkPaper + 0.05) >= 4.5, '深色模式的状态标签必须可读');
+    assert.ok((darkInk + 0.05) / (darkPaper + 0.05) >= 4.5, '深色模式的待办数量必须可读');
     if (captures) {
       mkdirSync(captures, { recursive: true });
       await page.screenshot({ path: join(captures, 'today-theme-dark-320.png') });
@@ -346,7 +346,7 @@ async function themeJourney(browser, address) {
     for (const tab of [page, second]) await assertTheme(tab, 'light');
     assert.equal(await page.evaluate(() => localStorage.getItem('01ai-theme')), 'light');
     const [lightInk, lightPaper] = await colors();
-    assert.ok((lightPaper + 0.05) / (lightInk + 0.05) >= 4.5, '浅色模式的状态标签必须可读');
+    assert.ok((lightPaper + 0.05) / (lightInk + 0.05) >= 4.5, '浅色模式的待办数量必须可读');
     if (captures) await page.screenshot({ path: join(captures, 'today-theme-light-320.png') });
     await page.reload();
     await assertTheme(page, 'light');
@@ -404,15 +404,7 @@ async function longImportJourney(browser, address) {
       assert.equal(await button(preview, '查看更多预览').count(), 0);
       const last = preview.locator('.row').filter({ hasText: title(40) });
       assert.match(await last.innerText(), round ? /已存在/ : /新增/);
-      // The first import unlocks a training achievement. Its acknowledgement starts
-      // another state refresh, which would also invalidate an in-flight timeline page.
-      let rewardRefresh;
-      if (round === 0) {
-        rewardRefresh = page.waitForRequest(r => r.url().endsWith('/rewards/ack'))
-          .then(() => page.waitForResponse(r => r.url().endsWith('/v1/state') && r.ok()))
-          .then(response => response.finished());
-      }
-      await Promise.all([button(page, '确认导入').tap(), rewardRefresh]);
+      await button(page, '确认导入').tap();
       await preview.waitFor({ state: 'hidden' });
       await button(page, '预览文件').waitFor();
       const state = await (
@@ -501,8 +493,6 @@ async function healthEvidenceJourney(browser, address) {
     await post('health/log', { kind: 'health', title: '最初的四分量表',
       startedAt: '2026-01-01T00:00:00Z', details: { life: 84, satiety: 20 } });
     for (let i = 1; i <= 22; i++) await meal(i);
-    const award = await post('rewards/pulse', { interactive: false });
-    if (award.notice) await post('rewards/ack', { id: award.notice.id });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     const reads = [];
@@ -581,33 +571,6 @@ async function healthEvidenceJourney(browser, address) {
   }
 }
 
-async function catalogueAt(page) {
-  const book = page.getByRole('region', { name: '成就图鉴' });
-  await book.waitFor();
-  const rows = book.locator('[data-achievement]');
-  assert.deepEqual(
-    await rows.evaluateAll((items) => items.map((item) => item.dataset.achievement)),
-    SYSTEM_ACHIEVEMENTS.map((item) => item.id),
-    '游客按正式顺序浏览全部 100 枚成就',
-  );
-  assert.deepEqual(await book.locator('.reward-tier-head strong').allTextContents(), REWARD_TIERS);
-  assert.equal(await rows.count(), 100);
-  assert.equal(await book.getByRole('progressbar').getAttribute('max'), '100');
-  assert.doesNotMatch(await page.locator('main').innerText(), /自定义|领取纪念物/);
-  const filters = book.getByRole('group', { name: '筛选成就' });
-  await button(filters, '已解锁').click();
-  assert.equal(await rows.count(), 0);
-  await button(filters, '未解锁').click();
-  assert.equal(await rows.count(), 100);
-  await button(filters, '全部').click();
-  const keyring = book.locator('[data-achievement="keyring"]');
-  await keyring.locator('summary').click();
-  const definition = SYSTEM_ACHIEVEMENTS.find((item) => item.id === 'keyring');
-  await keyring.getByText(definition.condition, { exact: true }).waitFor();
-  assert.equal(await keyring.locator('.reward-state').innerText(), '0/1');
-  assert.equal(await keyring.getAttribute('data-unlocked'), 'false');
-}
-
 async function registerMobile(context, address, name, email) {
   const url = new URL('/api/community/register', address);
   const res = await context.request.post(url.href, {
@@ -641,20 +604,21 @@ async function pixelArt(icon, expected) {
   return paint.shape;
 }
 
-async function rewardJourney(context, address) {
+async function garageJourney(context, address) {
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   try {
-    await page.goto(address);
-    await visitModule(page, 'badges');
-    await catalogueAt(page);
+    await page.goto(address + '#badges');
+    await page.waitForURL(/#today$/);
+    await page.locator('.home-dashboard').waitFor();
+    assert.equal(await page.getByRole('region', { name: '成就图鉴' }).count(), 0);
     const currentRoutes = await page.locator('nav a,nav button').allTextContents();
     assert.ok(currentRoutes.every((label) => !/随机事件|偶遇|彩蛋/.test(label)));
     await page.goto(address + '#events');
     await page.waitForURL(/#today$/);
     await modulesTab(page).click();
     assert.doesNotMatch(await directory(page).innerText(), /随机事件|偶遇|彩蛋/);
-    await registerMobile(context, address, '载具验收', 'garage-reward@01player.test');
+    await registerMobile(context, address, '载具验收', 'garage@01player.test');
     await page.reload();
     await waitForPlayer(page, '载具验收');
     await visitModule(page, 'garage');
@@ -683,50 +647,15 @@ async function rewardJourney(context, address) {
       return row.locator('.garage-sprite svg');
     }
     const bikeShape = await pixelArt(await vehicle('青禾单车', '自行车'), 'bike');
-    const popup = page.getByRole('complementary', { name: '成就解锁' });
-    const keyring = SYSTEM_ACHIEVEMENTS.find((item) => item.id === 'keyring');
-    await popup.getByText(keyring.title, { exact: true }).waitFor();
-    await popup.getByText(keyring.message, { exact: true }).waitFor();
-    await pixelArt(popup.locator('.reward-popup-icon svg'), keyring.icon);
-    await button(popup, '收起提示').waitFor();
-    if (captures) {
-      mkdirSync(captures, { recursive: true });
-      await page.screenshot({ path: join(captures, 'first-vehicle-unlock.png'), animations: 'disabled' });
-    }
-    await button(popup, '查看成就').click();
-    await page.waitForURL(/#badges$/);
-    await popup.waitFor({ state: 'hidden' });
-    const book = page.getByRole('region', { name: '成就图鉴' });
-    await button(book.getByRole('group', { name: '筛选成就' }), '已解锁').click();
-    assert.deepEqual(
-      await book
-        .locator('[data-achievement]')
-        .evaluateAll((els) => els.map((e) => e.dataset.achievement)),
-      ['keyring'],
-    );
-    const unlocked = book.locator('[data-achievement="keyring"]');
-    await unlocked.locator('summary').click();
-    await unlocked.locator('time[datetime]').waitFor();
-    // The old page may already have another pulse in flight. A response-only
-    // listener would then try to read its body after WebKit removed that document.
-    const newDocumentPulse = page
-      .waitForEvent('framenavigated', { predicate: (frame) => frame === page.mainFrame() })
-      .then(() => page.waitForRequest((req) => req.url().endsWith('/rewards/pulse')));
-    await page.reload();
-    const response = await (await newDocumentPulse).response();
-    assert.ok(response?.ok());
-    await response.finished();
-    assert.equal((await response.json()).notice, null, '刷新后服务器不重新投递已展示成就');
-    assert.equal(await popup.count(), 0);
-    await page.locator('nav').getByRole('button', { name: '今天', exact: true }).click();
-    await visitModule(page, 'garage');
+    const retiredNotice = page.getByRole('complementary', { name: /成就解锁|获得隐藏成就/ });
+    assert.equal(await retiredNotice.count(), 0);
     const carShape = await pixelArt(await vehicle('周末车', '汽车'), 'car');
     const bicycle = page
       .getByRole('button')
       .filter({ has: page.getByText('青禾单车', { exact: true }) });
     assert.equal(await pixelArt(bicycle.locator('.garage-sprite svg'), 'bike'), bikeShape);
     assert.notEqual(bikeShape, carShape, '汽车和自行车的像素轮廓不同');
-    assert.equal(await popup.count(), 0);
+    assert.equal(await retiredNotice.count(), 0);
     await button(page.locator('nav'), '今天').tap();
     await visitModule(page, 'goals');
     await button(page, '添加主线').click();
@@ -740,11 +669,12 @@ async function rewardJourney(context, address) {
       await goalForm.locator('[name=' + field + ']').fill(value);
     await button(goalForm, '保存').click();
     await goalForm.waitFor({ state: 'hidden' });
-    const goalAward = SYSTEM_ACHIEVEMENTS.find((item) => item.id === 'north-arrow');
-    await popup.getByText(goalAward.title, { exact: true }).waitFor();
-    await button(popup, '收起提示').click();
-    await popup.waitFor({ state: 'hidden' });
+    await page.getByText('整理路线笔记', { exact: true }).first().waitFor();
+    assert.equal(await retiredNotice.count(), 0);
     assert.equal(new URL(page.url()).hash, '#goals');
+    await button(page.locator('nav'), '我的').click();
+    await page.getByRole('region', { name: '个人资料', exact: true }).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(), /我的成就|成就图鉴/);
   } finally {
     await page.close();
   }
@@ -753,8 +683,7 @@ async function rewardJourney(context, address) {
 async function encounterAt(context, address, editorKind) {
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
-  // Keep genuine browser input, modal state, session and catalogue APIs. Only
-  // the result of one eligible foreground draw is fixed for reproducibility.
+  // Keep genuine browser input and modal state; control the event delivery timing.
   const card = HIDDEN_EVENTS[0];
   const notice = {
     kind: 'event',
@@ -767,12 +696,20 @@ async function encounterAt(context, address, editorKind) {
     outcome: card.outcome,
   };
   const release = Promise.withResolvers();
+  // During a rolling upgrade, a cached player session may still receive an old delivery.
+  const legacyAward = { id: 'keyring', title: '旧版本的成就', description: '已有一辆载具', icon: 'key' };
+  const retired = { ...legacyAward, id: 'previous-release', kind: 'achievement', items: [legacyAward] };
+  let sendRetired = editorKind === 'inline';
   let eligible = 0,
     acknowledgments = 0;
   try {
     await page.clock.install({ time: new Date() });
     await page.route('**/rewards/pulse', async (route) => {
-      if (!route.request().postDataJSON().interactive) return route.continue();
+      if (!route.request().postDataJSON().interactive) {
+        if (!sendRetired) return route.continue();
+        sendRetired = false;
+        return route.fulfill({ json: { notice: retired } });
+      }
       eligible++;
       await release.promise;
       await route.fulfill({ json: { notice: eligible === 1 ? notice : null } });
@@ -784,7 +721,11 @@ async function encounterAt(context, address, editorKind) {
     });
     const baseline = page.waitForResponse((r) => r.url().endsWith('/rewards/pulse') && r.ok());
     await page.goto(address);
-    await baseline;
+    await (await baseline).finished();
+    if (editorKind === 'inline') {
+      await page.clock.runFor(200);
+      assert.equal(await page.locator('.reward-popup').count(), 0, '旧成就通知不会弹出或被渲染为偶遇');
+    }
     const draw = page.waitForRequest(
       (r) => r.url().endsWith('/rewards/pulse') && r.postDataJSON().interactive,
     );
@@ -882,6 +823,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   const address = await startServer();
   const browser = await launchBrowser();
   t.after(() => browser.close());
+  await t.test('访客首页、短开场与待办登录入口', () => guestHomeJourney(browser, address));
   await t.test('慢网切换模块保留导航，返回已加载的页面不再请求代码', async () => {
     const context = await browser.newContext({ ...devices['iPhone 13'] });
     const release = Promise.withResolvers();
@@ -927,7 +869,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await t.test('主线推进、当前提醒、档案与专注记录', () => planningJourney(browser, address, registerMobile, join(dir, 'private', 'player.sqlite')));
   await t.test('首页打卡、衣橱与知识库导入', () => personalJourney(browser, address, registerMobile));
   await t.test('生活费账本收支、更正、按月查看和入口同步', () => fundsJourney(browser, address, registerMobile, captures));
-  await t.test('生活费与健康状态事件，副本恢复后揭晓隐藏成就', () => survivalJourney(browser, address, registerMobile, captures));
+  await t.test('生活费与健康状态事件，副本结束后可正常恢复', () => survivalJourney(browser, address, registerMobile, captures));
   await t.test('决定手记：本地依据、授权模型逐项比较、本人确认保存并回看结果', (caseTest) =>
     decisionJourney(caseTest, browser, address, admin, registerMobile),
   );
@@ -1094,7 +1036,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       assert.equal(file.suggestedFilename(), '01player-export.json');
       assert.equal(JSON.parse(readFileSync(await file.path(), 'utf8')).player.id, user.id);
       // Pause the second download at dispatch so the export itself observes
-      // revocation, irrespective of a concurrent reward or focus refresh.
+      // revocation, irrespective of a concurrent session or focus refresh.
       await page.route('**/api/player/v1/export', async (route) => {
         await change('revoke-sessions');
         await route.continue();
@@ -1158,14 +1100,14 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       );
     }
   }
-  await t.test('成就图鉴、两种载具、真实解锁和隐藏互动', async () => {
+  await t.test('旧成就链接回到首页，两种载具正常记录且偶遇不打断编辑', async () => {
     const context = await browser.newContext({
       ...devices['iPhone 13'],
       locale: 'zh-CN',
       timezoneId: 'Asia/Shanghai',
     });
     try {
-      await rewardJourney(context, address);
+      await garageJourney(context, address);
       await encounterAt(context, address, 'dialog');
       await encounterAt(context, address, 'inline');
     } finally {
@@ -1278,7 +1220,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   for (const [group, expected] of [
     ['日常生活', ['health', 'ledger', 'lamp', 'schedule', 'reflection', 'journal', 'garage']],
     ['学习与成长', ['goals', 'skills', 'books', 'decisions', 'analysis']],
-    ['个人档案', ['timeline', 'wardrobe', 'knowledge', 'badges', 'connections']],
+    ['个人档案', ['timeline', 'wardrobe', 'knowledge', 'connections']],
   ]) {
     const ids = await directory(page)
       .getByRole('region', { name: group, exact: true })
@@ -1300,7 +1242,6 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
     'decisions',
     'garage',
     'timeline',
-    'badges',
     'connections',
     'analysis',
     'journal',
@@ -1317,7 +1258,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   }
   await todayTab(page).click();
   await home.waitFor();
-  await button(page, '登录后查看个人资料').click();
+  await button(page, '登录后查看待办').click();
   await button(page, '还没有零一账号，先注册').click();
   await page.getByRole('dialog', { name: '注册「零一玩家」' }).waitFor();
   let dialog = page.getByRole('dialog');
@@ -1427,7 +1368,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   const importer = await other.newPage();
   importer.on('pageerror', (e) => jsErrors.push(e.message));
   await importer.goto(address);
-  await button(importer, '登录后查看个人资料').click();
+  await button(importer, '登录后查看待办').click();
   dialog = importer.getByRole('dialog');
   await dialog.getByLabel('邮箱').fill(account.email);
   await dialog.locator('[name=password]').fill(account.password);
@@ -1466,13 +1407,9 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await button(dialog, '保存').click();
   await dialog.waitFor({ state: 'hidden' });
   assert.equal((await state(phone)).domains.reflections[0].answer, '今天想把骑车的路线记下来。');
-  for (const [tab, heading] of [
-    ['生活', '个人数据库'],
-    ['广场', '社交'],
-    ['我的', '个人档案馆'],
-  ]) {
+  for (const tab of ['生活', '广场', '我的']) {
     await page.locator('nav').getByRole('button', { name: tab }).click();
-    await page.getByRole('heading', { name: heading, exact: true }).first().waitFor();
+    await page.locator('header.topbar h1').filter({hasText:tab}).waitFor();
     const layout = await page.evaluate(() => ({
       viewport: innerWidth,
       width: document.documentElement.scrollWidth,
@@ -1518,14 +1455,14 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   const confirmation = page.getByRole('dialog', { name: '退出当前账号' });
   await button(confirmation, '退出账号').click();
   await page.waitForURL(/#today$/);
-  await button(page, '登录后查看个人资料').waitFor();
+  await button(page, '登录后查看待办').waitFor();
   assert.equal(
     (await phone.request.get(new URL('/api/player/v1/state', address).href)).status(),
     401,
   );
   assert.equal((await workouts(other)).length, 1, '本机退出不关闭另一设备的会话');
   await page.reload();
-  await button(page, '登录后查看个人资料').click();
+  await button(page, '登录后查看待办').click();
   const login = page.getByRole('dialog', { name: '登录「零一玩家 Shadow」' });
   await login.getByLabel('邮箱').fill(account.email);
   await login.locator('[name=password]').fill(account.password);

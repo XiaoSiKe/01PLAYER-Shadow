@@ -18,7 +18,6 @@ export function PlayerArchive({ s, session, login, open, command, write, refresh
     d = s.domains || {};
   const academics = academicFields.map(({ key }) => p.preferences?.[key]).filter(Boolean).join(' · ');
   const goal = d.goals?.find((g) => g.status === 'active');
-  const earned = (d.achievements || []).filter((a) => a.unlocked).length;
   const name = p.avatar?.nickname || p.name || (session ? '我的角色' : '访客');
   return (
     <div className="me">
@@ -40,7 +39,6 @@ export function PlayerArchive({ s, session, login, open, command, write, refresh
       <dl className="me-stats">
         <div><dt>累计专注</dt><dd>{focusTime(s.focus?.totalMs || 0)}</dd></div>
         <div><dt>连续打卡</dt><dd>{s.personal?.streak ?? 0}<small>天</small></dd></div>
-        <div><dt>已达成成就</dt><dd>{earned}<small>枚</small></dd></div>
       </dl>
       <section className="me-today" aria-label="今天">
         <DailyCheckin state={s} write={write} refresh={refresh} />

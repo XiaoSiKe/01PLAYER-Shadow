@@ -217,38 +217,43 @@ export default function McpReader({ servers, change, write, askShadow, saveImmed
           </button>
         </div>
       ))}
-      <div className="connect-tabs" role="group" aria-label="添加 MCP 方式">
-        {[['url','通过链接添加'],['json','粘贴配置代码']].map(([id,text]) =>
-          <button type="button" key={id} aria-pressed={method===id} onClick={() => { setMethod(id); show(''); }}>{text}</button>)}
+      <div className="mcp-editor">
+        <div className="connect-tabs mcp-method" role="group" aria-label="添加 MCP 方式">
+          {[['url','通过链接添加'],['json','粘贴配置代码']].map(([id,text]) =>
+            <button type="button" key={id} aria-pressed={method===id} onClick={() => { setMethod(id); show(''); }}>{text}</button>)}
+        </div>
+        {method === 'url' ? <><label>
+          服务名称
+          <input
+            placeholder="例如：个人知识库"
+            maxLength={60}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+        </label>
+        <label>
+          MCP 端点
+          <input
+            autoCapitalize="none"
+            spellCheck={false}
+            type="url"
+            maxLength={400}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://example.com/mcp"
+          />
+        </label>
+        <button type="button" className="settings-secondary" disabled={busy} onClick={submitUrl}>
+          {saveImmediately ? '保存 MCP 服务' : '加入服务列表'}
+        </button></> : <>
+          <label>配置 JSON<textarea value={code} maxLength={8192} spellCheck={false}
+            placeholder={'{"mcpServers":{"我的服务":{"url":"https://example.com/mcp"}}}'}
+            onChange={e => { setCode(e.target.value); setPreview(null); }} /></label>
+          <button type="button" disabled={busy || !code.trim()} className="settings-secondary" onClick={previewConfig}>预览配置</button>
+          {preview && <><ul>{preview.map(row => <li key={row.url}>{row.name} · {row.url}</li>)}</ul>
+            <button type="button" disabled={busy} className="settings-secondary" onClick={() => add(preview)}>确认添加 {preview.length} 个服务</button></>}
+        </>}
       </div>
-      {method === 'url' ? <><label>
-        服务名称
-        <input
-          maxLength={60}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-        />
-      </label>
-      <label>
-        MCP 端点
-        <input
-          type="url"
-          maxLength={400}
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://example.com/mcp"
-        />
-      </label>
-      <button type="button" className="settings-secondary" disabled={busy} onClick={submitUrl}>
-        {saveImmediately ? '保存 MCP 服务' : '加入服务列表'}
-      </button></> : <>
-        <label>配置 JSON<textarea value={code} maxLength={8192} spellCheck={false}
-          placeholder={'{"mcpServers":{"我的服务":{"url":"https://example.com/mcp"}}}'}
-          onChange={e => { setCode(e.target.value); setPreview(null); }} /></label>
-        <button type="button" disabled={busy || !code.trim()} className="settings-secondary" onClick={previewConfig}>预览配置</button>
-        {preview && <><ul>{preview.map(row => <li key={row.url}>{row.name} · {row.url}</li>)}</ul>
-          <button type="button" disabled={busy} className="settings-secondary" onClick={() => add(preview)}>确认添加 {preview.length} 个服务</button></>}
-      </>}
       {resources.map((r) => (
         <button
           type="button"

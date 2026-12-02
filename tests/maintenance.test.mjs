@@ -9,7 +9,7 @@ import { createSuite } from '../server/api.mjs';
 import { checkDatabase, controlPath, restore, snapshot, snapshotOnline } from '../server/storage.mjs';
 import { paths, root } from '../server/paths.mjs';
 import { serveMaintenance } from '../server/maintenance.mjs';
-import { achievementView, rewardPulse } from '../server/rewards.mjs';
+import { rewardPulse } from '../server/rewards.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { modelService, providerList } from '../server/model-providers.mjs';
@@ -215,10 +215,7 @@ test('在线、离线备份命令和旧库升级前快照，旧版档案可恢�
       service.db.prepare("SELECT title FROM achievements WHERE id='old'").get().title,
       '私下的旧勋章',
     );
-    const catalog = achievementView(service.db, 'admin');
-    assert.equal(catalog.length, 100);
-    assert.ok(catalog.find((c) => c.metric === 'vehicles' && c.threshold === 1).unlockedAt);
-    assert.ok(!catalog.some((c) => c.id === 'old'));
+    assert.equal(service.db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks').get().n, 0);
     assert.equal(
       rewardPulse(service.db, 'admin', 'after-upgrade', { interactive: false }).notice,
       null,
@@ -243,7 +240,7 @@ test('在线、离线备份命令和旧库升级前快照，旧版档案可恢�
         oldRestored.db.prepare("SELECT title FROM achievements WHERE id='old'").get().title,
         '私下的旧勋章',
       );
-      assert.ok(achievementView(oldRestored.db, 'admin').find((c) => c.id === 'keyring').unlocked);
+      assert.equal(oldRestored.db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks').get().n, 0);
       assert.equal(rewardPulse(oldRestored.db, 'admin', 'restored', {}).notice, null);
       assert.deepEqual(oldRestored.db.prepare('PRAGMA foreign_key_check').all(), []);
     } finally {

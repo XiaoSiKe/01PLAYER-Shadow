@@ -1,6 +1,49 @@
 import { waitForPlayer } from './player-ui.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+
+async function checkHomeRecordingSheet(page, dialog) {
+  const meter = dialog.getByRole('meter');
+  await meter.waitFor();
+  const geometry = await dialog.evaluate(el => {
+    const sheet = el.getBoundingClientRect();
+    const mic = el.querySelector('[role="meter"] svg').getBoundingClientRect();
+    const fade = getComputedStyle(el, '::before');
+    return {
+      top: sheet.top, bottom: sheet.bottom, viewport: innerHeight,
+      homeEnd: document.querySelector('.home-profile').getBoundingClientRect().bottom,
+      centerOffset: mic.left + mic.width / 2 - (sheet.left + sheet.width / 2),
+      micPosition: (mic.top + mic.height / 2 - sheet.top) / sheet.height,
+      blend: [fade.maskImage, fade.webkitMaskImage, fade.backgroundImage].join(' '),
+      blur: fade.backdropFilter || fade.webkitBackdropFilter,
+    };
+  });
+  assert.ok(geometry.top > geometry.viewport * .32 && geometry.top < geometry.viewport * .64 &&
+    Math.abs(geometry.bottom - geometry.viewport) <= 1 && geometry.homeEnd <= geometry.top,
+    '录音面板贴住屏幕底端，上半屏仍可看到首页资料');
+  assert.ok(Math.abs(geometry.centerOffset) <= 2 && geometry.micPosition > .15 && geometry.micPosition < .85,
+    '音量反馈围绕面板中央的麦克风');
+  assert.match(geometry.blend, /gradient/);
+  assert.match(geometry.blur, /blur\(/);
+  await dialog.getByText(/dBFS/).waitFor();
+  const levels = meter.locator('i');
+  await levels.first().waitFor();
+  assert.ok(await levels.evaluateAll(bars => bars.every(bar => bar.getBoundingClientRect().height <= 2.1)),
+    '麦克风静音时波形保持在底线');
+  assert.equal(await meter.getAttribute('aria-valuenow'), await meter.getAttribute('aria-valuemin'));
+  await page.evaluate(() => window.setMicVolume(0.5));
+  // A sine wave at half amplitude measures about -9 dBFS RMS.
+  await page.waitForFunction(() => {
+    const meter = document.querySelector('.voice-levels');
+    const db = Number(meter.getAttribute('aria-valuenow'));
+    return db >= -10 && db <= -8 && Array.from(meter.querySelectorAll('i')).some(bar => bar.getBoundingClientRect().height > 6);
+  });
+  assert.equal(await page.evaluate(() => window.voiceTrack.readyState), 'live');
+  if (process.env.SHADOW_SCREENSHOTS) await page.screenshot({
+    path: join(process.env.SHADOW_SCREENSHOTS, '首页半屏语音.png'),
+  });
+}
 
 // A generated tone exercises the real browser capture, AudioWorklet, resampler and HTTP transport.
 // Captions below are controlled gateway responses; this measures UI behavior, not recognition quality.
@@ -15,7 +58,10 @@ export async function checkVoiceInput(browser, origin, post) {
         const context = new AudioContext();
         const source = context.createOscillator();
         const audio = context.createMediaStreamDestination();
-        source.connect(audio);
+        const gain = context.createGain();
+        gain.gain.value = window.testVolume ?? 0.5;
+        window.setMicVolume = volume => { gain.gain.value = volume; };
+        source.connect(gain).connect(audio);
         source.start();
         await context.resume();
         window.voiceTrack = audio.stream.getAudioTracks()[0];
@@ -59,27 +105,43 @@ export async function checkVoiceInput(browser, origin, post) {
     const input = page.getByRole('textbox', { name: '给 Shadow 发消息' });
     const dial = page.getByRole('dialog', { name: '语音输入' });
     for (const route of ['today', 'chat', 'growth']) {
+      if (route === 'chat') await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(origin + '/player/#' + route);
+      if (route === 'today') await page.evaluate(() => { window.testVolume = 0; });
       if (route !== 'growth') await input.fill('先写一句');
       const before = starts;
       await button('说话').press('Space');
       await dial.getByText('正在校对尾句').waitFor();
       assert.equal(await dial.getByText('旧修订').count(), 0);
       assert.equal(starts, before + 1);
+      assert.equal(new URL(page.url()).hash, '#' + route, '正在录音时保留打开面板的页面');
       assert.ok(await dial.evaluate(el => el.getBoundingClientRect().right <= innerWidth + 1));
+      if (route === 'today') await checkHomeRecordingSheet(page, dial);
+      if (route === 'chat') {
+        await dial.getByRole('meter').waitFor();
+        assert.equal(await dial.evaluate(el => el.getAnimations({ subtree: true })
+          .some(animation => animation.effect.getComputedTiming().duration > 10)), false,
+        '减少动态效果时不播放装饰动效');
+      }
+      await page.keyboard.press('Tab');
+      assert.ok(await dial.evaluate(el => el.contains(document.activeElement)), '键盘焦点保留在录音面板内');
       await button('完成').click();
       await dial.waitFor({ state: 'hidden' });
       await button('再说一句').waitFor();
-      await page.waitForURL(/#chat$/);
+      await page.waitForURL(route === 'today' ? /#today$/ : /#chat$/);
       assert.equal(await input.inputValue(), (route === 'growth' ? '' : '先写一句\n') + fullText);
       assert.equal(await page.evaluate(() => window.voiceTrack.readyState), 'ended');
       await input.focus();
       await input.press('End');
       await input.press('Backspace');
       const edited = await input.inputValue();
-      await button('再说一句').click();
+      await button('再说一句').press('Enter');
       await dial.getByText('正在校对尾句').waitFor();
-      await button('取消').click();
+      if (route === 'today') await page.keyboard.press('Escape');
+      else await button('取消').click();
+      await dial.waitFor({ state: 'hidden' });
+      if (route === 'today') assert.ok(await button('再说一句').evaluate(el => document.activeElement === el),
+        '按 Escape 取消后回到原语音键');
       assert.equal(await input.inputValue(), edited);
       if (route !== 'growth') await input.fill('');
     }
@@ -111,7 +173,10 @@ export async function checkVoiceInput(browser, origin, post) {
     assert.equal(await input.inputValue(), beforeDelay);
     scenario = 'offline';
     await button('再说一句').click();
-    await page.getByText(/待补说的尾段/).waitFor();
+    await dial.getByText(/待补说的尾段/).waitFor();
+    assert.equal(await page.evaluate(() => window.voiceTrack.readyState), 'ended');
+    await button('使用已识别文字').click();
+    await dial.waitFor({ state: 'hidden' });
     assert.equal(await input.inputValue(), beforeDelay + '\n已定稿');
     assert.equal(await page.evaluate(() => window.voiceTrack.readyState), 'ended');
     scenario = 'normal';
@@ -130,7 +195,9 @@ export async function checkVoiceInput(browser, origin, post) {
     await input.fill('');
     await page.evaluate(() => { window.denyMicrophone = true; });
     await button('说话').click();
-    await page.getByRole('alert').getByText(/麦克风权限未开启/).waitFor();
+    await dial.getByText(/麦克风权限未开启/).waitFor();
+    await button('取消').click();
+    await dial.waitFor({ state: 'hidden' });
     await input.fill('仍可键入');
     const register = name => post(page.context(), 'community/register', {
       name, email: randomUUID() + '@example.test', password: randomUUID(),

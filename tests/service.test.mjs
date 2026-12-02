@@ -1,4 +1,4 @@
-import { allowedModelAddress } from '../server/provider-network.mjs';
+import { allowedModelAddress, modelSocketAddresses } from '../server/provider-network.mjs';
 import { shadowProvider } from './shadow-provider.fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createSuite } from '../server/api.mjs';
 import { restore, snapshot } from '../server/storage.mjs';
+import { noticeFocusDefault, noticeModules, resolveNoticeFocus } from '../shared/home-notice-preferences.js';
 
 const csv = readFileSync(new URL('../examples/hevy-workouts.csv', import.meta.url), 'utf8');
 const envFor = (dir) => ({
@@ -95,6 +96,28 @@ test('旧格式昵称不会进入首页，保存时校验类型和长度并保�
   assert.deepEqual(legacy.avatar, { color: '#879975' });
   const updated = await client(p + 'profile/save', { version: legacy.version, avatar: { nickname: '新昵称' } });
   assert.deepEqual(updated.avatar, { color: '#879975', nickname: '新昵称' });
+});
+
+test('旧档案的首页通知默认均衡，修改关注模块时保留其他偏好并校验版本', async t => {
+  const { origin } = await setup(t);
+  const client = browser(origin);
+  await client('community/register', credentials);
+  const prior = { handedness: 'left', lifeDirection: '记录城市的变化' };
+  let profile = await client(p + 'profile/save', { preferences: prior });
+  const originalVersion = profile.version;
+  assert.deepEqual(profile.preferences, prior);
+  assert.equal(resolveNoticeFocus(profile.preferences.noticeFocus), noticeFocusDefault);
+  for (const noticeFocus of Object.keys(noticeModules)) {
+    profile = await client(p + 'profile/save', { version: profile.version, preferences: { noticeFocus } });
+    assert.deepEqual(profile.preferences, { ...prior, noticeFocus });
+  }
+  for (const noticeFocus of [null, ['health'], 'constructor', 'unknown']) {
+    await client(p + 'profile/save', { preferences: { noticeFocus } }, { status: 400 });
+  }
+  await client(p + 'profile/save', { version: originalVersion, preferences: { noticeFocus: 'tasks' } }, { status: 409 });
+  const reloaded = (await client(p + 'state')).player;
+  assert.deepEqual(reloaded.preferences, profile.preferences);
+  assert.equal(reloaded.version, profile.version);
 });
 
 test('学校和专业按当前关系投影，个人和全站均能关闭广场邀请，搜索授权只属于当前玩家', async t => {
@@ -875,7 +898,7 @@ test('八类分析和个人导出使用同一套正式表与授权', async (t) =
   assert.ok('health_observations' in (await user(p + 'export')).records);
 });
 
-test('奖励接口仅属本人；成就按已建档玩家一次领用，旧自定义仅进入本人导出', async (t) => {
+test('状态事件仅属本人；旧成就保留在个人导出', async (t) => {
   const { suite, origin } = await setup(t);
   const me = browser(origin),
     other = browser(origin),
@@ -889,7 +912,7 @@ test('奖励接口仅属本人；成就按已建档玩家一次领用，旧自�
   });
   assert.equal((await me(p + 'rewards/pulse', { interactive: true })).notice, null);
   assert.equal((await me(p + 'state')).player.persisted, false);
-  assert.deepEqual((await me(p + 'state')).domains.achievements, []);
+  assert.equal(Object.hasOwn((await me(p + 'state')).domains, 'achievements'), false);
   await me(p + 'domains/vehicle.save', { name: '车' });
   await other(p + 'profile/save', { timezone: 'Asia/Shanghai', version: 0 });
   suite.db
@@ -898,13 +921,10 @@ test('奖励接口仅属本人；成就按已建档玩家一次领用，旧自�
     )
     .run(user.id, '早期自定义的私人内容', new Date().toISOString());
   const stats = await me(p + 'state');
-  assert.ok(stats.domains.achievements.length > 0 && stats.domains.achievements.length < 100);
-  for (const card of stats.domains.achievements) {
-    assert.deepEqual(Object.keys(card).sort(), ['id', 'progress', 'unlocked', 'unlockedAt']);
-    assert.ok(card.progress > 0 || card.unlocked);
-  }
-  assert.ok(stats.domains.achievements.find((c) => c.id === 'keyring').unlockedAt);
-  assert.ok(!stats.domains.achievements.some((c) => c.id === 'custom'));
+  assert.equal(Object.hasOwn(stats.domains, 'achievements'), false);
+  suite.db.prepare("INSERT INTO reward_unlocks(owner_id,achievement_id,unlocked_at,notify) VALUES(?,'keyring',?,1)")
+    .run(user.id, '2020-01-01T00:00:00Z');
+  await me(p + 'health/log', {kind:'health', title:'自评', details:{life:15}});
   await me(p + 'domains/achievement.define', { title: '试试' }, { status: 410 });
   await me(p + 'domains/achievement.claim', { id: 'custom' }, { status: 410 });
   await me(p + 'rewards/pulse', { interactive: 'yes' }, { status: 400 });
@@ -919,15 +939,13 @@ test('奖励接口仅属本人；成就按已建档玩家一次领用，旧自�
   ]);
   const [delivery] = [a.notice, b.notice].filter(Boolean);
   assert.equal([a.notice, b.notice].filter(Boolean).length, 1);
-  assert.equal(delivery.kind, 'achievement');
-  assert.ok(delivery.items.find((x) => x.id === 'keyring'));
+  assert.equal(delivery.kind, 'chapter');
   await other(p + 'rewards/ack', { id: delivery.id }, { status: 404 });
   await me(p + 'rewards/ack', { id: delivery.id }, { key: 'ack' });
   await me(p + 'rewards/ack', { id: delivery.id }, { key: 'ack' });
   assert.equal((await me(p + 'rewards/pulse', { interactive: false })).notice, null);
   const own = await me(p + 'export');
-  assert.equal(own.domains.achievements.length, 100);
-  assert.ok(own.domains.achievements.every((c) => c.title && c.condition));
+  assert.equal(Object.hasOwn(own.domains, 'achievements'), false);
   assert.equal(own.records.achievements[0].title, '早期自定义的私人内容');
   assert.ok(
     own.records.reward_unlocks.some((x) => x.achievement_id === 'keyring' && x.unlocked_at),
@@ -1887,6 +1905,12 @@ test('个人模型按账号优先，账号之间隔离，取消个人选择恢�
 });
 
 test('个人模型校验实际连接地址，VPN 合成地址仅供指定的 01Y TLS 接口', () => {
+  const tunnel = { address: '198.18.1.229', family: 4 };
+  const ipv6 = { address: '2001:2::287', family: 6 };
+  assert.deepEqual(modelSocketAddresses([ipv6, tunnel], 'api.01yapi.com', true), [tunnel]);
+  assert.deepEqual(modelSocketAddresses([ipv6], 'api.01yapi.com', true), []);
+  assert.deepEqual(modelSocketAddresses([tunnel, {address:'::1',family:6}], 'api.01yapi.com', true), []);
+  assert.deepEqual(modelSocketAddresses([tunnel, ipv6], 'other.example', true), []);
   assert.equal(allowedModelAddress('198.18.1.229','api.01yapi.com',true),true);
   assert.equal(allowedModelAddress('198.18.1.229','api.01yapi.com',false),false);
   assert.equal(allowedModelAddress('198.18.1.229','other.example',true),false);

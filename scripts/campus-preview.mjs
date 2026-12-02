@@ -12,6 +12,7 @@ import { changeFundEntry } from '../server/funds-ledger.mjs';
 import { adjacentDay, localDay } from '../server/domain-common.mjs';
 import { domainAction } from '../server/domains.mjs';
 import { personalAction } from '../server/personal-modules.mjs';
+import { saveConversationTurn } from '../server/shadow-conversations.mjs';
 import { playerBuild, websiteBuild } from '../server/paths.mjs';
 import { serveAssets } from '../server/static.mjs';
 
@@ -131,6 +132,26 @@ function seedExampleEntries(student) {
   });
 }
 
+function seedChatHistory(student, now) {
+  const entries = [
+    [36, '街区观察手册从哪里开始？', '先选一条常走的街道，记下三个让你愿意停留的地方。'],
+    [18, '帮我列一份街访提纲', '可以问：你常在这里做什么？通常会停留多久？希望这里多些什么？'],
+    [4, '整理北街旧书店的访谈笔记', '把店主讲的日常和你亲眼看到的细节分开记录，引用原话时保留当时的语境。'],
+    [2, '手册里的观察图怎么排版？', '把街区小地图放在页首。每个观察点配一张局部图，下方标出时间和现场记录。'],
+    [1, '树荫下的座椅应该记录哪些细节？', '可以先看座椅的朝向和阴影范围，再记一记人们选择的位置、停留的时长。'],
+    [0, '今天的工作坊在哪间教室？', '城市设计工作坊在设计楼 302。'],
+  ];
+  command(suite.db, student.id, 'campus-example-chat-v1', { sample: 'chat-history' }, () => {
+    const dateTurn = suite.db.prepare('UPDATE shadow_turns SET created_at=? WHERE owner_id=? AND seq=?');
+    for (const [daysAgo, prompt, answer] of entries) {
+      const seq = saveConversationTurn(suite.db, student.id, randomUUID(), randomUUID(),
+        { after: 0, mode: 'local' }, prompt, answer, {});
+      dateTurn.run(new Date(now - daysAgo * 86400000).toISOString(), student.id, seq);
+    }
+    return { added: entries.length };
+  });
+}
+
 async function seedCampus() {
   const student = await createStudent('林知夏', 'zhixia', { avatar: { outfit: 'track', headwear: 'visor' },
     preferences: { school: '江城大学', schoolVisibility: 'players', grade: '大三', major: '城市设计', majorVisibility: 'friends', bio: '喜欢走路观察街区。', lifeDirection: '让城市空间更适合人们的日常生活。' } });
@@ -179,6 +200,7 @@ async function seedCampus() {
     details: { life: 86, energy: 78, satiety: 74, recovery: 82 } }, student.cookie);
   await post('player/v1/personal/supplies', { available: 486.50, daily: 35, version: 0 }, student.cookie);
   seedExampleEntries(student);
+  seedChatHistory(student, now);
   for (let n = 3; n >= 0; n--) {
     const stamp = new Date(now - n * 86400000).toISOString();
     personalAction(suite.db, student.id, 'checkin', { day: localDay(stamp, zone) }, stamp);
@@ -187,7 +209,6 @@ async function seedCampus() {
     const stamp = new Date(now - ago * 3600000).toISOString();
     personalAction(suite.db, student.id, 'focus.start', { title, minutes, goalId: goal.id }, stamp);
   }
-  suite.db.prepare('UPDATE reward_unlocks SET notify=0 WHERE owner_id=?').run(student.id);
   viewer = student;
   refreshTimetable();
 }

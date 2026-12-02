@@ -12,7 +12,7 @@ import TaskBatch from './TaskBatch';
 import SpatialCoach from './SpatialCoach';
 import { BackgroundPlans, PlanEvidence, PlanFields } from './ShadowPlan';
 import { explicitTaskWrite, isScheduleTask, parseTaskCommand } from '../shared/shadow-task';
-import { availableSkills, externalCommand, shadowDefaults } from '../shared/shadow-preferences';
+import { externalCommand, shadowDefaults } from '../shared/shadow-preferences';
 import { attachVoice, draftVoiceSource, editDraft, messageLimit, sentDraft, splitDraft, taskWordCorrection } from './voice-draft';
 import './shadow.css';
 import './shadow-thinking.css';
@@ -112,7 +112,7 @@ function ShadowChat({
   }, []);
   const [chosenThinking, setChosenThinking] = useState(null);
   const [savingThinking, setSavingThinking] = useState(false);
-  const [extras, setExtras] = useState(false), [source, setSource] = useState(null);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false), [source, setSource] = useState(null);
   const [permissions,setPermissions] = useState(false);
   const [imageView,setImageView] = useState(null);
   useEffect(() => {
@@ -127,9 +127,9 @@ function ShadowChat({
   const field = useRef(null), log = useRef(null), prepend = useRef(null), lastScroll = useRef('');
   useLayoutEffect(() => {
     if (!conversation || !chat.entryAction) return;
-    if (chat.entryAction === 'input') field.current?.focus({preventScroll:true});
-    if (chat.entryAction === 'attachments') setExtras(true);
     if (chat.entryAction === 'permissions') setPermissions(true);
+    if (chat.entryAction === 'jobs') setBackgroundOpen(true);
+    if (chat.entryAction === 'coach') setCoachOpen(true);
     desk.update(id,{entryAction:null});
   }, [conversation,chat.entryAction,desk,id]);
   useEffect(() => {
@@ -554,24 +554,11 @@ function ShadowChat({
           </div>
         )}
         <div className="shadow-composer">
-          {extras && <ShadowAttachments close={()=>setExtras(false)} attach={media=>{
-            desk.update(id,{media,error:''}); setExtras(false); field.current?.focus();
+          {attachmentsOpen && <ShadowAttachments close={()=>setAttachmentsOpen(false)} attach={media=>{
+            desk.update(id,{media,error:''}); setAttachmentsOpen(false); field.current?.focus();
           }}/>}
           {permissions && (
             <Modal title="对话设置" onClose={() => setPermissions(false)}>
-              {owner && <button type="button" onClick={() => {setPermissions(false);setBackgroundOpen(true);}}>后台委托</button>}
-              {owner && <button type="button" onClick={() => {setPermissions(false);setCoachOpen(true);}}>空间设计教练</button>}
-              <h3 className="chat-shortcuts-title">快捷指令</h3>
-              <div className="settings-shortcuts">
-                {[...availableSkills(preferences.skills),
-                  ...(preferences.web ? [{name:'联网搜索',prompt:'联网搜索：'}] : []),
-                  ...(preferences.docsMcp ? [{name:'微软文档',prompt:'微软文档：'}] : []),
-                ].map(skill=><button type="button" key={skill.name+'-'+skill.prompt} onClick={()=>{
-                  setPermissions(false);
-                  setText(skill.method || preferences.skills.includes(skill) ? '/'+skill.name+' ' : skill.prompt);
-                  requestAnimationFrame(() => field.current?.focus());
-                }}>{skill.name}</button>)}
-              </div>
               <fieldset className="shadow-permissions" disabled={!!busy}>
                 <legend>本轮可用资料</legend>
                 {categories.map(([id, name]) => (
@@ -642,14 +629,12 @@ function ShadowChat({
                 : ''}
               {preferences.agent && '已应用 Agent 偏好。'}
               {preferences.memoryEnabled && useMemory && preferences.memory && '本轮附带个人记忆。'}
-              {owner && taskCommand?.kind === 'create' && !scope.includes('agenda') && !privateExcerpt &&
+              {owner && (taskCommand?.kind === 'create' || isScheduleTask(text)) && !scope.includes('agenda') && !privateExcerpt &&
                 <button type="button" className="text-action" onClick={() => updateAccess({scopes:[...scope,'agenda']})}>
                   允许查阅主线、待办与课表
                 </button>}
             </p>
           )}
-          {owner && hasText && !chat.media && isScheduleTask(text) && <button type="button" className="shadow-background-open"
-            disabled={!!busy || text.length > 4000} onClick={() => setBackgroundOpen(true)}>交给后台拟待办</button>}
           {research && <p className="shadow-disclosure">搜索词将发给 {research.service === 'web' ? 'Exa' : 'Microsoft Learn'}。</p>}
           {reschedule && !taskCommand.targetTitle && !chat.taskRef && <p className="shadow-disclosure">
             {canReferToTask
@@ -690,7 +675,7 @@ function ShadowChat({
           {chat.voiceAddition && <div className="shadow-feedback">
             <p>{chat.voiceAddition.text}</p>
             <button type="button" disabled={!!busy} onClick={() => desk.update(id, {
-              ...attachVoice(chat, chat.voiceAddition.text, chat.voiceAddition.source), voiceAddition: '', voiceNotice: '',
+              ...attachVoice(chat, chat.voiceAddition.text, chat.voiceAddition.source, chat.voiceAddition.sourceOffset), voiceAddition: '', voiceNotice: '',
             })}>追加到当前草稿</button>
             <button type="button" onClick={() => desk.update(id, { voiceAddition: '', voiceNotice: '' })}>丢弃这段录音</button>
           </div>}
@@ -726,7 +711,6 @@ function ShadowChat({
                 value={pending ? '' : text}
                 disabled={!!busy}
                 placeholder="请输入"
-                onFocus={() => { if (!conversation && enterChat) enterChat('input'); }}
                 onChange={(e) => {
                   setText(e.target.value, editSelection.current?.range ?? null, editSelection.current?.type || e.nativeEvent.inputType || 'unknown');
                   editSelection.current = null;
@@ -750,8 +734,8 @@ function ShadowChat({
               </button>
               <div className="shadow-input-actions">
                 {conversation && voiceSlot}
-                <button className="shadow-square-button" type="button" aria-label="添加到对话" title="添加到对话"
-                  aria-haspopup="dialog" aria-expanded={extras} disabled={!!busy} onClick={() => { if (!conversation && enterChat) enterChat('attachments'); else setExtras(true); }}>
+                <button className="shadow-square-button" type="button" aria-label="添加附件" title="添加附件"
+                  aria-haspopup="dialog" aria-expanded={attachmentsOpen} disabled={!!busy} onClick={() => setAttachmentsOpen(true)}>
                   <Icon name="compose-add" />
                 </button>
                 {hasText && text.length <= messageLimit && <button type="submit" className="shadow-square-button shadow-send"

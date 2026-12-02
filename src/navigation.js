@@ -7,6 +7,19 @@ export const nav = [
   ['me', '我的'],
 ];
 
+const sectionNames = { ...Object.fromEntries(nav), interconnect: '零一互联', goals: '主线' };
+const mobileNames = { ...sectionNames, 'interconnect-mcp': 'MCP 连接' };
+
+export function mobilePageName(page) {
+  return mobileNames[page] || sections[page];
+}
+
+export function mobileSection(page) {
+  let id = page;
+  while (parentOf[id] && !sectionNames[id] && parentOf[id] !== 'today') id = parentOf[id];
+  return { title: mobilePageName(id), isLanding: page !== 'today' && Object.hasOwn(sectionNames, page) };
+}
+
 export const moduleGroups = [
   {
     title: '日常生活',
@@ -31,8 +44,8 @@ export const moduleGroups = [
       {
         id: 'goals',
         icon: 'flag',
-        label: '主线与待办',
-        hint: '确定下一步，把目标拆成行动',
+        label: '人生主线',
+        hint: '查看主线与人生方向',
       },
       { id: 'books', icon: 'book', label: '书架与摘录' },
       { id: 'skills', icon: 'growth', label: '学习与复习' },
@@ -51,7 +64,6 @@ export const moduleGroups = [
       },
       { id: 'wardrobe', icon: 'wardrobe', label: '我的衣橱' },
       { id: 'knowledge', icon: 'book', label: '个人知识库' },
-      { id: 'badges', icon: 'award', label: '我的成就' },
       { id: 'connections', icon: 'disk', label: '数据连接' },
     ],
   },
@@ -74,6 +86,7 @@ sections.operations = '运营后台';
 parentOf.operations = 'me';
 sections.me = '个人档案馆';
 sections.growth = '个人数据库';
+sections.goals = sectionNames.goals;
 sections.chat = 'Shadow 对话';
 parentOf.chat = 'today';
 sections.overview = '今日概览';

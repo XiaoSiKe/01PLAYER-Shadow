@@ -104,9 +104,13 @@ async function create(person, route, data) {
 async function openFriends(person) {
   await person.page.goto(person.origin + '/player/');
   await button(person.page.locator('nav'), '广场').click();
-  await entry(person.page.locator('main'), '好友').click();
+  const entrances = person.page.getByRole('group', { name: '社交入口' });
+  await entrances.waitFor();
+  assert.doesNotMatch(await person.page.locator('main').innerText(), /已建立档案|人在线|重新读取人数/);
+  await entry(entrances, '好友').click();
   await person.page.waitForURL(/#friends$/);
   await person.page.locator('main h1').waitFor();
+  assert.ok(!(await person.page.requests()).some(request => new URL(request.url()).pathname === '/api/player/v1/square/count'));
 }
 
 async function theme(page, expected) {
@@ -156,13 +160,6 @@ async function mutation(person, route, click) {
   return response.json();
 }
 
-async function dismissAward(page) {
-  const close = page
-    .getByRole('complementary', { name: '成就解锁' })
-    .getByRole('button', { name: '收起提示' });
-  if (await close.isVisible()) await close.click();
-}
-
 async function openPlayer(person, name) {
   await button(person.page, '查看' + name + '的主页').first().click();
   await person.page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
@@ -176,7 +173,6 @@ async function findPlayer(person, query, name) {
 }
 
 async function invite(alice, bob) {
-  await dismissAward(alice.page);
   await findPlayer(alice, bob.id, bob.name);
   const relation = await mutation(alice, 'domains/relationship.request', () =>
     button(alice.page, '添加好友').click(),
@@ -188,12 +184,10 @@ async function invite(alice, bob) {
 }
 
 async function invitations(person) {
-  await dismissAward(person.page);
   await button(person.page, '邀请').click();
 }
 
 async function peerDetails(person, peer) {
-  await dismissAward(person.page);
   await button(person.page, '好友列表').click();
   const toggle = button(person.page, '查看' + peer.name + '的好友详情');
   await toggle.waitFor();
@@ -328,7 +322,6 @@ test('手机社交页：搜索玩家、好友邀请、定向共享、朋友圈�
     assert.equal(portraits.size, 2);
     for (const mode of ['light', 'dark']) {
       await theme(alice.page, mode);
-      await dismissAward(alice.page);
       await inspectScreen(alice, 'friends-roster-' + mode);
     }
     await peerDetails(alice, bob);

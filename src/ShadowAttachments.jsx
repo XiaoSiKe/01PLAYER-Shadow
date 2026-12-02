@@ -62,7 +62,7 @@ export default function ShadowAttachments({ close, attach }) {
       const file = e.target.files?.[0]; e.target.value = ''; void choose(file, name !== '文件');
     }}/>
   </label>;
-  return <Modal title={doc ? '选择文件正文' : '添加到对话'} onClose={close}>
+  return <Modal title={doc ? '选择文件正文' : '添加附件'} onClose={close}>
     {doc ? <><strong>{doc.name}</strong>
       <label>原文<textarea readOnly value={doc.text} onSelect={e => {
         const f = e.currentTarget;

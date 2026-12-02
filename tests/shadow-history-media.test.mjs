@@ -7,6 +7,27 @@ import { checkedMedia, exportTurnImages, readTurnImage } from '../server/shadow-
 import { modelService, saveProvider } from '../server/model-providers.mjs';
 import { shadowTurn } from '../server/shadow.mjs';
 import { shadowProvider } from './shadow-provider.fixture.mjs';
+import { groupConversations } from '../src/shadow-history-groups.js';
+
+test('聊天记录按玩家当地日历归类，涵盖午夜、夏令时、跨月和置顶', () => {
+  const days = [
+    ['今天', '2026-03-10T07:00:00Z'],
+    ['昨天', '2026-03-10T06:59:59Z'],
+    ['两天前', '2026-03-09T06:59:59Z'],
+    ['七天前', '2026-03-03T08:00:00Z'],
+    ['八天前', '2026-03-03T07:59:59Z'],
+    ['三十天前', '2026-02-08T08:00:00Z'],
+    ['三十一天前', '2026-02-08T07:59:59Z'],
+  ];
+  const items = days.map(([id, updatedAt]) => ({ id, updatedAt }));
+  items.push({ ...items.at(-1), id: '旧的置顶记录', pinned: true });
+  const groups = groupConversations(items, '2026-03-10', 'America/Los_Angeles');
+  assert.deepEqual(groups.map(([label, rows]) => [label, rows.map(row => row.id)]), [
+    ['置顶', ['旧的置顶记录']], ['今天', ['今天']], ['昨天', ['昨天']],
+    ['7天内', ['两天前', '七天前']], ['30天内', ['八天前', '三十天前']], ['更早', ['三十一天前']],
+  ]);
+  assert.deepEqual(groupConversations([items[1]], '2026-03-10', 'Asia/Shanghai'), [['今天', [items[1]]]]);
+});
 
 test('聊天搜索按完整问答跨页，置顶分页和批量删除保护账号、回执与消息编号', t => {
   const db = openStore(':memory:');

@@ -600,7 +600,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
       if (!reqKey || reqKey.length > 160) problem(400, '缺少有效的操作编号。');
       if ((group === 'providers' || (group === 'ai' && action === 'config')) && p.demo) problem(403, '请在个人模式下配置模型。');
       if (route === 'domains/achievement.define' || route === 'domains/achievement.claim')
-        problem(410, '成就由系统依据记录自动解锁。');
+        problem(410, '成就功能已下线。');
       releaseCostly = await traffic.enterCostly('POST', route, user.id);
       releaseBody = traffic.reserveBody(req.headers['content-length']);
       const body = await input(req,group === 'ops' ? 4096 : playerBodyLimit);

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { playerPath, request } from './api';
 import { Icon } from './icons';
 import { Button } from './kit';
-import { sections } from './navigation';
+import { mobilePageName, sections } from './navigation';
 import McpReader from './McpReader';
 import Whoop from './Whoop';
 import FeishuKnowledge from './FeishuKnowledge';
@@ -21,7 +21,7 @@ const catalog = [
 ];
 const labels = { connected:'已连接', disconnected:'未连接', setup:'等待配置', expired:'授权已到期', revoking:'撤销中',
   virtual:'模拟设备', paired:'已配对', configured:'已配置', disabled:'未启用', enabled:'已启用' };
-function Directory({ go, s, session }) {
+function Directory({ go, s, session, headerOwnsTitle }) {
   const [status, setStatus] = useState({});
   useEffect(() => {
     if (!session) return;
@@ -42,7 +42,7 @@ function Directory({ go, s, session }) {
     <header className="connect-heading">
       {searching ? <label className="connect-search"><Icon name="search"/><input autoFocus type="search" value={query}
         aria-label="搜索零一互联" placeholder="搜索应用、设备或服务" onChange={e=>setQuery(e.target.value)} /></label> :
-        <h1 className="page-title">零一互联</h1>}
+        !headerOwnsTitle && <h1 className="page-title">零一互联</h1>}
       {searching ? <Button onClick={()=>{search(false);setQuery('');}}>取消</Button> :
         <button type="button" className="connect-icon" aria-label="搜索零一互联" onClick={()=>search(true)}><Icon name="search"/></button>}
       <button type="button" className="connect-icon" aria-label="添加自定义 MCP" onClick={()=>go('interconnect-mcp')}><Icon name="plus"/></button>
@@ -79,7 +79,7 @@ export default function Interconnect(props) {
   const { page, session } = props;
   return <div className="page-body interconnect-page" key={session?.id || 'guest'}>
     {page==='interconnect' ? <Directory {...props}/> : <>
-      <h1 className="page-title">{sections[page]}</h1>
+      <h1 className="page-title">{props.mobile ? mobilePageName(page) : sections[page]}</h1>
       {page==='interconnect-mcp' ? <McpPage {...props}/> : page==='interconnect-whoop' ? <Whoop {...props}/> : <FeishuPage {...props}/>}
     </>}
   </div>;
