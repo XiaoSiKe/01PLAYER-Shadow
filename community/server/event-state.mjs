@@ -13,5 +13,4 @@ export function acceptsProjectSubmissions(event, now = Date.now()) {
 
 export const usesExternalRegistration = event => event?.registrationDestination === 'external';
 export const acceptsRecruitment = event => Boolean(event && isPublished(event) && ['open', 'active'].includes(eventPhase(event)));
-export const eventAllowsAlbum = (event, now = Date.now()) =>
-  isPublished(event) && ['active', 'ended'].includes(eventPhase(event, now));
+export const eventAllowsAlbum = event => Boolean(event && isPublished(event));

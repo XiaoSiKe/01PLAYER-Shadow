@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openSettings } from './player-ui.mjs';
 import { choose } from './choices.mjs';
 import test from 'node:test';
 import http from 'node:http';
@@ -102,20 +103,26 @@ test(
       await btn(page, /^发送(?:并保存待办)?$/).and(page.locator(':enabled')).waitFor();
       await input.press('Enter');
     }
-    await open(phone, 'me');
-    await btn(phone.locator('header'), '设置').click();
-    for (const title of [
-      '模型与 API 接入',
-      '联网搜索',
-      'MCP',
-      '社交与隐私',
-      'Skills',
-      'Agent 与记忆',
-      '文档解析器',
-      '聊天',
-      '上下文与压缩',
+    await open(phone, 'today');
+    await openSettings(phone);
+    const index=phone.locator('.shadow-settings');
+    const account = btn(index,'账号'), invite = btn(index,'邀请玩家');
+    await invite.waitFor();
+    const [accountBox, inviteBox] = await Promise.all([account.boundingBox(), invite.boundingBox()]);
+    assert.equal(inviteBox.y, accountBox.y);
+    assert.ok(inviteBox.x >= accountBox.x + accountBox.width);
+    await invite.click();
+    await phone.getByRole('heading',{name:'邀请玩家',exact:true}).waitFor();
+    await btn(phone,'复制链接').waitFor();
+    await btn(phone,'返回设置').click();
+    await account.waitFor();
+    assert.deepEqual(await index.getByRole('heading',{level:2}).allTextContents(),['连接','通用','系统']);
+    for (const [group,items] of [
+      ['连接',['订阅','模型接入','零一互联','玩家技能']],
+      ['通用',['外观','接收通知','后台服务']],
+      ['系统',['关于 Shadow','联系零一']],
     ]) {
-      await btn(phone.locator('.shadow-settings'), new RegExp('^' + title)).waitFor();
+      assert.deepEqual(await index.getByRole('region',{name:group,exact:true}).locator('button > span').allTextContents(),items);
     }
     assert.ok(
       await phone.evaluate(
@@ -126,12 +133,23 @@ test(
       await phone.screenshot({
         path: join(process.env.SHADOW_SCREENSHOTS, 'Shadow-手机设置.png'),
       });
-    await btn(phone, /外观与操作|外观与惯用手/).waitFor();
-    await phone.getByLabel('搜索设置').fill('订阅');
+    await phone.getByRole('banner').getByRole('heading', {name:'设置', exact:true}).waitFor();
+    assert.equal(await phone.locator('.settings-group button').filter({hasText:'联网搜索'}).count(), 0);
+    const searchToggle = btn(phone.getByRole('banner'), '搜索设置');
+    assert.equal(await btn(phone.getByRole('main'),'搜索设置').count(),0);
+    const searchBox = phone.getByRole('searchbox', {name:'搜索设置'});
+    assert.equal(await searchBox.count(), 0);
+    const [backBox, toggleBox] = await Promise.all([btn(phone,'返回我的').boundingBox(), searchToggle.boundingBox()]);
+    assert.ok(toggleBox.x > backBox.x + backBox.width && backBox.y > toggleBox.y + toggleBox.height);
+    await searchToggle.click();
+    await searchBox.fill('不存在的设置');
     await phone.getByText('没有找到匹配的设置。').waitFor();
-    await open(phone, 'settings-retired');
+    await searchBox.press('Escape');
+    assert.ok(await searchToggle.evaluate(node => node === document.activeElement));
+    await open(phone, 'settings-web');
     await phone.waitForURL('**/#settings');
-    await phone.getByLabel('搜索设置').fill('压缩');
+    await searchToggle.click();
+    await searchBox.fill('压缩');
     assert.equal(await phone.locator('.settings-group button').count(), 1);
     await btn(phone, /上下文与压缩/).click();
     const threshold = phone.getByRole('combobox', { name: '压缩阈值' });
@@ -199,39 +217,27 @@ test(
       .waitFor();
 
     await open(pc, 'settings-skills');
-    await pc.locator('.skill-row').filter({ hasText: '毛选方法' }).getByText('使用', { exact: true }).click();
+    await btn(pc, /^practice/).click();
+    await btn(pc, '使用').click();
     const methodInput = pc.getByLabel('给 Shadow 发消息');
     assert.equal(await methodInput.inputValue(), '/毛选方法 ');
     await methodInput.fill('/毛选方法 我的小组作业总是拖到最后一天');
     await sendWithEnter(methodInput);
-    await pc.getByRole('log').getByText(/找主要矛盾/).waitFor();
+    await btn(pc, '连接模型').waitFor();
+    assert.equal(await methodInput.inputValue(), '/毛选方法 我的小组作业总是拖到最后一天');
     await btn(pc, '对话设置').click();
     assert.equal(await btn(pc.getByRole('dialog'), '主动学习').count(), 0);
     await btn(pc.getByRole('dialog'), '关闭').click();
-    await methodInput.fill('/主动学习 帮我记住上次的错题');
-    await sendWithEnter(methodInput);
-    await pc.getByRole('log').getByText('/主动学习 帮我记住上次的错题', {exact:true}).waitFor();
     await open(pc, 'settings-skills');
+    await btn(pc, '添加技能').click();
+    await btn(pc, '安装社区技能').click();
     await pc.getByLabel('导入 SKILL.md').setInputFiles({
       name: 'SKILL.md',
       mimeType: 'text/markdown',
       buffer: Buffer.from('---\nname: 记事\n---\n新建待办：{{输入}}'),
     });
-    await btn(pc, '加入技能列表').click();
-    assert.equal(
-      await pc
-        .locator('.skill-row')
-        .filter({ hasText: '记事' })
-        .getByText('使用')
-        .isEnabled(),
-      false,
-    );
-    await save(pc);
-    await pc
-      .locator('.skill-row')
-      .filter({ hasText: '记事' })
-      .getByText('使用')
-      .click();
+    await btn(pc, '保存技能').click();
+    await btn(pc, '使用').click();
     const pcInput = pc.getByLabel('给 Shadow 发消息');
     assert.equal(await pcInput.inputValue(), '/记事 ');
     await pcInput.fill('/记事 去北入口踏勘');
@@ -342,37 +348,18 @@ test(
       .waitFor();
 
     if (process.env.SHADOW_LIVE_SEARCH === '1') {
-      for (const [id, label, cmd, query] of [
-        ['settings-web', '启用 Exa 联网搜索', '联网搜索：', 'Mozilla Firefox'],
-        [
-          'settings-mcp',
-          '启用 Microsoft Learn MCP',
-          '微软文档：',
-          'OneNote documentation',
-        ],
-      ]) {
-        await open(pc, id);
-        await pc.getByLabel(label).check();
-        await save(pc);
-        await btn(pc, '检查工具连接').click();
-        await pc.getByText(/已连接，可调用/).waitFor({ timeout: 30000 });
-        await open(phone, 'today');
-        await phone.reload();
-        await input.fill(cmd + query);
-        await sendWithEnter(input);
-        const row = phone
-          .getByRole('log')
-          .locator('article')
-          .filter({ hasText: cmd + query });
-        await row
-          .locator('a[href^="https://"]')
-          .first()
-          .waitFor({ timeout: 35000 });
-        console.info(
-          label,
-          (await row.locator('a').first().getAttribute('href')).split('/')[2],
-        );
-      }
+      const text = '微软文档：OneNote documentation';
+      await open(pc, 'settings-mcp');
+      await pc.getByLabel('启用 Microsoft Learn MCP').check();
+      await save(pc);
+      await btn(pc, '检查工具连接').click();
+      await pc.getByText(/已连接，可调用/).waitFor({ timeout: 30000 });
+      await open(phone, 'today');
+      await phone.reload();
+      await input.fill(text);
+      await sendWithEnter(input);
+      const row = phone.getByRole('log').locator('article').filter({ hasText: text });
+      await row.locator('a[href^="https://"]').first().waitFor({ timeout: 35000 });
     }
     assert.deepEqual(errors, []);
   },

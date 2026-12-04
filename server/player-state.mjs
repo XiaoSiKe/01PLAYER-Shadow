@@ -23,7 +23,6 @@ const privateTables = [
   'goals',
   'tasks',
   'courses',
-  'vehicles',
   'trip_entries',
   'run_sessions',
   'books',
@@ -118,7 +117,7 @@ function localProjection(db, reader, player, stamp, compact) {
   });
   const health = healthView(db, owner, { zone, stamp, summary: compact });
   if (compact) delete health.timeline;
-  const { preview, ...counts } = taskSummary(db, owner, day, zone, 4);
+  const { preview, ...counts } = taskSummary(db, owner, day, zone, 4, true);
   const summary = { ...counts, preview: preview.slice(0, 2), upNext: preview.slice(2) };
   const value = { domains, health, taskSummary: summary };
   if (!player.persisted) return value;
@@ -174,7 +173,9 @@ export function readPlayerState(
       supplyReport: report,
       attention: attentionSignals(db, user.id, player.timezone, stamp, report),
       personal: personalSummary(db, user.id, player.timezone, stamp),
-      domains: { ...domains, ...liveDomainFields(db, user.id) },
+      membership: db.prepare('SELECT plan,expires_ms AS expiresAt FROM player_memberships WHERE owner_id=? AND expires_ms>?')
+        .get(user.id, stamp) ?? null,
+      domains: { ...domains, ...liveDomainFields(db, user.id, { sparseAchievements: true }) },
       health,
       shadow: shadowPreferences(db, user.id),
       config: publicConfig(db, user, demo),

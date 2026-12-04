@@ -65,7 +65,7 @@ function sample(runId = randomUUID()) {
 }
 const status = (code) => (e) => e.status === code;
 
-test('断网分块、丢失回执和跨暂停的跑步只计一次，车库、周报与时间线共用活动', async (t) => {
+test('断网分块、丢失回执和跨暂停的跑步只计一次，跑步记录、周报与时间线共用活动', async (t) => {
   const { db, runner } = setup(t),
     me = runner('me'),
     other = runner('other');

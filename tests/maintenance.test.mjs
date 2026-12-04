@@ -18,7 +18,6 @@ import { taskRow } from '../server/planning.mjs';
 import { saveModel, seal } from '../server/settings.mjs';
 import { domainAction, domainView } from '../server/domains.mjs';
 import { decisionEvidence } from '../server/decision-evidence.mjs';
-import { squarePage } from '../server/domain-social.mjs';
 
 const execute = promisify(execFile);
 test('在线快照核验期间可继续还原待办，备份恢复后保留当时的回收站、原关联和操作回执', async t => {
@@ -69,6 +68,25 @@ test('只读体检能查出断开的外键，备份拒绝发布缺少社区身�
   assert.throws(() => checkDatabase(service.paths.database), /外键检查/);
   assert.throws(() => snapshot(service.paths, service.db), /外键检查/);
   assert.equal(readdirSync(service.paths.backupRoot).length, 1);
+});
+
+test('已删除社区账号的个人档案可以备份恢复，该账号仍不能登录', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'shadow-archived-account-'));
+  const service = createSuite({ env: { PLAYER_DATA_DIR: join(dir, 'live') } });
+  t.after(() => { service.close(); rmSync(dir, { recursive: true, force: true }); });
+  ensurePlayer(service.db, 'retired');
+  domainAction(service.db, 'retired', 'goal.save', { title: '保留的原主线' });
+  const community = JSON.parse(readFileSync(service.paths.identity, 'utf8'));
+  community.deletedUserIds = ['retired'];
+  writeFileSync(service.paths.identity, JSON.stringify(community), { mode: 0o600 });
+  const dest = restore(snapshot(service.paths, service.db), join(dir, 'restored'));
+  const restored = JSON.parse(readFileSync(join(dest, 'community.json'), 'utf8'));
+  assert.ok(!restored.users.some(user => user.id === 'retired'));
+  assert.deepEqual(restored.deletedUserIds, ['retired']);
+  const db = new DatabaseSync(join(dest, 'player.sqlite'), { readOnly: true });
+  try {
+    assert.equal(db.prepare("SELECT title FROM goals WHERE owner_id='retired'").get().title, '保留的原主线');
+  } finally { db.close(); }
 });
 
 test('换机恢复遇到较新版本的备份时，在交付目标目录前报错', t => {
@@ -154,7 +172,7 @@ test('v35 旧待办升级为活跃行，删除与恢复保留指导委托的原�
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 
-test('v15 旧广场动态保留作者、顺序和广场可见性', (t) => {
+test('v15 升级后保留历史动态原文与作者', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'player-social-upgrade-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'player.sqlite');
@@ -168,12 +186,9 @@ test('v15 旧广场动态保留作者、顺序和广场可见性', (t) => {
   }
   const db = openStore(file);
   t.after(() => db.close());
-  const [post] = squarePage(db, 'new-reader').rows;
-  assert.equal(post.id, 'old-post');
-  assert.equal(post.authorId, 'old-player');
-  assert.equal(post.createdAt, stamp);
-  assert.equal(post.audience, 'square');
-  assert.equal(squarePage(db, 'old-player', null, 'friends').rows.length, 0);
+  const post = db.prepare('SELECT id,owner_id,body AS text,created_at,audience FROM square_posts').get();
+  assert.deepEqual({ ...post }, { id: 'old-post', owner_id: 'old-player', text: '校园旧动态', created_at: stamp, audience: 'square' });
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
 test('在线、离线备份命令和旧库升级前快照，旧版档案可恢复到新目录', async () => {
@@ -215,7 +230,7 @@ test('在线、离线备份命令和旧库升级前快照，旧版档案可恢�
       service.db.prepare("SELECT title FROM achievements WHERE id='old'").get().title,
       '私下的旧勋章',
     );
-    assert.equal(service.db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks').get().n, 0);
+    assert.equal(service.db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks WHERE notify=1').get().n, 0);
     assert.equal(
       rewardPulse(service.db, 'admin', 'after-upgrade', { interactive: false }).notice,
       null,
@@ -240,7 +255,7 @@ test('在线、离线备份命令和旧库升级前快照，旧版档案可恢�
         oldRestored.db.prepare("SELECT title FROM achievements WHERE id='old'").get().title,
         '私下的旧勋章',
       );
-      assert.equal(oldRestored.db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks').get().n, 0);
+      assert.equal(oldRestored.db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks WHERE notify=1').get().n, 0);
       assert.equal(rewardPulse(oldRestored.db, 'admin', 'restored', {}).notice, null);
       assert.deepEqual(oldRestored.db.prepare('PRAGMA foreign_key_check').all(), []);
     } finally {

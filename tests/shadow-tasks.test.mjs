@@ -29,13 +29,16 @@ function player(t) {
   return { db, user, zone, save, task, send, accept };
 }
 
-test('档案命令按指令中的日期新建待办，复合表达和改期请求需要确认', async t => {
+test('直接命令按指令中的日期新建待办，复合表达和改期请求需要确认', async t => {
   const { send, task, zone } = player(t);
   const today = localDay(new Date(), zone);
   const inputs = [
     ['新建今天待办：准备明天答辩', '准备明天答辩', today],
     ['把打印图纸加到今天待办', '打印图纸', today],
     ['请帮我把整理后天用的草图放入明天的待办。', '整理后天用的草图', adjacentDay(today, 1)],
+    ['帮我建个待办读完第三章', '读完第三章', today],
+    ['帮我记一下明天要交材料', '交材料', adjacentDay(today, 1)],
+    ['明天要还书，帮我记一下', '还书', adjacentDay(today, 1)],
   ];
   for (const [seq, [text, title, dueDate]] of inputs.entries()) {
     assert.equal(explicitTaskWrite(text, 'local'), true);
@@ -68,7 +71,7 @@ test('新会话直接新建须核对已显示的日期与时区，语境变化�
   }
 });
 
-test('口述日期和钟点经校对发送后保留；提醒式自言自语、复合要求与欠缺授权仍待确认', async t => {
+test('单项口述待办直接保存，保留日期与钟点；复合要求和只拟草稿不直接写入', async t => {
   const { db, send, task, accept, zone } = player(t);
   const tomorrow = adjacentDay(localDay(Date.now(), zone), 1);
   const text = '帮我记个待办，明天下午三点前把方案发给小林。';
@@ -86,7 +89,7 @@ test('口述日期和钟点经校对发送后保留；提醒式自言自语、�
   const row = task(first.attachments.task.id);
   assert.deepEqual([row.title,row.dueDate], ['下午三点前把方案发给小林',tomorrow]);
   assert.match(first.answer,/不会触发定时提醒/);
-  for (const input of ['明天记得交材料', '帮我记个待办，明天下午三点提醒我交材料',
+  for (const input of ['帮我记个待办，明天下午三点提醒我交材料',
     '帮我记个待办，明天交材料然后去买纸', '先别帮我记个待办，明天交材料',
     '帮我记个待办，明天或者后天交材料', '帮我记个待办，周五交材料', '帮我记个待办，明天交材料；后天去买纸']) {
     assert.equal(explicitTaskWrite(input,'model'),false,input);
@@ -95,14 +98,19 @@ test('口述日期和钟点经校对发送后保留；提醒式自言自语、�
     if (/或者|周五/u.test(input)) assert.equal(turn.attachments.proposal.dueDate,null);
     if (input.includes('；')) assert.equal(turn.attachments.taskBatch.items.length,2);
   }
-  for (const options of [{scopes:[]},{allowWrite:false},{displayZone:'Asia/Tokyo'}]) {
+  for (const options of [{allowWrite:false},{displayZone:'Asia/Tokyo'}]) {
     const turn = await send(0,text,{conversationId:randomUUID(),...options});
     assert.equal(turn.attachments.task,undefined);
   }
   assert.equal(db.prepare('SELECT count(*) AS n FROM tasks').get().n,1);
-  const hint = await send(0,'明天记得交材料',{conversationId:randomUUID()});
-  assert.equal(hint.attachments.proposal.title,'交材料');
-  assert.equal(accept(hint).dueDate,tomorrow);
+  const reminder = '明天记得交材料';
+  assert.equal(explicitTaskWrite(reminder, 'model'), true);
+  const saved = await send(0,reminder,{conversationId:randomUUID(),scopes:[]});
+  assert.equal(saved.attachments.task.title,'交材料');
+  assert.equal(saved.attachments.task.dueDate,tomorrow);
+  assert.equal(saved.attachments.proposal,undefined);
+  const draft = await send(0,reminder,{conversationId:randomUUID(),allowWrite:false});
+  assert.equal(accept(draft).dueDate,tomorrow);
 });
 
 test('口述的完整日、下周工作日和否定以同一日期规则显示和落库', async t => {
@@ -145,7 +153,10 @@ test('口述的完整日、下周工作日和否定以同一日期规则显示�
   assert.equal(db.prepare('SELECT due_date FROM tasks WHERE id=?').get(prior.id).due_date,prior.due_date);
   assert.equal(taskDueDate(parseTaskCommand('改到下周五'),'2026-12-27'),'2027-01-01');
   assert.equal(parseTaskCommand('改到2027-02-29'),null);
-  assert.equal(parseTaskCommand('明天记得交资料').spokenEntry,undefined);
+  assert.equal(parseTaskCommand('明天记得交资料').spokenEntry,true);
+  assert.equal(explicitTaskWrite('帮我记个代办，明天还书','model'),true);
+  assert.equal(parseTaskCommand('帮我记个代办业务的表格'),null);
+  assert.equal(parseTaskCommand('明天记得做什么'),null);
 });
 
 test('历史选中的待办按当前版本改期，重复提交不多写，权限缩小时不回退到其他待办', async t => {
@@ -234,10 +245,9 @@ test('同一句中的第二个操作会使首项进入待确认',async t=>{
 
 test('私人飞书摘录随草稿发送时，不会被拼入外部检索或直接写成待办', async t => {
   const {db,send}=player(t);
-  for(const prefix of ['联网搜索：','微软文档：']) {
-    await assert.rejects(send(0,prefix+'参考词\n飞书参考资料 · 工作区 / 讨论\n引用原文：合成文本'),{status:400});
-    await assert.rejects(send(0,prefix+'已手工改过标题的草稿',{feishuExcerpt:true}),{status:400});
-  }
-  await send(0,'新建今天待办：未经确认的引文',{feishuExcerpt:true,allowWrite:true});
+  await assert.rejects(send(0,'微软文档：参考词\n飞书参考资料 · 工作区 / 讨论\n引用原文：合成文本'),{status:400});
+  await assert.rejects(send(0,'微软文档：已手工改过标题的草稿',{feishuExcerpt:true}),{status:400});
+  await assert.rejects(send(0,'联网搜索：私人草稿',{feishuExcerpt:true}),{status:409,reason:'model_required'});
+  await assert.rejects(send(0,'新建今天待办：未经确认的引文',{feishuExcerpt:true,allowWrite:true}),{status:409,reason:'model_required'});
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks').get().n,0);
 });

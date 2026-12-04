@@ -8,9 +8,27 @@ export function waitForSession(page, state) {
   return page.waitForFunction(expected => document.querySelector('.app')?.dataset.sessionState === expected, state);
 }
 
-// 今日概览 is an action in the 日程 panel on both mobile and desktop.
+// Mobile no longer advertises the overview. Exercise its retained legacy route
+// directly for record/check-in regressions; desktop still uses the visible entry.
 export async function openOverview(page) {
-  await page.getByRole('tab', { name: '日程', exact: true }).click();
-  await page.getByRole('tabpanel', { name: '日程', exact: true })
+  if (await page.evaluate(() => matchMedia('(max-width: 699px)').matches)) {
+    await page.evaluate(() => { location.hash = 'overview'; });
+    await page.getByRole('heading', { name: '今日概览', exact: true }).waitFor();
+    return;
+  }
+  await page.getByRole('region', {name:'计划',exact:true})
     .getByRole('button', { name: '今日概览', exact: true }).click();
+}
+
+export async function openSettings(page) {
+  const app = page.locator('.app[data-page]');
+  await app.waitFor();
+  if (await app.getAttribute('data-page') === 'tasks') {
+    await page.locator('header .shadow-return').click();
+    await page.locator('.app[data-page=today]').waitFor();
+  }
+  if (await app.getAttribute('data-page') === 'today') {
+    await page.getByRole('navigation',{name:'一级导航'}).getByRole('button',{name:'我的',exact:true}).click();
+  }
+  await page.getByRole('banner').getByRole('button',{name:'设置',exact:true}).click();
 }

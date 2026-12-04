@@ -1,3 +1,4 @@
+import { dateLabel } from '../src/calendar-labels.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -48,24 +49,24 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   page.on('request',req=>{if(req.url().includes('/api/player/v1/')) startup.push(new URL(req.url()).pathname);});
   const homeStart=performance.now();
   await page.goto(origin+'/player/');
-  const home=page.getByRole('tabpanel',{name:'待办',exact:true});
-  await page.locator('.home-tabs').getByText('今天待做 2 件').waitFor();
+  const calendar=button(page.getByRole('banner'),'日历');
+  await page.locator('.home-tabs').getByText('今天逾期 1 件').waitFor();
   const firstHomeMs=Math.round(performance.now()-homeStart);
   for (const width of [360,390]) {
     await page.setViewportSize({width,height:width===360?640:844});
     const height=await page.evaluate(()=>innerHeight);
-    for (const [label,target] of [['新建待办',button(page,'新建待办')],['查看全部待办',button(home,'查看全部待办')]]) {
+    for (const [label,target] of [['新建计划',button(page,'新建计划')],['日历',calendar]]) {
       const box=await target.boundingBox();
       assert.ok(box && box.y>=0 && box.y+box.height<=height,label+' 应在首屏 '+JSON.stringify(box));
     }
   }
   assert.equal(startup.filter(path=>path.endsWith('/state')).length,1);
   assert.equal(startup.filter(path=>path.endsWith('/tasks')).length,0);
-  await button(page,'新建待办').click();
-  const form=page.getByRole('dialog',{name:'新建待办'});
+  await button(page,'新建计划').click();
+  const form=page.getByRole('dialog',{name:'新建计划',exact:true});
   const title='打印答辩图纸';
-  await form.getByLabel('待办内容').fill(title);
-  assert.equal(await form.locator('[name=dueDate]').inputValue(),today);
+  await form.getByLabel('计划内容').fill(title);
+  assert.equal(await button(form,'今天').getAttribute('aria-pressed'),'true');
   const committed=Promise.withResolvers(), release=Promise.withResolvers();
   let writes=0;
   page.on('request',req=>{if(req.url().endsWith('domains/task.save')) writes++;});
@@ -82,10 +83,10 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
     const {receipt}=await (await recovering).json();
     assert.ok(receipt?.id && receipt.updatedAt && receipt.traceId);
   } finally {release.resolve();}
-  await page.locator('.home-tabs').getByText('今天待做 3 件').waitFor();
-  await button(page,'查看已找回的待办 · '+title).click();
-  const recoveredEditor=page.getByRole('dialog',{name:'修改待办'});
-  assert.equal(await recoveredEditor.getByLabel('待办内容').inputValue(),title);
+  await page.locator('.home-tabs').getByText('今天逾期 1 件').waitFor();
+  await button(page,'查看已找回的计划 · '+title).click();
+  const recoveredEditor=page.getByRole('dialog',{name:'修改计划'});
+  assert.equal(await recoveredEditor.getByLabel('计划内容').inputValue(),title);
   await button(recoveredEditor,'取消').click();
   assert.equal(writes,1);
   const createRequests=writes;
@@ -107,40 +108,50 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   assert.equal(dbRow()[0].dueDate,tomorrow);
   await desktop.goto(origin+'/player/#tasks');
   await desktop.locator('#agenda-day-'+today).waitFor();
-  await button(desktop,'下七天').click();
   const nextWeek=adjacentDay(today,7);
-  await desktop.locator('#agenda-day-'+nextWeek).waitFor();
-  await button(desktop,'新建待办').click();
-  const nextWeekForm=desktop.getByRole('dialog',{name:'新建待办'});
-  assert.equal(await nextWeekForm.locator('[name=dueDate]').inputValue(),nextWeek);
+  await button(desktop,'计划菜单').click();
+  const menu=desktop.getByRole('dialog',{name:'计划菜单'});
+  await menu.getByLabel('选择月份').fill(nextWeek.slice(0,7));
+  await button(menu.locator('.agenda-month-grid'),nextWeek).click();
+  await button(menu,'查看'+nextWeek+'的计划').click();
+  await button(desktop,'新建计划').click();
+  const nextWeekForm=desktop.getByRole('dialog',{name:'新建计划',exact:true});
+  assert.equal(await button(nextWeekForm,dateLabel(nextWeek,true)).getAttribute('aria-pressed'),'true');
   await button(nextWeekForm,'取消').click();
   await make({title:'今天第三件',dueDate:today});
-  await button(home,'查看全部待办').click();
-  const tabs=page.getByRole('navigation',{name:'待办视图'});
+  await calendar.click();
+  const tabs=page.getByRole('navigation',{name:'计划视图'});
   assert.equal(await button(tabs,'时间线').getAttribute('aria-current'),'page');
-  const timeline=page.getByRole('region',{name:'待办时间线'});
+  const timeline=page.getByRole('region',{name:'计划时间线'});
+  assert.equal(await page.getByRole('heading',{name:'计划',exact:true}).count(),1);
+  const overviewBack=await page.locator('.page-dock .page-back:visible').boundingBox();
   const todayDetail=page.getByRole('region',{name:'今天',exact:true});
   const todayRead='**/tasks/day?date='+today;
   const releaseDay=Promise.withResolvers();
   await page.route(todayRead,async route=>{await releaseDay.promise;await route.continue();},{times:1});
   try {
     await Promise.all([page.waitForRequest(todayRead),timeline.locator('#agenda-day-'+today).click()]);
-    assert.equal(await todayDetail.locator('.task-list-row').count(),2);
+    assert.equal(await todayDetail.locator('.agenda-day-sheet:not([inert]) .task-list-row').count(),2);
     await button(todayDetail,'完成今天第一件').waitFor();
     await button(todayDetail,'完成今天第二件').waitFor();
   } finally { releaseDay.resolve(); }
   await button(todayDetail,'完成今天第三件').waitFor();
-  assert.equal(await todayDetail.locator('.task-list-row').count(),3);
+  assert.equal(await todayDetail.locator('.agenda-day-sheet:not([inert]) .task-list-row').count(),3);
+  const detailBack=await button(page,'返回时间线').boundingBox();
+  assert.ok(overviewBack && detailBack && detailBack.x === overviewBack.x && detailBack.y === overviewBack.y);
   await button(page,'返回时间线').click();
 
-  const dayReads=()=>startup.filter(path=>path.endsWith('/tasks/day')).length;
-  const beforeSmallDay=dayReads();
+  let smallDayReads=0;
+  page.on('request',req=>{
+    const url=new URL(req.url());
+    if(url.pathname.endsWith('/tasks/day') && url.searchParams.get('date')===tomorrow) smallDayReads++;
+  });
   await timeline.locator('#agenda-day-'+tomorrow).click();
   assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('date'),tomorrow);
   const detail=page.getByRole('region',{name:'明天',exact:true});
   await button(detail,'完成'+title).click();
   await button(detail,'恢复'+title).waitFor();
-  assert.equal(dayReads(),beforeSmallDay,'完整的周预览应直接呈现单日详情');
+  assert.equal(smallDayReads,0,'完整的周预览应直接呈现单日详情');
   assert.equal(dbRow()[0].status,'done');
   await page.reload();
   await button(detail,'恢复'+title).click();
@@ -150,8 +161,17 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   await timeline.locator('#agenda-day-'+tomorrow).waitFor();
   assert.equal(new URL(page.url()).hash,'#tasks');
   await button(tabs,'待处理').click();
+  const pendingSections=page.locator('.task-groups');
+  const todayPlans=pendingSections.getByRole('region',{name:'今天',exact:true});
+  await todayPlans.getByText('逾期事项',{exact:true}).waitFor();
+  assert.deepEqual(await pendingSections.getByRole('heading',{level:2}).allTextContents(), ['今天','之后']);
+  assert.ok(await todayPlans.getByText(dateLabel(adjacentDay(today,-1),true)+'之前',{exact:true}).isVisible());
   await button(page,'完成'+title).click();
-  await button(page,'撤销').click();
+  await pendingSections.getByRole('heading',{name:'之后',exact:true}).waitFor({state:'hidden'});
+  assert.equal(await pendingSections.getByText('暂无计划。',{exact:true}).count(),0);
+  await button(tabs,'已完成').click();
+  await button(page,'恢复'+title).click();
+  await button(tabs,'待处理').click();
   await button(page,'完成'+title).waitFor();
   assert.deepEqual(dbRow().map(r=>({...r})),[{id,status:'open',dueDate:tomorrow}]);
   await page.setViewportSize({width:360,height:640});
@@ -160,45 +180,43 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
     assert.ok(box && box.x>=0 && box.x+box.width<=361 && box.width>=44 && box.height>=44,'360px 屏幕上的操作目标');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'窄屏没有横向滚动');
   }
-  await button(page,'搜索待办').click();
-  const search=page.getByRole('region',{name:'待办搜索'});
-  await checkNarrowLayout(search.getByRole('button',{name:'搜索'}));
-  await search.getByRole('searchbox',{name:'搜索待办标题'}).fill('答辩图');
-  const match=search.locator('.task-open').filter({hasText:title});
+  assert.deepEqual(await tabs.getByRole('button').allTextContents(),['时间线','待处理','已完成','课表']);
+  await checkNarrowLayout(button(tabs,'待处理'));
+  const match=page.locator('.task-open').filter({hasText:title});
   await match.click();
-  const edit=page.getByRole('dialog',{name:'修改待办'});
+  const edit=page.getByRole('dialog',{name:'修改计划'});
   const deleted=()=>suite.db.prepare('SELECT deleted_at AS stamp FROM tasks WHERE id=?').get(id).stamp;
   // The delete commits, but the first response is lost. The client must read its original receipt.
   await page.route('**/domains/task.delete',async route=>{
     assert.ok((await route.fetch()).ok());await route.abort();
   },{times:1});
-  await button(edit,'移到回收站').click();
-  await search.getByText('没有找到相关待办。').waitFor();
+  await button(edit,'删除计划').click();
+  await match.waitFor({state:'hidden'});
   assert.ok(deleted());
   await button(page,'撤销').click();
   await match.waitFor();
   assert.equal(deleted(),null);
   await match.click();
-  await button(edit,'移到回收站').click();
-  await search.getByText('没有找到相关待办。').waitFor();
-  await button(page,'回收站').click();
-  await button(page,'还原'+title).waitFor();
-  await checkNarrowLayout(button(page,'还原'+title));
-  await desktop.goto(origin+'/player/#tasks?view=deleted');
-  await button(desktop,'还原'+title).click();
-  await desktop.getByText('回收站为空。').waitFor();
+  await button(edit,'删除计划').click();
+  await match.waitFor({state:'hidden'});
+  await button(page,'撤销').click();
+  await match.waitFor();
   assert.equal(deleted(),null);
-  await button(desktop,'搜索待办').click();
-  await desktop.getByRole('searchbox',{name:'搜索待办标题'}).fill('答辩图');
-  await desktop.locator('.task-search .task-open').filter({hasText:title}).click();
-  assert.equal(await desktop.getByRole('dialog',{name:'修改待办'}).getByLabel('具体截止日期').inputValue(),tomorrow);
+  for (const removed of ['search','schedule','today','deleted']) {
+    await desktop.goto(origin+'/player/#tasks?view='+removed);
+    await desktop.waitForURL(url=>url.hash==='#tasks');
+    await desktop.getByRole('region',{name:'计划时间线'}).waitFor();
+  }
+  await button(desktop.getByRole('navigation',{name:'计划视图'}),'待处理').click();
+  await desktop.locator('.task-open').filter({hasText:title}).click();
+  assert.equal(await button(desktop.getByRole('dialog',{name:'修改计划'}),'明天').getAttribute('aria-pressed'),'true');
   await button(desktop.getByRole('dialog'),'取消').click();
   await button(tabs,'已完成').click();
-  await page.getByRole('heading',{name:'待办',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'计划',exact:true}).waitFor();
   // Lose the first request before execution. The editor must preserve the submitted body and key.
-  await button(page,'新建待办').click();
+  await button(page,'新建计划').click();
   const offlineTitle='待手动重试的测试事项';
-  await form.getByLabel('待办内容').fill(offlineTitle);
+  await form.getByLabel('计划内容').fill(offlineTitle);
   const keys=[];
   page.on('request',req=>{if(req.url().endsWith('domains/task.save') && req.postDataJSON()?.title===offlineTitle)
     keys.push(req.headers()['idempotency-key']);});
@@ -221,12 +239,12 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   });
   await button(page,'再次核对').click();
   await page.waitForFunction(() => Boolean(window.releaseReceiptRead));
-  await button(page,'新建待办').click();
-  assert.equal(await form.getByLabel('待办内容').inputValue(),offlineTitle);
+  await button(page,'新建计划').click();
+  assert.equal(await form.getByLabel('计划内容').inputValue(),offlineTitle);
   await page.route('**/api/player/v1/state',route=>route.abort('internetdisconnected'),{times:1});
   const retryStart=performance.now();
   await button(form,'保存').click();
-  await page.getByText('已保存，暂时无法刷新待办。',{exact:true}).waitFor();
+  await page.getByText('已保存，暂时无法刷新计划。',{exact:true}).waitFor();
   await button(page,'重新加载').click();
   await page.getByText('已刷新。',{exact:true}).waitFor();
   await page.evaluate(async () => {
@@ -241,8 +259,8 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   // The copied report uses stable reason codes and omits private server messages and form text.
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
     value:{writeText:async text=>{window.copiedTaskDiagnostic=text;}}}));
-  await button(page,'新建待办').click();
-  await form.getByLabel('待办内容').fill('不应进入诊断的文字');
+  await button(page,'新建计划').click();
+  await form.getByLabel('计划内容').fill('不应进入诊断的文字');
   await page.route('**/domains/task.save',route=>route.fulfill({status:400,contentType:'application/json',
     headers:{'X-Player-Request-Id':randomUUID()},body:JSON.stringify({reason:'invalid_request',error:'仅给玩家看的原因'})}),{times:1});
   await button(form,'保存').click();

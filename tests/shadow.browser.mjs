@@ -1,3 +1,4 @@
+import { openSettings } from './player-ui.mjs';
 import assert from 'node:assert/strict';
 import { checkVoiceInput } from './voice-journey.mjs';
 import { choose } from './choices.mjs';
@@ -53,20 +54,33 @@ async function checkArchivedTimetable(page, db, owner, post) {
   }
 }
 async function checkComposerControls(page, { desktop = false } = {}) {
-  await page.getByRole('button', { name: '深度思考', pressed: false }).waitFor();
   const navigation = page.getByRole('navigation', { name: '一级导航' });
-  const voice = navigation.getByRole('button', { name: '说话', exact: true });
+  const form = page.locator('.shadow-form');
+  const voice = form.getByRole('button', { name: '录音', exact: true });
+  const plus = form.getByRole('button', { name: '添加附件', exact: true });
+  const input = form.getByRole('textbox');
+  const todayTab = navigation.getByRole('button', { name: '今天', exact: true });
   await voice.waitFor();
-  assert.equal(await voice.innerText(), '', '品牌语音键保留可访问名称，隐藏文字');
-  assert.ok((await voice.locator('svg').boundingBox()).width >= 24);
-  assert.deepEqual(await navigation.locator('.bottom-tab').allTextContents(), ['今天', '生活', '广场', '我的']);
+  assert.equal(await input.getAttribute('placeholder'), '点击输入或按住说话');
+  assert.equal(await voice.innerText(), '');
+  assert.deepEqual(await navigation.getByRole('button').allTextContents(), ['灵感', '今天', '我的']);
   assert.equal(await navigation.locator('.bottom-tab svg').count(), 0);
-  assert.equal(await page.locator('.shadow-form').getByRole('button', { name: '说话' }).count(), 0);
   assert.equal(await page.getByRole('button', { name: '对话设置', exact: true }).count(), desktop ? 1 : 0);
-  const [bar, speaker] = await Promise.all([navigation.boundingBox(), voice.boundingBox()]);
-  assert.ok(Math.abs(bar.x + bar.width / 2 - speaker.x - speaker.width / 2) < 1);
-  assert.equal(speaker.width, speaker.height);
-  assert.notEqual(await page.locator('.shadow-form').evaluate(el => getComputedStyle(el).boxShadow), 'none');
+  const [bar, home, left, middle, right] = await Promise.all([
+    navigation.boundingBox(), todayTab.boundingBox(), plus.boundingBox(), input.boundingBox(), voice.boundingBox(),
+  ]);
+  assert.ok(Math.abs(bar.x + bar.width / 2 - home.x - home.width / 2) < 1);
+  const todaySize = desktop ? 52 : 48;
+  assert.deepEqual([home.width, home.height], [todaySize, todaySize]);
+  const todayPaint = await todayTab.evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.backgroundColor, style.color, style.borderRadius, style.fontSize];
+  });
+  assert.deepEqual(todayPaint, ['rgb(255, 255, 255)', 'rgb(23, 23, 23)', desktop ? '16px' : '14px', '16px']);
+  assert.ok(left.x + left.width <= middle.x && middle.x + middle.width <= right.x);
+  assert.ok(left.width >= 44 && right.width >= 44);
+  assert.equal(await form.evaluate(el => getComputedStyle(el).boxShadow), 'none');
+  assert.ok(left.x + left.width < middle.x && middle.x + middle.width < right.x);
 }
 
 
@@ -148,7 +162,7 @@ test(
     const phoneState = await (await mobile.request.get(origin + '/api/player/v1/state')).json();
     await post(mobile, 'player/v1/profile/save', {
       version: phoneState.player.version,
-      avatar: { nickname: '晨跑玩家', outfit: 'track', headwear: 'visor' },
+      avatar: { nickname: '晨跑玩家' },
       preferences: { school: '江城大学', grade: '大三', major: '城市设计' },
     });
     await post(mobile, 'player/v1/health/log', {
@@ -161,7 +175,9 @@ test(
     assert.equal(await summary.getByText('江城大学', { exact: true }).count(), 0, '首页不展示学业资料');
     await summary.getByRole('link', { name: '查看晨跑玩家的个人资料' }).click();
     await phone.waitForURL('**/#me');
-    await phone.getByRole('region', { name: '个人资料', exact: true }).getByText('江城大学 · 大三 · 城市设计', { exact: true }).waitFor();
+    const profile = phone.getByRole('region', { name: '个人资料', exact: true });
+    await profile.getByRole('heading', { name: '晨跑玩家', exact: true }).waitFor();
+    assert.doesNotMatch(await profile.textContent(), /江城大学|大三|城市设计/, '个人资料不显示已有学业信息');
     await phone.goBack();
     await summary.waitFor();
     assert.equal(await summary.getByRole('button', { name: '写下主线' }).count(), 0);
@@ -170,7 +186,8 @@ test(
     const mobileHistory = phone.getByRole('dialog', { name: '聊天记录' });
     await mobileHistory.waitFor();
     assert.equal(await btn(mobileHistory, '关闭').count(), 0);
-    await btn(mobileHistory, '收起聊天记录').tap();
+    const drawer = await mobileHistory.boundingBox();
+    await phone.touchscreen.tap(drawer.x + drawer.width + 8, drawer.y + 80);
     await mobileHistory.waitFor({ state: 'hidden' });
     const dueToday = new Intl.DateTimeFormat('en-CA', { timeZone: phoneState.player.timezone }).format(new Date());
     await post(mobile, 'player/v1/domains/task.save', { title: '整理校园踏勘笔记', dueDate: dueToday });
@@ -220,8 +237,8 @@ test(
       // Exercise the same bottom-anchored list in both themes.
       const requestedTheme = width === 390 ? 'light' : 'dark';
       if (await phone.locator('html').getAttribute('data-theme') !== requestedTheme) {
-        await btn(phone.locator('header'), '设置').click();
-        await btn(phone, /外观与操作/).click();
+        await openSettings(phone);
+        await btn(phone, /^外观/).click();
         await btn(phone, requestedTheme === 'light' ? '切换到浅色背景' : '切换到深色背景').click();
         await phone.goto(origin + '/player/#today');
       }
@@ -229,47 +246,47 @@ test(
       await capture(phone, 'Shadow-手机首屏-' + width + 'x' + height);
     }
     const mobileTabs = phone.getByRole('navigation', { name: '一级导航' });
-    const tabAppearance = () => mobileTabs.evaluate((bar) => {
-      const button = bar.querySelector('[aria-current="page"]');
-      const style = getComputedStyle(button);
-      const inactive = getComputedStyle(bar.querySelector('.bottom-tab:not([aria-current])'));
-      return {
-        barHeight: bar.offsetHeight,
-        barPadding: getComputedStyle(bar).padding,
-        barBackground: getComputedStyle(bar).backgroundColor,
-        buttonHeight: button.offsetHeight,
-        font: style.fontSize,
-        selectedBackground: style.backgroundColor,
-        inactiveBackground: inactive.backgroundColor,
-        selectedColor: style.color,
-        inactiveColor: inactive.color,
-        inactiveFont: inactive.fontSize,
-      };
-    });
+    const tabAppearance = () => mobileTabs.evaluate(bar => ({
+      barHeight: bar.offsetHeight,
+      barPadding: getComputedStyle(bar).padding,
+      barBackground: getComputedStyle(bar).backgroundColor,
+      tabBackgrounds: Array.from(bar.querySelectorAll('.bottom-tab'), button => getComputedStyle(button).backgroundColor),
+    }));
     const homeAppearance = await tabAppearance();
-    assert.equal(homeAppearance.selectedBackground, homeAppearance.inactiveBackground);
-    assert.notEqual(homeAppearance.selectedColor, homeAppearance.inactiveColor);
-    assert.ok(parseFloat(homeAppearance.font) > parseFloat(homeAppearance.inactiveFont));
+    assert.deepEqual(homeAppearance.tabBackgrounds, ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)']);
     const headerCenters = () => phone.locator('header.topbar').evaluate(header =>
-      ['.history-toggle svg', '.top-settings svg'].map(selector => {
+      ['.history-toggle svg', '.top-settings > :first-child'].map(selector => {
         const { x, y, width, height } = header.querySelector(selector).getBoundingClientRect();
         return [x + width / 2, y + height / 2];
       }));
     const centersAtHome = await headerCenters();
-    for (const label of ['生活', '广场', '我的', '今天']) {
+    for (const label of ['灵感', '我的', '今天']) {
       await btn(mobileTabs, label).tap();
       await mobileTabs.locator('button[aria-current="page"]').filter({ hasText: label }).waitFor();
       const title = phone.locator('.topbar .shadow-return');
       if (label === '今天') await title.locator('.shadow-wordmark').waitFor();
       else await title.getByText(label, { exact: true }).waitFor();
       assert.deepEqual(await tabAppearance(), homeAppearance, label + '的导航样式应与首页一致');
+      const todayColor = label === '今天' ? 'rgb(23, 23, 23)' : 'rgb(102, 102, 102)';
+      await phone.waitForFunction(color => getComputedStyle(document.querySelector('.bottom-tab--today')).color === color, todayColor);
+      assert.ok(await mobileTabs.evaluate(bar => {
+        const current = bar.querySelector('[aria-current="page"]');
+        const style = getComputedStyle(current);
+        return current.matches('.bottom-tab--today') ? style.fontWeight === '850' : style.fontSize === '17px';
+      }), '当前模块以字重或字号标识');
       assert.deepEqual(await headerCenters(), centersAtHome, label + '的顶栏图标应在同一位置');
-      if (label === '生活') {
+      if (label === '我的') {
+        const viewport = phone.viewportSize();
+        await phone.setViewportSize({ ...viewport, height:400 });
         await phone.evaluate(() => window.scrollTo(0, 200));
         await phone.waitForFunction(() => scrollY > 0);
-        assert.deepEqual(await headerCenters(), centersAtHome, '滚动模块目录时两侧图标仍固定');
+        assert.deepEqual(await headerCenters(), centersAtHome, '滚动个人档案时两侧图标仍固定');
+        await phone.setViewportSize(viewport);
       }
     }
+    await phone.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await btn(mobileTabs, '今天').evaluate(el => getComputedStyle(el).transitionProperty), 'none');
+    await phone.emulateMedia({ reducedMotion: 'no-preference' });
     const homeRefresh = phone.waitForResponse(r => r.url().endsWith('/player/v1/state') && r.ok());
     await btn(summary, '完成整理校园踏勘笔记').click();
     await firstTask.waitFor({ state: 'hidden' });
@@ -299,18 +316,20 @@ test(
         && nav.height >= 40 && geometry.overflow <= 1, '平板与电脑布局：' + JSON.stringify(geometry));
     }
     await checkComposerControls(pc, { desktop: true });
-    await btn(pc, '深度思考').focus();
+    await btn(pc, '添加附件').focus();
     // macOS Safari uses Option-Tab for full keyboard navigation between buttons.
     const tabKey = process.platform === 'darwin' && browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
     await pc.keyboard.press(tabKey);
-    await btn(pc, '添加附件').and(pc.locator(':focus')).waitFor();
+    await pc.getByRole('textbox', { name: '给 Shadow 发消息' }).and(pc.locator(':focus')).waitFor();
+    await pc.keyboard.press(tabKey);
+    await btn(pc, '录音').and(pc.locator(':focus')).waitFor();
     await pc.keyboard.press(tabKey);
     await btn(pc, '对话设置').and(pc.locator(':focus')).waitFor();
 
     await capture(pc, 'Shadow-电脑');
     await btn(pc.getByRole('navigation'), '我的').click();
     await btn(pc.locator('header'), '设置').click();
-    await btn(pc, /^模型与 API 接入/).click();
+    await btn(pc, /^模型接入/).click();
     await btn(pc, '站点默认').click();
     await pc.getByText('名称、协议与请求路径', {exact:true}).click();
     await pc.getByLabel('名称', { exact: true }).fill('零一测试');
@@ -356,7 +375,7 @@ test(
       personal.setDefaultTimeout(8500);
       await personal.goto(origin + '/player/#me');
       await btn(personal.locator('header'), '设置').click();
-      await btn(personal, /^模型与 API 接入/).click();
+      await btn(personal, /^模型接入/).click();
       await personal.getByText('站点默认 · shadow-second', { exact:true }).waitFor();
       assert.equal(await personal.getByRole('alert').count(), 0, '首次添加个人模型时可直接填写');
       assert.equal(await btn(personal, '站点默认').count(), 0);
@@ -386,16 +405,6 @@ test(
       await member.close();
     }
     await btn(pc, /回到 Shadow$/).click();
-    const thinking = btn(pc, '深度思考');
-    await pc.getByRole('button', { name: '深度思考', pressed: false }).waitFor();
-    await Promise.all([
-      pc.waitForResponse(res => res.url().endsWith('/shadow/preferences') && res.ok()),
-      thinking.press('Enter'),
-    ]);
-    const deep = pc.getByRole('button', { name: '深度思考', pressed: true });
-    await deep.and(pc.locator(':enabled')).waitFor();
-    await pc.reload();
-    await deep.waitFor();
     const grant = async (page, categories) => {
       await btn(page, '对话设置').click();
       const panel = page.getByRole('dialog', {name:'对话设置'});
@@ -426,7 +435,7 @@ test(
       await btn(pc, '发送').click();
       await pc.waitForURL(/#chat\?conversation=[^&]+$/);
       await pc.getByRole('log').getByText('翻一下踏勘笔记，帮我选一件事，加到今天待办。', { exact: true }).waitFor();
-      await pc.locator('.shadow-form').getByRole('button', { name: '说话' }).waitFor();
+      await pc.locator('.shadow-form').getByRole('button', { name: '录音' }).waitFor();
       assert.equal(await pc.getByRole('region', { name: '个人信息' }).count(), 0);
       await pc.goBack();
       await pc.getByRole('region', { name: '个人信息' }).waitFor();
@@ -441,7 +450,6 @@ test(
     await pc.unroute('**/shadow/send', holdSend);
     assert.equal(requestKeys.length, 1, '第一条消息在切页/返回中仅发送一次');
     assert.ok(requestKeys[0]);
-    assert.match(JSON.stringify(fixture.requests.at(-1).body.input), /深度思考/);
     assert.doesNotMatch(JSON.stringify(fixture.requests.at(-1).body.tools), /read_player_status|search_history|find_decisions/);
     assert.match(await pc.locator('.shadow-answer').innerText(), /北入口/);
     await btn(pc, '校园踏勘').click();
@@ -453,12 +461,12 @@ test(
     await btn(phone, /回到 Shadow$/).click();
     await phone.reload();
     assert.equal(await phone.getByRole('log').count(), 0);
-    await btn(summary, '查看全部待办').click();
+    await btn(phone.getByRole('banner'), '日历').click();
     await phone.getByRole('button', { name: '待处理', exact: true }).click();
     await phone.locator('.task-page').getByText('画北入口人流草图', { exact: true }).click();
     assert.equal(await phone.getByRole('dialog').locator('[name=title]').inputValue(), '画北入口人流草图');
     await btn(phone.getByRole('dialog'), '关闭').click();
-    await btn(mobileTabs, '今天').click();
+    await phone.locator('header .shadow-return').click();
     await summary.waitFor();
     assert.ok(await phone.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
     assert.ok(await phone.evaluate(()=>document.querySelector('.shadow-form').getBoundingClientRect().bottom<=innerHeight));
@@ -468,18 +476,15 @@ test(
     await phone.waitForURL(/#chat\?conversation=[^&]+$/);
     await phone.getByRole('log').getByText('画北入口人流草图', { exact: true }).waitFor();
     await capture(phone, 'Shadow-手机对话');
-    await phone.locator('.shadow-form').getByRole('button', { name: '说话' }).waitFor();
+    await phone.locator('.shadow-form').getByRole('button', { name: '录音' }).waitFor();
     assert.ok(await phone.evaluate(() => document.querySelector('.shadow-form').getBoundingClientRect().bottom <= innerHeight + 1));
     await phone.getByLabel('给 Shadow 发消息').fill('改到明天');
     await phone.getByText('当前对话没有本轮可引用的待办。').waitFor();
     assert.equal(await btn(phone, '发送并保存待办').count(), 0);
     await phone.getByLabel('给 Shadow 发消息').fill('');
 
-    await phone.getByRole('button', { name: '深度思考', pressed: true }).waitFor();
     // The source turn used notes as well as agenda. Authorize both to refer to that turn.
     await grant(phone, ['主线、待办与课表', '笔记', '历史对话']);
-    await btn(phone, '深度思考').click();
-    await phone.getByRole('button', { name: '深度思考', pressed: false }).and(phone.locator(':enabled')).waitFor();
     await btn(phone, '聊天记录').click();
     await history.getByRole('button',{name:/翻一下踏勘笔记/}).click();
     await phone.getByLabel('给 Shadow 发消息').fill('改到明天');
@@ -495,7 +500,7 @@ test(
     await btn(phone, '返回首页').click();
     await phone.waitForURL('**/#today');
     assert.equal(taskDate, tomorrow);
-    await summary.getByText('今天的待办已完成', { exact: true }).waitFor();
+    await summary.getByText('恭喜你，今日事，今日毕！', { exact: true }).waitFor();
     await pc.reload();
     await pc.getByRole('log').locator('article').last().getByRole('button', { name: /查看.*(?:修改|编辑)/ }).click();
     assert.equal(
@@ -512,9 +517,8 @@ test(
     );
     for (let after = 2; after < 22; after++) {
       await post(desktop, 'player/v1/shadow/send', {
-        text: '历史翻页校验 ' + (after + 1), conversationId: randomUUID(), after: 0,
-        mode: 'local',
-        scopes: [],
+        text: '查找笔记：历史翻页校验 ' + (after + 1), conversationId: randomUUID(), after: 0,
+        scopes: ['knowledge'],
       });
     }
     await btn(phone.getByRole('navigation'), '我的').click();

@@ -1,3 +1,4 @@
+import { verifyCourseKeys } from './course-subscriptions.mjs';
 import { verifyImageKey } from './shadow-media.mjs';
 import { verifyWhoopKey } from './whoop.mjs';
 import { verifyFeishuKey } from './feishu.mjs';
@@ -90,6 +91,7 @@ export function verifyConnectionKey(db, key, { sample = false } = {}) {
       const sql = 'SELECT id,secret' + (hasOwners ? ',owner_id' : '') + ' FROM model_providers' + (sample ? ' LIMIT 1' : '');
       for (const row of db.prepare(sql).iterate()) unseal(key, row.secret, secretScope(row.id, row.owner_id));
     }
+    if (hasTable.get('course_subscriptions')) verifyCourseKeys(db,key,sample);
     if (hasTable.get('whoop_connections')) verifyWhoopKey(db, key, sample);
     if (hasTable.get('feishu_connections')) verifyFeishuKey(db, key, sample);
     if (hasTable.get('shadow_saved_images')) verifyImageKey(db, key, sample);
@@ -202,8 +204,13 @@ function verifyArchive(dir, manifest, { checkSchema = true } = {}) {
     verifyPair(db, manifest);
     verifyConnectionKey(db, readFileSync(join(dir, 'keys.bin')));
     const users = new Set(community.users.map(user => user.id));
+    const archived = community.deletedUserIds ?? [];
+    if (!Array.isArray(archived) || archived.some(id =>
+      typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(id) || users.has(id)))
+      throw Error('已删除账号的档案索引无效。');
+    const playerIds = new Set([...users, ...archived]);
     for (const player of db.prepare('SELECT id FROM players').iterate())
-      if (!users.has(player.id)) throw Error('玩家档案缺少对应社区身份。');
+      if (!playerIds.has(player.id)) throw Error('玩家档案缺少对应社区身份。');
   } finally {
     db.close();
   }

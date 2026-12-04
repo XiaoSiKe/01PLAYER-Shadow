@@ -1,25 +1,12 @@
-.home-character, .home-checkin, .personal-check-copy {
+.home-character {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.home-character, .home-checkin {
   padding: 12px 0;
   border-bottom: 1px solid var(--line, currentColor);
 }
 .home-character .avatar-personal { width: 48px; height: 48px; }
-.home-character h2, .home-checkin h2 { margin: 0; font-size: 16px; }
-.home-character small, .home-checkin small { color: var(--muted); }
-.home-checkin > button { margin-left: auto; }
-.home-checkin { flex-wrap: wrap; }
-.home-checkin .error { flex-basis: 100%; }
-.wardrobe-preview .border-glow-inner, .wardrobe-preview .border-glow-content { text-align: center; }
-.wardrobe-preview .avatar-personal { height: 94px; width: 94px; margin: 14px auto 3px; }
-.wardrobe-preview strong { display: block; text-align: center; padding: 0 12px 16px; }
-.wardrobe-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-.wardrobe-choices legend { font-weight: 650; }
-.wardrobe-choices label { display: inline-flex; align-items: center; gap: 5px; min-height: 42px; cursor: pointer; }
-.wardrobe-choices input { accent-color: var(--ink); }
+.home-character h2 { margin: 0; font-size: 16px; }
 .knowledge-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 .knowledge-source, .knowledge-preview { overflow-wrap: anywhere; }
 .knowledge-preview { padding-left: 1.15em; }

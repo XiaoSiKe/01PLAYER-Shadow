@@ -62,7 +62,7 @@ const server = http.createServer(
           res.end();
           return;
         }
-        if (path === '/player') {
+        if (path === '/' || path === '/player') {
           res.writeHead(302, { Location: '/player/' });
           res.end();
           return;

@@ -1,4 +1,5 @@
-dialog.voice-recording {
+dialog.voice-recording,
+.voice-recording--hold {
   --voice-feather: clamp(40px, 8dvh, 80px);
   position: fixed;
   inset: auto 0 0;
@@ -16,12 +17,17 @@ dialog.voice-recording {
   background: transparent;
   color: var(--ink);
 }
-.voice-recording[open] {
+.voice-recording[open],
+.voice-recording--hold {
   display: grid;
   grid-template-columns: minmax(0, 34rem);
   grid-template-rows: auto minmax(0, 1fr) auto;
   justify-content: center;
   gap: var(--space-3);
+}
+.voice-recording--hold {
+  z-index: 12;
+  pointer-events: none;
 }
 .voice-recording::backdrop { background: rgb(0 0 0 / 7%); }
 .voice-recording::before {
@@ -86,7 +92,7 @@ dialog.voice-recording {
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: var(--ink);
   color: var(--paper);
 }
@@ -124,20 +130,31 @@ dialog.voice-recording {
 .voice-actions .button {
   min-height: var(--control-h-lg);
   padding-inline: var(--space-5);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
 }
 .voice-actions .primary { min-width: min(38vw, 152px); }
-.voice-actions .button.text { padding-inline: var(--space-3); color: var(--secondary); }
+.voice-actions .voice-action-icon { width: var(--control-h-lg); height: var(--control-h-lg); min-width: 0; padding: 0; }
+.voice-send-icon svg { transform: rotate(-90deg); }
 .voice-actions:has(> :nth-child(3)) { gap: var(--space-2); }
-.voice-stop-icon {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: currentColor;
+.voice-hold-hint {
+  display: flex;
+  min-height: var(--control-h-lg);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--secondary);
+  font-size: var(--fs-subhead);
+}
+.voice-hold-hint svg { transform: rotate(180deg); }
+.voice-hold-hint strong { color: var(--ink); }
+.voice-recording--hold[data-cancel='true'] .voice-meter-mic {
+  background: var(--sheet);
+  color: var(--ink);
+  outline: 1px solid var(--ink);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .voice-recording[open]::before { animation: voice-fade-in 200ms ease-out both; }
-  .voice-recording[open] > * { animation: voice-panel-in 220ms var(--ease-out) both; }
+  .voice-recording:is([open], .voice-recording--hold)::before { animation: voice-fade-in 200ms ease-out both; }
+  .voice-recording:is([open], .voice-recording--hold) > * { animation: voice-panel-in 220ms var(--ease-out) both; }
 }
 @keyframes voice-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes voice-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -145,8 +162,8 @@ dialog.voice-recording {
   .voice-wing { visibility: hidden; }
 }
 @media (max-height: 520px) {
-  dialog.voice-recording { padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom)); }
-  .voice-recording[open], .voice-stage { gap: var(--space-2); }
+  .voice-recording { padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom)); }
+  .voice-recording:is([open], .voice-recording--hold), .voice-stage { gap: var(--space-2); }
   .voice-meter-mic { width: 40px; height: 40px; }
   .voice-signal-caption { margin-top: 0; }
   .voice-transcript { font-size: var(--fs-headline); }

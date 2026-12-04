@@ -1,16 +1,19 @@
+import CourseSubscriptions from './CourseSubscriptions';
+import { dateLabel } from './calendar-labels';
 import { recordedMetrics } from './metrics';
 import ChoiceSelect from './ChoiceSelect';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Empty, fmt, Panel, Row } from './kit';
 import { newKey, playerPath, request, sessionVersion } from './api';
 import { name } from './specs';
-export function FileImport({ kind, write, onDone, zone }) {
+export function FileImport({ kind, write, onDone, zone, login }) {
   const course = kind === 'ics',
     [file, setFile] = useState(null),
     [source, setSource] = useState(''),
     [result, show] = useState(null),
     [error, setError] = useState(''),
     [working, busy] = useState(false);
+  const [method, setMethod] = useState('');
   const key = useRef(''),
     picker = useRef(null);
   const [matches, choose] = useState({});
@@ -47,6 +50,7 @@ export function FileImport({ kind, write, onDone, zone }) {
       if (commit) {
         show(null);
         setFile(null);
+        setMethod('');
         choose({});
         if (picker.current) picker.current.value = '';
         await onDone(
@@ -70,32 +74,44 @@ export function FileImport({ kind, write, onDone, zone }) {
       busy(false);
     }
   }
+  const fileInput = <input
+    ref={picker}
+    type="file"
+    hidden={course}
+    aria-label={course ? 'ICS 课表文件' : undefined}
+    accept={course ? '.ics,text/calendar' : '.csv,text/csv'}
+    disabled={working}
+    onChange={(e) => {
+      const f = e.target.files[0];
+      if (course && f) setMethod('file');
+      setFile(f || null);
+      setVisible(30);
+      setSource(f?.name || '');
+      choose({});
+      show(null);
+      setError('');
+      key.current = newKey();
+    }}
+  />;
   return (
     <div>
       <p className="hint">
         {course
-          ? '选择学校导出的 ICS，预览课程时间和教室后确认。'
+          ? '可导入 ICS 课表文件，或通过日历链接订阅。订阅后每小时自动同步一次。'
           : '从 Hevy 导出训练 CSV。系统会核对已有记录，让你确认可能重复的训练。'}
       </p>
-      <label className="community-field field">
-        <span>{course ? 'ICS 课表文件' : 'Hevy 训练 CSV'}</span>
-        <input
-          ref={picker}
-          type="file"
-          accept={course ? '.ics,text/calendar' : '.csv,text/csv'}
-          disabled={working}
-          onChange={(e) => {
-            const f = e.target.files[0];
-            setFile(f || null);
-            setVisible(30);
-            setSource(f?.name || '');
-            choose({});
-            show(null);
-            setError('');
-            key.current = newKey();
-          }}
-        />
-      </label>
+      {course ? <>
+        {fileInput}
+        {!method ? <Button kind="primary" onClick={login || (()=>setMethod('choose'))}>导入课表</Button> :
+          <div className="actions">
+            <Button disabled={working} onClick={()=>picker.current.click()}>{file ? '重新选择文件' : '选择 ICS 文件'}</Button>
+            <Button disabled={working} onClick={()=>{
+              setMethod('link'); setFile(null); show(null); setError('');
+              if (picker.current) picker.current.value = '';
+            }}>订阅链接</Button>
+          </div>}
+        {method === 'link' && <CourseSubscriptions write={write} onDone={onDone} zone={zone}/>}
+      </> : <label className="community-field field"><span>Hevy 训练 CSV</span>{fileInput}</label>}
       {course && file && (
         <label className="community-field field">
           <span>课表来源名</span>
@@ -128,7 +144,7 @@ export function FileImport({ kind, write, onDone, zone }) {
                           .filter(Boolean)
                           .join(' · ')
                       : [
-                          v.localDate,
+                          dateLabel(v.localDate,true),
                           v.setCount + ' 组',
                           {
                             new: '新增',
@@ -205,13 +221,13 @@ export function FileImport({ kind, write, onDone, zone }) {
           {error}
         </p>
       )}
-      <Button
+      {(!course || file) && <Button
         disabled={!file || working}
         kind="primary"
         onClick={() => submit(!!result)}
       >
         {working ? '处理中…' : result ? '确认导入' : '预览文件'}
-      </Button>
+      </Button>}
     </div>
   );
 }
@@ -262,7 +278,7 @@ export function Timeline({ state, open, command }) {
         <div className="receipt" key={x.mergeId + x.keepId}>
           <strong>可能是同一场训练</strong>
           <p>
-            {x.localDate} · {x.keepTitle} / {x.mergeTitle}
+            {dateLabel(x.localDate,true)} · {x.keepTitle} / {x.mergeTitle}
           </p>
           <div className="actions">
             <Button
@@ -295,7 +311,7 @@ export function Timeline({ state, open, command }) {
           <Panel
             key={r.id}
             label={r.title}
-            detail={[r.localDate, name(r.period), name(r.kind)]
+            detail={[dateLabel(r.localDate,true), name(r.period), name(r.kind)]
               .filter(Boolean)
               .join(' · ')}
           >

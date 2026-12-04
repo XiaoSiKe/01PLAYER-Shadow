@@ -28,6 +28,6 @@ export default defineConfig({
   }],
   resolve: {
     alias: { '@official': officialSource },
-    dedupe: ['react', 'react-dom', 'ogl'],
+    dedupe: ['react', 'react-dom'],
   },
 });

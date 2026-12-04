@@ -1,3 +1,4 @@
+import { calendarText, deadlineLabel } from './calendar-labels';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import ShadowAttachments from './ShadowAttachments';
 import ChoiceSelect from './ChoiceSelect';
@@ -5,8 +6,10 @@ import {AddRhythmObservation,rhythmVoiceText} from './RhythmObservation';
 import {hasFeishuExcerpt} from '../shared/feishu-excerpt';
 import ShadowWordmark from '@official/components/ShadowWordmark';
 import { Icon } from './icons';
+import { enableFocusAlarmSound, PinnedFocus } from './Focus';
 import { Modal } from './kit';
 import { taskDueDate } from '../shared/task-date';
+import { parseFocusStart } from '../shared/focus-command';
 import { day, newKey, playerPath, request } from './api';
 import TaskBatch from './TaskBatch';
 import SpatialCoach from './SpatialCoach';
@@ -14,8 +17,10 @@ import { BackgroundPlans, PlanEvidence, PlanFields } from './ShadowPlan';
 import { explicitTaskWrite, isScheduleTask, parseTaskCommand } from '../shared/shadow-task';
 import { externalCommand, shadowDefaults } from '../shared/shadow-preferences';
 import { attachVoice, draftVoiceSource, editDraft, messageLimit, sentDraft, splitDraft, taskWordCorrection } from './voice-draft';
+import VoiceRecordingPanel from './VoiceRecordingPanel';
+import { useShadowVoice } from './useShadowVoice';
 import './shadow.css';
-import './shadow-thinking.css';
+import './shadow-message.css';
 
 const ShadowAnswer = lazy(() => import('./ShadowAnswer').catch(() => ({
   default: ({ text }) => <p>{text}</p>,
@@ -27,17 +32,6 @@ const categories = [
   ['decisions', '决定'],
   ['wellbeing', '健康、生活费与专注'],
 ];
-const stages = {
-  load_skill: '正在加载技能方法…',
-  web_search: '正在检索公开网页…',
-  docs_search: '正在查询微软文档…',
-  search_history: '正在回看历史对话…',
-  read_player_status: '正在读取状态与专注记录…',
-  read_agenda: '正在核对待办与课表…',
-  search_notes: '正在查找个人笔记…',
-  find_decisions: '正在回看决定…',
-  prepare_task: '正在整理待办…',
-};
 function hasTaskReceipt(turn) {
   return Boolean(turn?.attachments.task?.id || turn?.attachments.taskBatch?.saved?.length);
 }
@@ -47,32 +41,105 @@ function receiptUpdate(turn, previous) {
   return { receiptEvent: { seq: turn.seq } };
 }
 
-function Processing({ text, stop, task }) {
-  const status = <span className="shadow-processing-label" role="status"><i aria-hidden="true" />{text}</span>;
-  return <div className={'shadow-processing' + (task ? ' shadow-processing-task' : '')}>
-    {task ? <div className="shadow-pending-fields">
-      {status}
-      <strong>{task.title}</strong>
-      <small><time dateTime={task.dueDate}>{task.dueDate}</time> 到期</small>
-    </div> : status}
+function Processing({ text, stop, action, inReply = false }) {
+  return <div className={'shadow-processing' + (inReply ? ' shadow-processing-turn' : '')}>
+    <div className="shadow-pending-fields">
+      <span className="shadow-processing-label" role="status"><span className="shadow-status-mark" aria-hidden="true" />{text}</span>
+      {action && <strong>{action.title}</strong>}
+      {action?.dueDate && <small><time dateTime={action.dueDate}>{deadlineLabel(action.dueDate)}</time></small>}
+      {action?.minutes && <small>专注 {action.minutes} 分钟</small>}
+    </div>
     {stop && <button type="button" className="text-action" onClick={stop}>停止</button>}
   </div>;
 }
 
-const localAccess = { scopes: ['agenda', 'knowledge', 'decisions'], history: true, memory: true };
+const directAccess = { scopes: ['agenda', 'knowledge', 'decisions'], history: true, memory: true };
 const modelAccess = { scopes: [], memory: false };
 
 export default function Shadow(props) {
   const [grants, setGrants] = useState({});
-  const [local, setLocal] = useState(false);
-  return <ShadowChat key={props.conversationId || 'new'} {...props} grants={grants} setGrants={setGrants}
-    local={local} setLocal={setLocal} />;
+  return <ShadowChat key={props.conversationId || 'new'} {...props} grants={grants} setGrants={setGrants} />;
+}
+
+function ShadowComposer({
+  chat, field, owner, ready, voiceDisabled, getDraft, receiveVoice, setText, sendKey, sendLabel,
+  hasText, attachmentsOpen, addAttachment, submit, returnFromChat, chatBackLabel,
+}) {
+  const { text, pending, busy } = chat;
+  const editSelection = useRef(null);
+  const recordingDisabled = voiceDisabled || Boolean(busy || chat.voiceAddition || !ready);
+  const voice = useShadowVoice({ owner: owner || 'guest', disabled: recordingDisabled, getDraft, onText: receiveVoice,
+    onSendGesture: owner ? enableFocusAlarmSound : undefined });
+  useLayoutEffect(() => {
+    const input = field.current;
+    const fit = () => {
+      input.style.height = 'auto';
+      input.style.height = input.scrollHeight + 'px';
+    };
+    fit();
+    let width = input.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (input.clientWidth !== width) { width = input.clientWidth; fit(); }
+    });
+    observer.observe(input);
+    return () => observer.disconnect();
+  }, [field, text, pending]);
+  useEffect(() => {
+    const textarea = field.current;
+    if (!textarea) return;
+    const beforeEdit = event => { editSelection.current = {range:[textarea.selectionStart, textarea.selectionEnd],type:event.inputType}; };
+    textarea.addEventListener('beforeinput', beforeEdit);
+    return () => textarea.removeEventListener('beforeinput', beforeEdit);
+  }, [field]);
+  return <>
+    <form className="shadow-form" onSubmit={e => { e.preventDefault(); if (!voice.panel) void submit(); }}>
+      {returnFromChat && <button type="button" className="shadow-input-button" aria-label={chatBackLabel} onClick={returnFromChat}><Icon name="back"/></button>}
+      <button className="shadow-input-button" type="button" aria-label="添加附件" title="添加附件"
+        aria-haspopup="dialog" aria-expanded={attachmentsOpen} disabled={!!busy || !!voice.panel} onClick={addAttachment}>
+        <Icon name="compose-add" />
+      </button>
+      <label className="shadow-compose">
+        <textarea
+          aria-label="给 Shadow 发消息"
+          ref={field}
+          rows={1}
+          value={pending ? '' : text}
+          disabled={!!busy}
+          readOnly={Boolean(voice.panel)}
+          placeholder="点击输入或按住说话"
+          data-voice-hold={!hasText && !recordingDisabled ? '' : undefined}
+          {...(!hasText && !recordingDisabled ? voice.fieldEvents : {})}
+          onChange={(e) => {
+            setText(e.target.value, editSelection.current?.range ?? null, editSelection.current?.type || e.nativeEvent.inputType || 'unknown');
+            editSelection.current = null;
+          }}
+          onKeyDown={(e) => {
+            if (
+              e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing &&
+              e.nativeEvent.keyCode !== 229 && (sendKey === 'enter' || e.metaKey || e.ctrlKey)
+            ) {
+              e.preventDefault();
+              if (!busy && hasText) e.currentTarget.form.requestSubmit();
+            }
+          }}
+        />
+      </label>
+      {hasText ? <button type="submit" className="shadow-input-button shadow-send"
+        aria-label={sendLabel} title={sendLabel} disabled={!!busy || !!voice.panel || !ready || text.length > messageLimit}>
+        <Icon name="arrow" />
+      </button> : <button type="button" className="shadow-input-button" aria-label="录音" title="录音"
+        aria-haspopup="dialog" disabled={recordingDisabled} onClick={voice.start}>
+        <Icon name="shadow-voice" size={22} />
+      </button>}
+    </form>
+    {voice.panel && <VoiceRecordingPanel {...voice.panel} />}
+  </>;
 }
 
 function ShadowChat({
-  compact = false, conversation = false, conversationId, desk, enterChat, voiceSlot,
-  preferences = shadowDefaults, timezone, session, config = {}, login, open, go, write, reload,
-  contextPrompt, consumePrompt, grants, setGrants, local, setLocal,
+  compact = false, conversation = false, conversationId, desk, enterChat, voiceDisabled,
+  preferences = shadowDefaults, timezone, session, config = {}, focus, login, open, go, write, reload,
+  contextPrompt, consumePrompt, grants, setGrants, returnFromChat, chatBackLabel,
 }) {
   const id = conversation ? conversationId : null;
   const chat = useSyncExternalStore(desk.subscribe, () => desk.get(id));
@@ -89,12 +156,11 @@ function ShadowChat({
     return () => clearTimeout(timer);
   }, [chat.receiptEvent]);
   const wordCorrection = !pending && taskWordCorrection(chat);
-  const editSelection = useRef(null);
   function setText(value, selection, inputType) {
     const draft = desk.get(id);
     desk.update(id, editDraft(draft, value, selection === undefined ? [0, draft.text.length] : selection, inputType));
   }
-  const setError = value => desk.update(id, { error: value });
+  const setError = (value, modelSetup = false) => desk.update(id, { error: value, modelSetup });
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -110,8 +176,6 @@ function ShadowChat({
       document.documentElement.style.removeProperty('--shadow-viewport');
     };
   }, []);
-  const [chosenThinking, setChosenThinking] = useState(null);
-  const [savingThinking, setSavingThinking] = useState(false);
   const [attachmentsOpen, setAttachmentsOpen] = useState(false), [source, setSource] = useState(null);
   const [permissions,setPermissions] = useState(false);
   const [imageView,setImageView] = useState(null);
@@ -132,60 +196,39 @@ function ShadowChat({
     if (chat.entryAction === 'coach') setCoachOpen(true);
     desk.update(id,{entryAction:null});
   }, [conversation,chat.entryAction,desk,id]);
-  useEffect(() => {
-    const textarea = field.current;
-    if (!textarea) return;
-    const beforeEdit = event => { editSelection.current = {range:[textarea.selectionStart, textarea.selectionEnd],type:event.inputType}; };
-    textarea.addEventListener('beforeinput', beforeEdit);
-    return () => textarea.removeEventListener('beforeinput', beforeEdit);
-  }, []);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     desk.visit(id);
     return () => { mounted.current = false; };
   }, [desk, id]);
-  const owner = session?.id,
-    mode = config.aiConfigured && !local ? 'model' : 'local';
-  const accessKey = JSON.stringify([owner, mode, mode === 'model' && config.providerRevision]);
-  const defaults = mode === 'model' ? modelAccess : localAccess;
+  const owner = session?.id;
+  const hasModel = Boolean(config.aiConfigured);
+  const accessKey = JSON.stringify([owner, hasModel && config.providerRevision]);
+  const defaults = hasModel ? modelAccess : directAccess;
   const { scopes: scope, history: useHistory, memory: useMemory } = grants[accessKey] || defaults;
   function updateAccess(patch) {
     setGrants((all) => ({ ...all, [accessKey]: { ...(all[accessKey] || defaults), ...patch } }));
   }
-  const thinking = chosenThinking || preferences.thinking || shadowDefaults.thinking;
   const hasText = Boolean(!pending && (text.trim() || chat.media));
-  async function changeThinking(value) {
-    if (savingThinking) return;
-    setChosenThinking(value);
-    if (!owner) return;
-    setSavingThinking(true);
-    setError('');
-    try {
-      await write('shadow/preferences', { revision: preferences.revision, patch: { thinking: value } });
-      await reload();
-    } catch (e) {
-      if (!e.sessionChanged && e.status !== 401) setError(e.message);
-    } finally {
-      setChosenThinking(null);
-      setSavingThinking(false);
-    }
-  }
   const research = !chat.media && externalCommand(text);
   const historyEnabled = preferences.history && useHistory !== false;
   const taskCommand = parseTaskCommand(text);
-  const reschedule = taskCommand?.kind === 'reschedule';
   const lastTaskTurn = turns.findLast(turn => turn.attachments.task);
   const selected = lastTaskTurn?.attachments;
-  const matchingModel = mode !== 'model' || useHistory === true || (lastTaskTurn?.mode === 'model' &&
+  const matchingModel = !hasModel || useHistory === true || (lastTaskTurn?.mode === 'model' &&
     selected?.providerRevision === config.providerRevision);
   const canReferToTask = historyEnabled && scope.includes('agenda') && (selected ? matchingModel &&
     (selected.scopes || []).every(s => scope.includes(s)) &&
     (!selected.memoryVersion || (preferences.memoryEnabled && Boolean(preferences.memory) && useMemory)) : !!chat.before);
   const displayDay = day(timezone);
-  const privateExcerpt=hasFeishuExcerpt(text,chat.feishuExcerpt);
-  const allowWrite = !chat.media && !privateExcerpt && !text.trimStart().startsWith('/') && scope.includes('agenda') && (!reschedule || canReferToTask) &&
-    explicitTaskWrite(text, mode, taskCommand) && taskDueDate(taskCommand, displayDay) !== null;
+  function canSaveTask(draft, intent, privateExcerpt) {
+    return !draft.media && !privateExcerpt && !draft.whoopRefs?.length && !draft.text.trimStart().startsWith('/') &&
+      (!draft.taskRef || scope.includes('agenda')) && explicitTaskWrite(draft.text, hasModel ? 'model' : 'local', intent) &&
+      taskDueDate(intent, displayDay) !== null;
+  }
+  const privateExcerpt = hasFeishuExcerpt(text, chat.feishuExcerpt);
+  const allowWrite = canSaveTask(chat, taskCommand, privateExcerpt);
   const sendLabel = allowWrite ? '发送并保存待办' : '发送';
   const sync = useCallback(async (before = null) => {
     if (!owner || !id) return;
@@ -218,7 +261,7 @@ function ShadowChat({
     desk.update(id, {
       turns: before ? [...data.turns.filter(turn => turn.seq < current.turns[0].seq), ...current.turns] : [...prefix, ...data.turns],
       ready: true, newConversation: false, before: prefix.length ? current.before : data.before,
-      ...(applied && { ...receiptUpdate(applied, current), pending: '', pendingTask: null, attempt: null, taskRef:null, ...sentDraft(current), error: '' }),
+      ...(applied && { ...receiptUpdate(applied, current), pending: '', pendingAction: null, attempt: null, taskRef:null, ...sentDraft(current), error: '' }),
     });
   }, [owner, id, desk]);
   useEffect(() => {
@@ -243,6 +286,12 @@ function ShadowChat({
   useEffect(() => {
     if (contextPrompt) {
       if (contextPrompt.task) desk.update(id,{taskRef:contextPrompt.task});
+      else if (contextPrompt.prompt) {
+        const draft = desk.get(id);
+        const joined = [draft.text, contextPrompt.prompt].filter(Boolean).join('\n\n');
+        if (joined.length > messageLimit) setError('草稿剩余字数不足，请先完成当前草稿。');
+        else setText(joined, [draft.text.length, draft.text.length], 'insertFromPaste');
+      }
       else if (contextPrompt.appendText) {
         const current=desk.get(id), joined=[current.text,contextPrompt.appendText].filter(Boolean).join('\n\n');
         if(joined.length>messageLimit) setError('草稿已发生变化，剩余字数不足。可从数据连接重新选一段。');
@@ -256,6 +305,7 @@ function ShadowChat({
       consumePrompt();
     }
   }, [contextPrompt]);
+  const latestTimerActive = Boolean(focus?.active && turns.at(-1)?.attachments.focus?.id === focus.active.id);
   useLayoutEffect(() => {
     if (!log.current) return;
     if (prepend.current) {
@@ -263,10 +313,14 @@ function ShadowChat({
       prepend.current = null;
     } else {
       const end = (turns.at(-1)?.seq || 0) + ':' + (pending || '');
-      if (end !== lastScroll.current) log.current.scrollTop = log.current.scrollHeight;
+      // The state refresh can attach the running clock just after the reply was painted.
+      const timer = latestTimerActive && log.current.querySelector('.pinned-focus');
+      const distanceToEnd = log.current.scrollHeight - log.current.clientHeight - log.current.scrollTop;
+      if (end !== lastScroll.current || (timer && distanceToEnd <= timer.offsetHeight + 32))
+        log.current.scrollTop = log.current.scrollHeight;
       lastScroll.current = end;
     }
-  }, [turns, pending]);
+  }, [turns, pending, latestTimerActive]);
   async function act(label, fn) {
     if (desk.get(id).busy) return;
     desk.update(id, { busy: label, error: '' });
@@ -278,13 +332,49 @@ function ShadowChat({
       desk.update(id, { busy: '' });
     }
   }
-  async function send(e) {
-    e.preventDefault();
+  function receiveVoice({ text: spoken, original, notice, source, sourceOffset, send }) {
+    const draft = desk.get(id);
+    if (draft.text !== original || draft.busy || draft.media) {
+      desk.update(id, { voiceAddition: { text: spoken, source, sourceOffset }, voiceNotice: '草稿已有更新，请核对要追加的录音文字。' });
+      return;
+    }
+    const recorded = attachVoice(draft, spoken, source, sourceOffset);
+    const research = externalCommand(recorded.text);
+    desk.update(id, { ...recorded, voiceNotice: notice || (research ? '请核对外部检索词后发送。' : '') });
+    if (send && owner && !notice && !research && (!taskWordCorrection(recorded) ||
+        canSaveTask({ ...draft, ...recorded }, parseTaskCommand(recorded.text), hasFeishuExcerpt(recorded.text, draft.feishuExcerpt))) &&
+        recorded.text.length <= messageLimit) void submitMessage(true);
+  }
+  useEffect(() => {
+    const recording = chat.entryVoice;
+    if (conversation && recording && desk.get(id).entryVoice === recording) {
+      desk.update(id, { entryVoice:null });
+      receiveVoice(recording);
+    }
+  }, [conversation, chat.entryVoice, desk, id]);
+
+  async function refreshAfterTurn(target, turn) {
+    const item = hasTaskReceipt(turn) ? '待办' : turn.attachments.focus?.id ? '专注' : null;
+    if (!item) return;
+    desk.update(target, { busy: item === '待办' ? '正在刷新待办清单…' : '正在同步专注计时…' });
+    try { await reload(turn.attachments.traceId); }
+    catch (error) {
+      if (!error.sessionChanged && error.status !== 401) desk.update(target, {
+        refreshTrace: turn.attachments.traceId, error: item + '已保存，暂时无法刷新。',
+      });
+    }
+  }
+  async function submitMessage(fromRecording = false) {
     if (!owner) return login();
     const current = desk.get(id);
+    if (!fromRecording && /专注|番茄钟/u.test(current.text)) enableFocusAlarmSound();
     if (current.busy || (!current.text.trim() && !current.media) || current.text.length > messageLimit || !ready) return;
-    if (current.media && mode !== 'model') { setError('请先选择可处理附件的模型。'); return; }
+    if (current.media && !hasModel) { setError('请先选择可处理附件的模型。', true); return; }
     if (current.taskRef && !scope.includes('agenda')) {setError('请在「对话设置」中授权读取待办，或移除引用。'); return;}
+    const intent = parseTaskCommand(current.text);
+    const reschedule = intent?.kind === 'reschedule';
+    const privateExcerpt = hasFeishuExcerpt(current.text, current.feishuExcerpt);
+    const allowWrite = canSaveTask(current, intent, privateExcerpt);
     const target = id || newKey();
     const body = {
       conversationId: target, text: current.text.trim() || (current.media?.kind === 'image' ? '请描述这张图片。' : '请总结这段文件内容。'), scopes: scope, ...draftVoiceSource(current),
@@ -294,24 +384,23 @@ function ShadowChat({
       ...(current.taskRef && {taskId:current.taskRef.id}),
       ...(allowWrite && {displayZone:timezone,displayDay}),
       ...(preferences.history ? (useHistory !== undefined && { useHistory }) : { useHistory: false }),
-      useMemory: preferences.memoryEnabled && useMemory, allowWrite, mode, thinking,
-      ...(reschedule && selected && !current.taskRef && !taskCommand.targetTitle && { referenceSeq: lastTaskTurn.seq }),
-      ...(mode === 'model' && { providerRevision: config.providerRevision }),
-      after: turns.at(-1)?.seq || 0,
+      useMemory: preferences.memoryEnabled && useMemory, allowWrite,
+      ...(reschedule && selected && !current.taskRef && !intent.targetTitle && { referenceSeq: lastTaskTurn.seq }),
+      ...(hasModel && { providerRevision: config.providerRevision }),
+      after: current.turns.at(-1)?.seq || 0,
     };
     const signature = JSON.stringify(body);
     const attempt = current.attempt?.signature === signature ? current.attempt : { signature, key: newKey() };
     const controller = new AbortController();
     // Freeze the same reviewed title and local date the player authorized in this submission.
-    const pendingTask = body.allowWrite && current.text === text && taskCommand.kind === 'create'
-      ? { title: taskCommand.title, dueDate: taskDueDate(taskCommand, body.displayDay) } : null;
+    const pendingAction = allowWrite
+      ? { title: intent.title, dueDate: taskDueDate(intent, body.displayDay) }
+      : !current.media && !privateExcerpt ? parseFocusStart(body.text) : null;
     desk.update(target, {
       ...(!id && { newConversation: true, ready: true, title: body.text, updatedAt: new Date().toISOString() }),
-      readRequest: null, attempt, controller, pending: body.text, pendingTask, text: current.text, voiceRemainder: current.voiceRemainder,
+      readRequest: null, attempt, controller, pending: body.text, pendingAction, text: current.text, voiceRemainder: current.voiceRemainder,
       voiceOrigin: current.voiceOrigin, voiceReviewed: current.voiceReviewed, media:current.media, taskRef:current.taskRef, feishuExcerpt:privateExcerpt, whoopRefs:current.whoopRefs || [],
-      error: '', refreshTrace: null, busy: allowWrite ? (mode === 'model' ? 'Shadow 正在理解待办…' : '正在提交待办…') :
-        scope.includes('agenda') && /待办|任务清单/u.test(body.text) ? '正在核对待办…' :
-        mode === 'model' ? 'Shadow 正在处理…' : '正在读取档案…',
+      error: '', modelSetup: false, refreshTrace: null, busy: pendingAction ? '正在创建' : '正在生成',
     });
     if (!id) {
       desk.update(null, { ...sentDraft({}), taskRef:null, feishuExcerpt:false, whoopRefs:[], error: '' });
@@ -320,24 +409,16 @@ function ShadowChat({
     try {
       const { turn } = await write('shadow/send', body, attempt.key, {
         signal: controller.signal,
-        onProgress: tool => desk.update(target, { busy: stages[tool] || 'Shadow 正在处理…' }),
+        onProgress: tool => desk.update(target, { busy: allowWrite && tool === 'prepare_task' ? '正在创建' : '正在生成' }),
       });
       const previous = desk.get(target);
       desk.update(target, {
         ...receiptUpdate(turn, previous), controller: null,
         turns: [...previous.turns.filter(t => t.seq < turn.seq), turn],
         newConversation: false, ready: true, readRequest: null,
-        pending: '', pendingTask: null, attempt: null, taskRef:null, ...sentDraft(previous), error: '',
+        pending: '', pendingAction: null, attempt: null, taskRef:null, ...sentDraft(previous), error: '',
       });
-      if (hasTaskReceipt(turn)) {
-        desk.update(target, { busy: '正在刷新待办清单…' });
-        try { await reload(turn.attachments.traceId); }
-        catch (error) {
-          if (!error.sessionChanged && error.status !== 401) desk.update(target, {
-            refreshTrace: turn.attachments.traceId, error: '待办已保存，暂时无法刷新。',
-          });
-        }
-      }
+      await refreshAfterTurn(target, turn);
     } catch (err) {
       if (!err.pageLeaving && !err.sessionChanged && err.status !== 401) {
         // A lost response may already have committed. Reconcile only this conversation.
@@ -348,26 +429,20 @@ function ShadowChat({
           const saved = data.turns.find(turn => turn.requestKey === attempt.key);
           desk.update(target, {
             turns: data.turns, before: data.before, ready: true, newConversation: false,
-            ...(saved && { ...receiptUpdate(saved, desk.get(target)), pending: '', pendingTask: null, taskRef:null, ...sentDraft(desk.get(target)), attempt: null }),
+            ...(saved && { ...receiptUpdate(saved, desk.get(target)), pending: '', pendingAction: null, taskRef:null, ...sentDraft(desk.get(target)), attempt: null }),
           });
           if (saved) {
-            if (hasTaskReceipt(saved)) {
-              try { await reload(saved.attachments.traceId); }
-              catch (error) {
-                if (!error.sessionChanged && error.status !== 401) desk.update(target, {
-                  refreshTrace: saved.attachments.traceId, error: '待办已保存，暂时无法刷新。',
-                });
-              }
-            }
+            await refreshAfterTurn(target, saved);
             return;
           }
         } catch { /* The same idempotency key is kept for a retry. */ }
         desk.update(target, {
           error: controller.signal.aborted ? '已停止等待。可重新发送这段原话，核对本轮结果。' : err.message || '连接中断，请重试。',
+          modelSetup: err.reason === 'model_required',
         });
       }
     } finally {
-      desk.update(target, { busy: '', pending: '', pendingTask: null, controller: null });
+      desk.update(target, { busy: '', pending: '', pendingAction: null, controller: null });
     }
   }
   function openSource(item) {
@@ -451,16 +526,14 @@ function ShadowChat({
                     if (mounted.current) setImageView(result);
                   })}>查看图片</button>}
                 </div>}
-                {rhythmVoiceText(t) &&
-                  <button type="button" className="text-action" onClick={()=>setObservationTurn(t)}>选取作息观察</button>}
                   {!(t.attachments.task && t.attachments.taskReceiptOnly) && <div className="shadow-answer">
-                    <small>
-                      {t.mode === 'local' ? (t.attachments.sources?.some(s=>s.kind==='web') ? 'Shadow · 联网检索' : 'Shadow · 档案模式') : 'Shadow'}
-                    </small>
-                    {t.mode === 'model' ? <Suspense fallback={<p>{t.answer}</p>}>
+                    {!!t.attachments.usedSkills?.length && <small>已使用技能：{t.attachments.usedSkills.join('、')}</small>}
+                    {t.mode === 'model' && !t.attachments.focus ? <Suspense fallback={<p>{t.answer}</p>}>
                       <ShadowAnswer text={t.answer} />
                     </Suspense> : <p>{t.answer}</p>}
                   </div>}
+                  {focus?.active && t.attachments.focus?.id === focus.active.id &&
+                    <PinnedFocus focus={focus} />}
                   {!!t.attachments.sources?.length && (
                     <div className="shadow-sources" aria-label="本轮查阅">
                       <small>本轮查阅</small>
@@ -493,9 +566,9 @@ function ShadowChat({
                   {t.attachments.taskCandidates?.map(task=><button type="button" disabled={!!busy} key={task.id} onClick={()=>{
                     desk.update(id,{taskRef:task,text:t.prompt,voiceOrigin:null,voiceReviewed:false});
                     field.current?.focus();
-                  }}>{task.title} · {task.dueDate || '未定日期'} · {task.goalTitle || '无主线'}</button>)}
+                  }}>{task.title} · {calendarText(task.dueDate) || '未定日期'} · {task.goalTitle || '无主线'}</button>)}
                   {t.attachments.taskAction==='reschedule' && t.attachments.proposal &&
-                    <p>{t.attachments.previousDueDate || '未定日期'} → {t.attachments.proposal?.dueDate}</p>}
+                    <p>{calendarText(t.attachments.previousDueDate) || '未定日期'} → {calendarText(t.attachments.proposal?.dueDate)}</p>}
                   {t.attachments.scheduleSource && !t.attachments.scheduleSource.revoked &&
                     <button type="button" onClick={() => setSourceEdit({seq:t.seq, version:t.attachments.scheduleSource.version, text:t.prompt})}>原文与授权</button>}
                   {t.attachments.schedule && <div className="shadow-scheduled-result">
@@ -524,10 +597,11 @@ function ShadowChat({
                       {t.attachments.task ? (
                         <button
                           className="shadow-open-receipt"
+                          aria-label="查看 / 修改" title="查看 / 修改"
                           onClick={() => editTask(t.attachments.task.id)}
                           type="button"
                         >
-                          查看 / 修改
+                          <Icon name="chevron" size={16} />
                         </button>
                       ) : (
                         <button
@@ -544,7 +618,7 @@ function ShadowChat({
             ))}
             {pending && <div className="shadow-submission" aria-live="off">
               <p className="shadow-user shadow-pending">{pending}</p>
-              {busy && <Processing text={busy} task={chat.pendingTask} stop={chat.controller && (() => chat.controller.abort())} />}
+              {busy && <Processing text={busy} action={chat.pendingAction} inReply stop={chat.controller && (() => chat.controller.abort())} />}
             </div>}
           </div>
         )}
@@ -573,50 +647,36 @@ function ShadowChat({
                     {name}
                   </label>
                 ))}
-                {mode === 'model' ? <label>历史对话
+                <label>历史对话
                   <ChoiceSelect aria-label="历史对话" disabled={!preferences.history} value={!historyEnabled ? 'off' : useHistory ? 'all' : 'model'}
                     onChange={e => updateAccess({ history: e.target.value === 'model' ? undefined : e.target.value === 'all' })}>
                     <option value="model">仅当前模型的本段对话</option>
                     <option value="all">本段已授权的全部记录</option>
                     <option value="off">关闭</option>
                   </ChoiceSelect>
-                </label> : <label>
-                  <input
-                    type="checkbox"
-                    checked={historyEnabled}
-                    disabled={!preferences.history}
-                    onChange={(e) => updateAccess({ history: e.target.checked })}
-                  />
-                  历史对话
-                </label>}
+                </label>
                 {preferences.memoryEnabled && <label><input type="checkbox" checked={useMemory} onChange={e=>updateAccess({ memory: e.target.checked })} />个人记忆</label>}
-                {mode === 'local' && (
-                  <small>当前使用本地档案。快速思考提供摘要，深度思考展开记录细节。</small>
-                )}
-                {config.aiConfigured && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={local}
-                      onChange={(e) => setLocal(e.target.checked)}
-                    />
-                    不调用语言模型
-                  </label>
-                )}
                 {session && (
                   <button type="button" onClick={() => go('providers')}>
-                    模型与 API 接入
+                    模型接入
                   </button>
                 )}
               </fieldset>
+              {turns.some(rhythmVoiceText) && <details className="shadow-observation-tools">
+                <summary>选取作息观察</summary>
+                {turns.filter(rhythmVoiceText).map(turn =>
+                  <button key={turn.seq} type="button" disabled={!!busy} onClick={() => {
+                    setPermissions(false);
+                    setObservationTurn(turn);
+                  }}>{rhythmVoiceText(turn)}</button>)}
+              </details>}
               <button className="chat-all-settings" type="button" onClick={()=>go('settings')}>
                 打开全部设置 <Icon name="chevron" size={15} />
               </button>
             </Modal>
           )}
-          {mode === 'model' && !chat.media && !pending && text.trim() && (
+          {hasModel && !chat.media && !pending && text.trim() && (
             <p className="shadow-disclosure">
-              将发送给{config.providerName}。
               {scope.length || (historyEnabled && turns.length)
                 ? '可按需查阅' +
                   [
@@ -629,14 +689,14 @@ function ShadowChat({
                 : ''}
               {preferences.agent && '已应用 Agent 偏好。'}
               {preferences.memoryEnabled && useMemory && preferences.memory && '本轮附带个人记忆。'}
-              {owner && (taskCommand?.kind === 'create' || isScheduleTask(text)) && !scope.includes('agenda') && !privateExcerpt &&
+              {owner && !allowWrite && (taskCommand?.kind === 'create' || isScheduleTask(text)) && !scope.includes('agenda') && !privateExcerpt &&
                 <button type="button" className="text-action" onClick={() => updateAccess({scopes:[...scope,'agenda']})}>
                   允许查阅主线、待办与课表
                 </button>}
             </p>
           )}
-          {research && <p className="shadow-disclosure">搜索词将发给 {research.service === 'web' ? 'Exa' : 'Microsoft Learn'}。</p>}
-          {reschedule && !taskCommand.targetTitle && !chat.taskRef && <p className="shadow-disclosure">
+          {research && <p className="shadow-disclosure">搜索词将发给 Microsoft Learn。</p>}
+          {taskCommand?.kind === 'reschedule' && !taskCommand.targetTitle && !chat.taskRef && <p className="shadow-disclosure">
             {canReferToTask
               ? (selected ? '当前对话中的待办「' + selected.task.title + '」 · 目标日期 ' + taskDueDate(taskCommand, displayDay)
                 : '将在当前对话中查找此前保存的待办。')
@@ -644,7 +704,7 @@ function ShadowChat({
           </p>}
           {chat.taskRef && <div className="shadow-feedback"><span>引用待办 · {chat.taskRef.title}</span>{' '}
             <button type="button" aria-label="移除待办引用" onClick={()=>desk.update(id,{taskRef:null})}>移除</button></div>}
-          {allowWrite && hasText && <p className="shadow-disclosure">发送后会保存这条待办，{taskDueDate(taskCommand, displayDay)} 到期。</p>}
+          {allowWrite && hasText && <p className="shadow-disclosure">发送后会保存这条待办，{deadlineLabel(taskDueDate(taskCommand, displayDay))}。</p>}
           {busy && (!conversation || !pending) && <Processing text={busy} />}
           {error && (
             <div role="alert" className="error">
@@ -652,8 +712,7 @@ function ShadowChat({
               {chat.refreshTrace && <button type="button" onClick={()=>act('正在刷新…',async()=>{
                 await sync();await reload(chat.refreshTrace);desk.update(id,{refreshTrace:null});
               })}>重试刷新</button>}
-              {mode==='model' && !chat.refreshTrace && <button type="button" onClick={()=>{setLocal(true);setError('');}}>改用档案模式</button>}
-              {mode==='model' && <button type="button" onClick={()=>go('tasks')}>打开待办</button>}
+              {chat.modelSetup && !chat.media && <button type="button" onClick={()=>go('providers')}>连接模型</button>}
               {owner && !ready && (
                 <button type="button" onClick={() => act('正在同步…', () => sync())}>
                   重试同步
@@ -696,55 +755,16 @@ function ShadowChat({
             {chat.media.kind === 'image' && <img src={chat.media.data} alt="待发送图片预览"/>}
             <div><strong>{chat.media.name}</strong>
               {chat.media.kind === 'document' && <p>{chat.media.text.slice(0,160)}</p>}
-              <small>{mode === 'model' ? '本轮将发送给 '+config.providerName+' · '+config.defaultModel : '请选择支持附件的模型。'}</small>
+              <small>{hasModel ? '本轮将发送给 '+config.providerName+' · '+config.defaultModel : '请选择支持附件的模型。'}</small>
               <button type="button" onClick={()=>go('providers')}>选择模型</button>
               {chat.media.kind === 'image' && <label><input type="checkbox" checked={chat.media.save} disabled={!!busy} onChange={e=>desk.update(id,{media:{...chat.media,save:e.target.checked}})}/>随对话保存图片</label>}
             </div><button type="button" disabled={!!busy} onClick={()=>desk.update(id,{media:null})}>移除</button>
           </div>}
-          <form className={'shadow-form' + (compact && !text && !busy ? ' shadow-form--idle' : '')} onSubmit={send}>
-            <label className="shadow-compose">
-              <textarea
-                aria-label="给 Shadow 发消息"
-                ref={field}
-                rows={chat.voiceReviewed && text ? 5 : 2}
-                data-voice-review={chat.voiceReviewed && text ? 'true' : undefined}
-                value={pending ? '' : text}
-                disabled={!!busy}
-                placeholder="请输入"
-                onChange={(e) => {
-                  setText(e.target.value, editSelection.current?.range ?? null, editSelection.current?.type || e.nativeEvent.inputType || 'unknown');
-                  editSelection.current = null;
-                }}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing &&
-                    e.nativeEvent.keyCode !== 229 && (preferences.sendKey === 'enter' || e.metaKey || e.ctrlKey)
-                  ) {
-                    e.preventDefault();
-                    if (!busy && hasText) e.currentTarget.form.requestSubmit();
-                  }
-                }}
-              />
-            </label>
-            <div className="shadow-controls">
-              <button className="shadow-thinking-toggle" type="button" aria-pressed={thinking === 'deep'}
-                title={thinking === 'deep' ? '切换到快速思考' : '切换到深度思考'}
-                disabled={!!busy || savingThinking} onClick={() => changeThinking(thinking === 'deep' ? 'quick' : 'deep')}>
-                深度思考
-              </button>
-              <div className="shadow-input-actions">
-                {conversation && voiceSlot}
-                <button className="shadow-square-button" type="button" aria-label="添加附件" title="添加附件"
-                  aria-haspopup="dialog" aria-expanded={attachmentsOpen} disabled={!!busy} onClick={() => setAttachmentsOpen(true)}>
-                  <Icon name="compose-add" />
-                </button>
-                {hasText && text.length <= messageLimit && <button type="submit" className="shadow-square-button shadow-send"
-                    aria-label={sendLabel} title={sendLabel} disabled={!!busy || (!!owner && !ready)}>
-                    <Icon name="compose-send" />{chat.voiceReviewed && <span>{sendLabel}</span>}
-                  </button>}
-              </div>
-            </div>
-          </form>
+          <ShadowComposer key={(owner || 'guest') + ':' + conversation}
+            {...{ chat, field, owner, ready, voiceDisabled, receiveVoice, setText, sendLabel, hasText, attachmentsOpen }}
+            chatBackLabel={chatBackLabel} returnFromChat={conversation ? returnFromChat : undefined}
+            getDraft={() => desk.get(id).text} sendKey={preferences.sendKey} submit={submitMessage}
+            addAttachment={() => setAttachmentsOpen(true)} />
           {!compact && !conversation && <button type="button" className="text-action" onClick={()=>enterChat ? enterChat('permissions') : setPermissions(true)}>对话设置</button>}
         </div>
       </div>
@@ -777,7 +797,7 @@ function ShadowChat({
       {owner && coachOpen && <SpatialCoach key={owner} conversationId={id} initialText={text} write={write} reload={reload}
         onClose={()=>setCoachOpen(false)} openTask={taskId=>{setCoachOpen(false);editTask(taskId);}}/>}
       {owner && backgroundOpen && <BackgroundPlans key={owner} context={text.trim() && text.length <= 4000 && isScheduleTask(text) ? {
-        text:text.trim(), scopes:['agenda'], mode, ...draftVoiceSource(chat), ...(mode === 'model' && {providerRevision:config.providerRevision}),
+        text:text.trim(), scopes:['agenda'], mode: hasModel ? 'model' : 'local', ...draftVoiceSource(chat), ...(hasModel && {providerRevision:config.providerRevision}),
       } : null} write={write} reload={reload} attempt={delegateAttempt} clearDraft={submitted => {
         const draft = desk.get(id);
         if (draft.text.trim() === submitted) desk.update(id, sentDraft(draft));

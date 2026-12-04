@@ -20,7 +20,6 @@ export default function ModelProviders({ s, session, reload, login }) {
   const scope = admin ? selectedScope : 'personal';
   return (
     <section className="page-body providers-page">
-      <h1 className="page-title">模型与 API 接入</h1>
       {!session ? (
         <>
           <p>登录后可以接入自己的 AI 服务，密钥和模型选择跟随个人账号。</p>
@@ -28,7 +27,7 @@ export default function ModelProviders({ s, session, reload, login }) {
         </>
       ) : (
         <>
-          {admin && <div className="provider-scope" role="group" aria-label="配置范围">
+          {admin && <div className="page-tabs provider-scope" role="group" aria-label="配置范围">
             {[['personal', '我的接入'], ['shared', '站点默认']].map(([id, name]) => (
               <button key={id} type="button" aria-pressed={scope === id}
                 onClick={() => setScope(id)}>{name}</button>
@@ -194,7 +193,7 @@ function ProviderEditor({ s, scope, reload }) {
     ? selected.name + ' / ' + data.selected.model
     : scope === 'personal' && data.inheritedModel
       ? '站点默认 · ' + data.inheritedModel
-      : '档案模式';
+      : '尚未配置模型';
   return (
     <>
       <p className="provider-hint">{scope === 'personal'

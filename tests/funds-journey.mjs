@@ -14,8 +14,7 @@ export async function fundsJourney(browser, address, register, captures) {
     const dialog = page.getByRole('dialog');
     const total = page.getByLabel('月度收支');
     const account = page.getByRole('region', { name: '账本余额' });
-    await page.goto(address + '#growth');
-    await page.getByRole('link', { name: '生活费账本' }).click();
+    await page.goto(address + '#ledger');
     await button('设置起始余额').click();
     await dialog.getByLabel('当前可用余额（元）').fill('300');
     await dialog.getByLabel('每日必要开销（元）').fill('20');
@@ -101,8 +100,7 @@ export async function fundsJourney(browser, address, register, captures) {
     const archive = await (await context.request.get(new URL('/api/player/v1/export', address).href)).json();
     assert.equal(archive.records.fund_entries.filter(r => r.kind === 'income').length, 1);
     assert.equal(archive.records.fund_entries.some(r => r.note === '食堂午饭'), false);
-    await page.goto(address + '#health');
-    await page.getByRole('button', { name: /生活费账本/ }).click();
+    await page.goto(address + '#ledger');
     await total.getByText('¥80.00', { exact: true }).first().waitFor();
     const origin = new URL(address).origin;
     const otherSave = await context.request.post(origin + '/api/player/v1/ledger/save', {
@@ -135,6 +133,7 @@ export async function fundsJourney(browser, address, register, captures) {
     await total.getByText('¥0.00', { exact: true }).waitFor();
     assert.equal(await button('更早的流水').count(), 0);
     await page.unroute('**/api/player/v1/state');
+    await page.setViewportSize({ width: 1280, height: 900 });
     for (const [route, entrance] of [
       ['growth', page.getByRole('link', { name: '生活费账本' })],
       ['health', page.getByRole('button', { name: /生活费账本/ })],
@@ -151,6 +150,7 @@ export async function fundsJourney(browser, address, register, captures) {
         assert.equal(reads.length, 1, route + '入口只应读取一次当前月份');
       } finally { page.off('request', track); }
     }
+    await page.setViewportSize({ width: 390, height: 844 });
     const today = archive.records.fund_entries.find(row => row.kind === 'opening').local_date;
     const previous = new Date(today.slice(0, 7) + '-01T00:00:00Z');
     previous.setUTCDate(0);

@@ -1,0 +1,18 @@
+/* Only outgoing content is captured. The new page and navigation remain live. */
+@media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
+  html[data-route-motion] { view-transition-name: none; --page-exit-x: 0px; }
+  html[data-route-motion='forward'] { --page-exit-x: -16px; }
+  html[data-route-motion='back'] { --page-exit-x: 16px; }
+  html[data-route-motion-stage='old'] .app main { view-transition-name: shadow-content; }
+  html[data-route-motion-stage='old'] .app .bottom { view-transition-name: shadow-navigation; }
+  html[data-route-motion]::view-transition { pointer-events: none; }
+  html[data-route-motion]::view-transition-group(*) { animation: none; }
+  html[data-route-motion]::view-transition-group(shadow-navigation) { display: none; }
+  html[data-route-motion]::view-transition-old(shadow-content) {
+    animation: page-soft-out var(--dur-slow) var(--ease-link) both;
+    mix-blend-mode: normal;
+  }
+  @keyframes page-soft-out {
+    to { opacity: 0; filter: blur(8px); transform: translateX(var(--page-exit-x)) scale(.985); }
+  }
+}

@@ -1,3 +1,4 @@
+import { Icon } from './icons';
 import { Button } from './OfficialUi';
 const changeAt = (xs, i, obj) =>
   xs.map((item, k) => (k === i ? { ...item, ...obj } : item));
@@ -65,7 +66,7 @@ export default function ExerciseEditor({ value, onChange }) {
                   update(i, { sets: ex.sets.filter((_, k) => k !== j) })
                 }
               >
-                ×
+                <Icon name="close" size={18}/>
               </button>
             </div>
           ))}

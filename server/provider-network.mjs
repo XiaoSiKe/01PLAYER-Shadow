@@ -56,7 +56,7 @@ function dispatcherFor(yapiTunnel) {
   } });
 }
 
-const publicDispatcher = dispatcherFor(false);
+export const publicDispatcher = dispatcherFor(false);
 const yapiDispatcher = dispatcherFor(true);
 
 export function modelFetch(row, url, options) {

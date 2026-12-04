@@ -12,7 +12,7 @@ async function checkLoginDraft(browser, origin, post) {
     let sends = 0;
     page.on('request', r => { if (r.url().endsWith('/shadow/send')) sends++; });
     await page.goto(origin + '/player/#today');
-    await page.getByRole('button', { name: '登录后查看待办', exact: true }).waitFor();
+    await page.getByRole('button', { name: '新建计划', exact: true }).waitFor();
     await draft.fill('帮我回顾今天的安排');
     await page.getByRole('button', { name: '发送', exact: true }).click();
     const dialog = page.getByRole('dialog');
@@ -39,7 +39,7 @@ async function checkLoginDraft(browser, origin, post) {
     try {
       await page.goto(origin + '/player/#today');
       await page.reload();
-      await page.getByRole('tabpanel', { name: '待办', exact: true }).getByText('正在读取待办…').waitFor();
+      await page.getByRole('region', {name:'计划',exact:true}).getByText('正在读取计划…').waitFor();
       await draft.fill('打开首页时先写下的问题');
     } finally {
       releaseSession.resolve();
@@ -100,10 +100,10 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     await mobile.waitForURL(firstChat);
     const [historyButton, backButton] = await Promise.all(['聊天记录', '返回首页'].map(name =>
       mobile.getByRole('button', { name, exact: true }).boundingBox()));
-    assert.ok(historyButton && backButton && historyButton.x + historyButton.width < backButton.x && Math.abs(historyButton.y - backButton.y) < 12,
-      '手机对话页左侧为聊天记录，右侧返回首页');
+    assert.ok(historyButton && backButton && backButton.y >= historyButton.y + historyButton.height && backButton.x < 32,
+      '手机对话页从左下角返回首页');
     const card = mobile.getByRole('log').locator('article').filter({ hasText: '新建今天待办：准备明天答辩' });
-    const edit = mobile.getByRole('dialog', { name: '修改待办' });
+    const edit = mobile.getByRole('dialog', { name: '修改计划' });
     await card.getByRole('button', { name: '查看 / 修改' }).click();
     await edit.locator('[name=title]').fill('带模型答辩');
     await edit.getByText('关联', { exact: true }).click();
@@ -132,12 +132,11 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.equal(changed.dueDate, tomorrow);
     const listPage = await phone.newPage();
     await listPage.goto(origin + '/player/#today');
-    await listPage.getByRole('tab', { name: '待办', exact: true }).click();
-    await listPage.getByRole('button', { name: '查看全部待办' }).click();
+    await listPage.getByRole('banner').getByRole('button',{name:'日历',exact:true}).click();
     await listPage.getByRole('button', { name: '待处理', exact:true }).click();
     await listPage.getByRole('button', { name: /^带模型答辩/ }).click();
-    const listEditor = listPage.getByRole('dialog', { name:'修改待办' });
-    await listEditor.getByText('查看待办来源', { exact:true }).click();
+    const listEditor = listPage.getByRole('dialog', { name:'修改计划' });
+    await listEditor.getByText('查看计划来源', { exact:true }).click();
     await listEditor.getByText('新建今天待办：准备明天答辩', { exact:true }).waitFor();
     assert.equal(await listEditor.getByText('改到明天', { exact:true }).count(), 0);
     await listPage.close();
@@ -155,8 +154,8 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     await desktop.getByRole('log').getByText('把打印图纸加到今天待办', { exact: true }).waitFor();
     assert.doesNotMatch(await desktop.getByRole('log').innerText(), /准备明天答辩|改到明天/);
     await card.getByRole('button', { name: '查看 / 修改' }).click();
-    assert.equal(await edit.locator('[name=dueDate]').inputValue(), changed.dueDate);
-    await edit.locator('[name=dueDate]').fill('');
+    assert.equal(await edit.getByRole('button',{name:'明天',exact:true}).getAttribute('aria-pressed'),'true');
+    await edit.getByRole('button',{name:'不设日期',exact:true}).click();
     await edit.getByText('关联', { exact: true }).click();
     await choose(edit.getByRole('combobox', { name: '所属主线' }), '未选择');
     await edit.getByRole('button', { name: '保存', exact: true }).click();
@@ -165,7 +164,7 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.equal(cleared.dueDate, null);
     assert.equal(cleared.goalId, null);
     await card.getByRole('button', { name: '查看 / 修改' }).click();
-    assert.equal(await edit.locator('[name=dueDate]').inputValue(), '');
+    assert.equal(await edit.getByRole('button',{name:'不设日期',exact:true}).getAttribute('aria-pressed'),'true');
     await edit.getByText('关联', { exact: true }).click();
     assert.equal(await edit.getByRole('combobox', { name: '所属主线' }).innerText(), '未选择');
     await desktop.goto(origin + '/player/#today');
@@ -186,10 +185,10 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     const submit = desktop.getByRole('button', { name: '发送并保存待办', exact: true });
     await field.fill(intent);
     const receipt = desktop.getByRole('log').locator('.shadow-committed');
-    const preview = desktop.getByRole('log').locator('.shadow-processing-task');
+    const preview = desktop.getByRole('log').locator('.shadow-processing-turn');
     try {
       await submit.click();
-      await preview.getByRole('status').filter({ hasText: '正在提交待办' }).waitFor();
+      await preview.getByRole('status').filter({ hasText: '正在创建' }).locator('.shadow-status-mark').waitFor();
       await preview.getByText('取回印样', { exact:true }).waitFor();
       assert.equal(await preview.locator('time').getAttribute('datetime'), today);
       assert.ok(await preview.getByRole('button', { name:'停止' }).isEnabled());
@@ -216,7 +215,7 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.equal(await preview.count(), 0, '历史只呈现写入结果');
 
     const held = Promise.withResolvers(), resume = Promise.withResolvers();
-    const delayed = '周五复盘时再确认印样';
+    const delayed = '查找笔记：周五复盘时再确认印样';
     await desktop.route('**/shadow/send', async route => {
       if (route.request().postDataJSON().text === delayed) {
         held.resolve();
@@ -230,10 +229,11 @@ export async function checkShadowTaskEdits(browser, origin, post) {
       await field.fill(delayed);
       await desktop.getByRole('button', { name: '发送', exact: true }).click();
       await held.promise;
+      await desktop.getByRole('log').getByRole('status').filter({hasText:'正在生成'}).locator('.shadow-status-mark').waitFor();
       await desktop.getByRole('button', { name: '聊天记录' }).click();
       await chats.getByRole('button', { name: /把打印图纸加到今天待办/ }).click();
       await desktop.waitForURL(secondChat);
-      await field.fill('图纸应该怎样收纳');
+      await field.fill('查找笔记：图纸应该怎样收纳');
       await desktop.getByRole('button', { name: '发送', exact: true }).click();
       await desktop.getByRole('log').locator('article').filter({ hasText: '图纸应该怎样收纳' })
         .locator('.shadow-answer').waitFor();

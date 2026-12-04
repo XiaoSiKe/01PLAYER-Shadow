@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, Modal } from './kit';
 import { Icon } from './icons';
 import './voice-recording.css';
@@ -38,7 +39,7 @@ function InputMeter({ levels, live, status }) {
   );
 }
 
-export default function VoiceRecordingPanel({ status, elapsed, parts, levels, error, hasFinal, cancel, finish, retry }) {
+export default function VoiceRecordingPanel({ status, elapsed, parts, levels, error, hasFinal, cancel, finish, retry, holding, cancelArmed }) {
   const transcript = useRef(null);
   useEffect(() => {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
@@ -46,27 +47,40 @@ export default function VoiceRecordingPanel({ status, elapsed, parts, levels, er
   const live = status === 'connecting' || status === 'listening';
   const failed = status === 'error';
   const clock = [Math.floor(elapsed / 60), elapsed % 60].map(n => String(n).padStart(2, '0')).join(':');
-  return (
-    <Modal title="语音输入" className="voice-recording" initialFocus=".voice-panel-title" onClose={cancel}
-      renderHeader={id => <header className="voice-panel-header">
-        <h2 id={id} tabIndex={-1} className="voice-panel-title">语音输入</h2>
-        <time className="voice-clock" aria-label={'已录音 ' + elapsed + ' 秒'}>{clock}</time>
-      </header>}>
-      <div className="voice-stage">
-        <InputMeter levels={levels} live={live} status={status} />
-        <div className="voice-copy" hidden={!parts.length && !failed} ref={transcript}>
-          <div className="voice-transcript">
-            <span aria-live="polite" aria-relevant="additions">{parts.filter(p => p.final).map(p => <span key={p.segment}>{p.text}</span>)}</span>
-            <span className="voice-partial">{parts.filter(p => !p.final).map(p => p.text).join('')}</span>
-          </div>
-          {failed && <p role="alert" className="voice-error">{error}</p>}
-        </div>
+  const header = id => <header className="voice-panel-header">
+    <h2 id={id} tabIndex={-1} className="voice-panel-title">语音输入</h2>
+    <time className="voice-clock" aria-label={'已录音 ' + elapsed + ' 秒'}>{clock}</time>
+  </header>;
+  const stage = <div className="voice-stage">
+    <InputMeter levels={levels} live={live} status={status} />
+    <div className="voice-copy" hidden={!parts.length && !failed} ref={transcript}>
+      <div className="voice-transcript">
+        <span aria-live="polite" aria-relevant="additions">{parts.filter(p => p.final).map(p => <span key={p.segment}>{p.text}</span>)}</span>
+        <span className="voice-partial">{parts.filter(p => !p.final).map(p => p.text).join('')}</span>
       </div>
+      {failed && <p role="alert" className="voice-error">{error}</p>}
+    </div>
+  </div>;
+  if (holding && !failed) return createPortal(
+    <section className="voice-recording voice-recording--hold" aria-label="语音输入" data-cancel={cancelArmed}>
+      {header()}
+      {stage}
+      <div className="voice-hold-hint" role="status">
+        <Icon name="down" size={16} />
+        <strong>{cancelArmed ? '松手取消' : '松手发送'}</strong>
+        {!cancelArmed && <span>上滑取消</span>}
+      </div>
+    </section>, document.body,
+  );
+  return (
+    <Modal title="语音输入" className="voice-recording" initialFocus=".voice-panel-title" onClose={cancel} renderHeader={header}>
+      {stage}
       <div className="voice-actions">
-        <Button kind="text" onClick={cancel}>取消</Button>
+        <Button className="voice-action-icon" aria-label="取消" title="取消录音" onClick={cancel}><Icon name="close" size={22} /></Button>
         {failed && <Button kind={hasFinal ? '' : 'primary'} onClick={retry}>重试</Button>}
-        {(!failed || hasFinal) && <Button kind="primary" className="voice-finish" disabled={!live && !failed} onClick={finish}>
-          {failed ? '使用已识别文字' : <><span className="voice-stop-icon" aria-hidden="true" />完成</>}
+        {(!failed || hasFinal) && <Button kind="primary" className={failed ? 'voice-finish' : 'voice-finish voice-action-icon voice-send-icon'}
+          aria-label={failed ? undefined : '发送'} title={failed ? undefined : '发送'} disabled={!live && !failed} onClick={finish}>
+          {failed ? '保留已识别文字' : <Icon name="arrow" size={22} />}
         </Button>}
       </div>
     </Modal>

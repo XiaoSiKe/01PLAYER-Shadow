@@ -1,10 +1,12 @@
+import { calendarText } from './calendar-labels';
 import { useEffect, useRef, useState } from 'react';
 import ChoiceSelect from './ChoiceSelect';
 import { Button } from './kit';
+import { Icon } from './icons';
 import './focus-entry.css';
 
 let sound;
-function enableSound() {
+export function enableFocusAlarmSound() {
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
@@ -80,7 +82,7 @@ export function FocusAlarm({ focus, reload, notify }) {
   return null;
 }
 
-function durationText(ms) {
+export function durationText(ms) {
   const seconds = Math.floor(ms / 1000);
   if (seconds === 0) return ms > 0 ? '不足 1 秒' : '0 秒';
   if (seconds < 60) return seconds + ' 秒';
@@ -92,24 +94,45 @@ function durationText(ms) {
   );
 }
 
-export function FocusTimer({ focus, goal, session, login, command, timezone }) {
-  const [title, setTitle] = useState('');
-  const [length, setLength] = useState('25');
-  const [customMinutes, setCustomMinutes] = useState('');
-  const [linked, setLinked] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [seconds, tick] = useState(() =>
-    focus?.active ? Math.ceil(remaining(focus) / 1000) : 0,
-  );
-
+export function FocusCountdown({ focus }) {
+  const [seconds, tick] = useState(() => Math.ceil(remaining(focus) / 1000));
   useEffect(() => {
-    if (!focus?.active) return;
     const update = () => tick(Math.ceil(remaining(focus) / 1000));
     update();
     const timer = setInterval(update, 250);
     return () => clearInterval(timer);
   }, [focus]);
+  return <strong role="timer" aria-label="剩余专注时间" aria-live="off">
+    {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+  </strong>;
+}
 
+export function PinnedFocus({ focus, go }) {
+  if (!focus?.active) return null;
+  const Tag = go ? 'a' : 'section';
+  const linkProps = go && {
+    id: 'home-focus-link', href: '#focus',
+    onClick(event) {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      go('focus', { originId: event.currentTarget.id });
+    },
+  };
+  return <Tag {...linkProps} className="pinned-focus" aria-label={go ? '打开专注闹钟：' + focus.active.title : '进行中的专注'}>
+    <Icon name="clock" size={20} />
+    <span className="pinned-focus-copy">
+      <span className="pinned-focus-status">专注中</span>
+      <strong className="pinned-focus-title" title={focus.active.title}>{focus.active.title}</strong>
+    </span>
+    <FocusCountdown focus={focus} />
+  </Tag>;
+}
+
+export function FocusTimer({ focus, session, login, command, timezone }) {
+  const [title, setTitle] = useState('');
+  const [length, setLength] = useState('25');
+  const [customMinutes, setCustomMinutes] = useState('');
+  const [busy, setBusy] = useState(false);
   const active = focus?.active;
   async function submit(event) {
     event.preventDefault();
@@ -124,13 +147,12 @@ export function FocusTimer({ focus, goal, session, login, command, timezone }) {
           '本次专注已归档',
         );
       } else {
-        enableSound();
+        enableFocusAlarmSound();
         await command(
           'personal/focus.start',
           {
             title: title.trim(),
             minutes: Number(length === 'custom' ? customMinutes : length),
-            ...(goal && linked && { goalId: goal.id }),
           },
           '专注已开始',
         );
@@ -142,7 +164,7 @@ export function FocusTimer({ focus, goal, session, login, command, timezone }) {
   const recent = focus?.recent || [];
   const date = new Intl.DateTimeFormat('zh-CN', {
     timeZone: timezone,
-    month: 'numeric',
+    month: 'long',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
@@ -150,7 +172,7 @@ export function FocusTimer({ focus, goal, session, login, command, timezone }) {
   return (
     <section className="focus-timer focus-entry" aria-label="专注记录">
       <div className="section-line">
-        <h2>专注</h2>
+        <strong className="focus-total">累计 {durationText(focus?.totalMs || 0)}</strong>
         {active && <span>进行中</span>}
       </div>
       <form onSubmit={submit}>
@@ -163,10 +185,7 @@ export function FocusTimer({ focus, goal, session, login, command, timezone }) {
             <div className="focus-controls">
               <div>
                 <small>剩余时间</small>
-                <strong role="timer" aria-label="剩余专注时间">
-                  {String(Math.floor(seconds / 60)).padStart(2, '0')}:
-                  {String(seconds % 60).padStart(2, '0')}
-                </strong>
+                <FocusCountdown focus={focus} />
               </div>
               <Button type="submit" disabled={busy}>
                 提前结束并保存
@@ -182,22 +201,12 @@ export function FocusTimer({ focus, goal, session, login, command, timezone }) {
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="例如，整理街区访谈笔记"
+                placeholder="例如，阅读《毛选》"
                 maxLength={120}
                 required
                 disabled={busy}
               />
             </label>
-            {goal && (
-              <label className="focus-link">
-                <input
-                  type="checkbox"
-                  checked={linked}
-                  onChange={(e) => setLinked(e.target.checked)}
-                />
-                <span>关联主线 · {goal.title}</span>
-              </label>
-            )}
             <div className="focus-start-controls">
               <label className="focus-field">
                 <span>计划时长</span>
@@ -256,7 +265,7 @@ export function FocusTimer({ focus, goal, session, login, command, timezone }) {
                 </div>
                 <div>
                   <time dateTime={new Date(row.endedAt).toISOString()}>
-                    {date.format(row.endedAt)}
+                    {calendarText(date.format(row.endedAt))}
                   </time>
                   <small>此事项累计 {durationText(row.titleTotalMs)}</small>
                 </div>

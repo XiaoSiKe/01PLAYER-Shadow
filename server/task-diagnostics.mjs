@@ -39,7 +39,7 @@ export function taskDiagnostics(req, res, route, enabled) {
     },
     failure(e, rolledBack = false) {
       const status = e.status || 500;
-      const reason = ['task_version_conflict', 'task_practice_completed', 'task_cursor_expired', 'model_timeout'].includes(e.reason)
+      const reason = ['task_version_conflict', 'task_practice_completed', 'task_cursor_expired', 'model_timeout', 'model_required'].includes(e.reason)
         ? e.reason : ({ 400:'invalid_request', 401:'session_invalid', 403:'permission_denied', 404:'not_found',
           409:'conflict', 429:'rate_limited', 499:'response_interrupted', 502:'upstream_failed',
           504:'model_timeout' }[status] || 'request_failed');

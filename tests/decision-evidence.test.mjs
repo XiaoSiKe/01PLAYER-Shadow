@@ -63,24 +63,18 @@ async function fixture(t) {
   return { db: suite.db, client, register };
 }
 
-test('决定可重试、回看和调整依据；撤回共享、删除来源和清除本人决定后同步收窄导出', async (t) => {
+test('决定可重试、回看和调整依据；删除来源和清除本人决定后同步收窄导出', async (t) => {
   const { db, client, register } = await fixture(t);
-  const { api: a, user: alice } = await register('alice');
-  const { api: b, user: bob } = await register('bob');
+  const { api: a } = await register('alice');
+  const { api: b } = await register('bob');
   const privateEntry = await a('health/log', {
     kind: 'journal',
     title: '骑行后的个人手记',
     notes: '周末自己走了一遍',
   });
   const localRef = 'activity:' + privateEntry.id;
-  const friend = await a('domains/relationship.request', { playerId: bob.id });
-  await b('domains/relationship.respond', { id: friend.id, accept: true });
-  const goal = await b('domains/shared.create', {
-    playerId: alice.id,
-    title: '共同目标仅在共享期间可见',
-  });
-  await a('domains/shared.respond', { id: goal.id, accept: true });
-  const sharedRef = 'shared_items:' + goal.id;
+  const secondEntry = await a('health/log', { kind: 'journal', title: '另一条私人观察' });
+  const secondRef = 'activity:' + secondEntry.id;
 
   const save = (body, opts) => a('domains/decision.save', body, opts);
   const { id } = await save({ title: '周末怎么去上课？', options: ['骑行', '乘车'] });
@@ -101,7 +95,7 @@ test('决定可重试、回看和调整依据；撤回共享、删除来源和�
     reason: '我自己试过两条路线',
     nextStep: '周五给自行车充气',
     reviewDate: '2026-12-04',
-    evidenceIds: [sharedRef, localRef, sharedRef],
+    evidenceIds: [secondRef, localRef, secondRef],
   };
   const initial = await save(ownSelection, { key: 'my-selection' });
   const repeat = await save(ownSelection, { key: 'my-selection' });
@@ -114,10 +108,10 @@ test('决定可重试、回看和调整依据；撤回共享、删除来源和�
   assert.equal(picked.reason, ownSelection.reason);
   assert.deepEqual(
     (await a(url)).records.map((x) => x.id),
-    [sharedRef, localRef],
+    [secondRef, localRef],
   );
   assert.deepEqual((await a('export')).records.decision_evidence, [
-    { decision_id: id, reference: sharedRef },
+    { decision_id: id, reference: secondRef },
     { decision_id: id, reference: localRef },
   ]);
   assert.deepEqual((await b('export')).records.decision_evidence, []);
@@ -136,7 +130,7 @@ test('决定可重试、回看和调整依据；撤回共享、删除来源和�
   assert.equal(reviewed.result, '实测花了十九分钟');
   assert.deepEqual(
     (await a(url)).records.map((x) => x.id),
-    [sharedRef, localRef],
+    [secondRef, localRef],
   );
   assert.equal((await a('state')).health.records.filter((r) => r.kind === 'decision').length, 1);
   await save(
@@ -144,17 +138,17 @@ test('决定可重试、回看和调整依据；撤回共享、删除来源和�
     { status: 409 },
   );
 
-  await b('domains/shared.revoke', { id: goal.id });
+  await a('health/delete', { id: secondEntry.id, version: secondEntry.version });
   assert.deepEqual(
     (await a(url)).records.map((x) => x.id),
     [localRef],
   );
-  const afterRevoke = await a('export');
-  assert.deepEqual(afterRevoke.records.decision_evidence, [
+  const afterFirstDelete = await a('export');
+  assert.deepEqual(afterFirstDelete.records.decision_evidence, [
     { decision_id: id, reference: localRef },
   ]);
-  assert.ok(!JSON.stringify(afterRevoke).includes(sharedRef));
-  assert.ok(!JSON.stringify(afterRevoke).includes('共同目标仅在共享期间可见'));
+  assert.ok(!JSON.stringify(afterFirstDelete).includes(secondRef));
+  assert.ok(!JSON.stringify(afterFirstDelete).includes('另一条私人观察'));
   await a('health/delete', { id: privateEntry.id, version: privateEntry.version });
   assert.deepEqual((await a(url)).records, []);
   const afterDelete = await a('export');

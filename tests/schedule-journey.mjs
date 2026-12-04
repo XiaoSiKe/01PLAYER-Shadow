@@ -16,8 +16,7 @@ export async function semesterJourney(browser, address, register) {
     assert.ok(profile.ok(), await profile.text());
     const page = await context.newPage();
     await page.goto(address + '#schedule');
-    const week = page.getByRole('region', { name: '每周课程' });
-    const button = (name, scope = week) => scope.getByRole('button', { name, exact: true });
+    const button = name => page.getByRole('button', { name, exact: true });
     const first = mondayOf(new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(Date.now()));
     const events = Array.from({ length: 5 }, (_, i) => {
       const date = adjacentDay(first, i).replaceAll('-', '');
@@ -26,45 +25,27 @@ export async function semesterJourney(browser, address, register) {
         'LOCATION:原教室', 'RRULE:FREQ=WEEKLY;COUNT=16', 'END:VEVENT'];
     });
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events.flat(), 'END:VCALENDAR'].join('\r\n');
-    await page.getByText('导入 ICS 课表', { exact: true }).click();
-    await page.getByLabel('ICS 课表文件').setInputFiles({ name: '本学期.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) });
-    await button('预览文件', page).click();
-    await page.getByText('预览 · 80 节课').waitFor();
-    await button('确认导入', page).click();
-    await week.getByRole('button', { name: /学期课 5/ }).waitFor();
-
-    assert.match(await week.getByRole('button', { name: /学期课 1/ }).innerText(), /00:30 – 01:30/);
-    for (let i = 0; i < 16; i++) {
-      if (i > 0) await button('下周').click();
-      const monday = adjacentDay(first, i * 7);
-      await page.waitForFunction(expectedMonday => {
-        const section = document.querySelector('.course-week');
-        return section.querySelector('h3 time')?.dateTime === expectedMonday &&
-          section.querySelectorAll('.course-week-day button.row').length === 5;
-      }, monday);
+    for (const route of ['#tasks?view=timetable', '#schedule']) {
+      await page.goto(address + route);
+      await button('导入课表').waitFor();
+      assert.equal(await page.getByText('每周计划',{exact:true}).count(),0);
+      assert.equal(await button('预览文件').count(),0);
     }
-    await week.getByRole('button', { name: /学期课 5/ }).click();
-    const form = page.getByRole('dialog');
-    await form.getByLabel('教室 / 地点').fill('期末评图室');
-    await form.getByLabel('预计路程（分钟）').fill('20');
-    await button('保存', form).click();
-    await week.getByRole('button', { name: /学期课 5.*期末评图室/ }).waitFor();
-    await button('上周').click();
-    await week.getByRole('button', { name: /学期课 5.*原教室/ }).waitFor();
-    await button('下周').click();
-    await week.getByRole('button', { name: /学期课 5.*期末评图室/ }).click();
-    assert.equal(await form.getByLabel('预计路程（分钟）').inputValue(), '20');
-    await form.getByLabel('教室 / 地点').fill('');
-    await form.getByLabel('预计路程（分钟）').fill('');
-    await button('保存', form).click();
-    await form.waitFor({ state:'hidden' });
-    await week.getByRole('button', {name:/学期课 5/}).click();
-    assert.equal(await form.getByLabel('教室 / 地点').inputValue(), '');
-    assert.equal(await form.getByLabel('预计路程（分钟）').inputValue(), '');
-    await button('关闭', form).click();
-    await button('回到本周').click();
-    await week.locator('h3 time[datetime="' + first + '"]').waitFor();
-    assert.equal(await button('回到本周').isDisabled(), true);
+    await button('导入课表').click();
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), button('选择 ICS 文件').click()]);
+    await picker.setFiles({ name: '本学期.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) });
+    await button('预览文件').click();
+    await page.getByText('预览 · 80 节课').waitFor();
+    await button('确认导入').click();
+    await page.getByText('课表已导入，共 80 节课。',{exact:true}).waitFor();
+    await button('导入课表').waitFor();
+    const finalMonday = adjacentDay(first, 15 * 7);
+    const response = await context.request.get(origin + '/api/player/v1/courses/week?date=' + finalMonday);
+    assert.ok(response.ok());
+    const {courses} = await response.json();
+    assert.equal(courses.length,5);
+    assert.equal(courses[0].localDate,finalMonday);
+    assert.equal(courses[0].location,'原教室');
   } finally {
     await context.close();
   }

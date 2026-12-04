@@ -42,15 +42,15 @@ test('旧标签页在发布后可加载待办；慢网原生下拉保留焦点�
   const failures = [];
   page.on('pageerror', error => failures.push(error.message));
   await page.goto(origin + '/player/');
-  await page.getByRole('button', { name: '查看全部待办', exact: true }).waitFor();
+  await page.getByRole('banner').getByRole('button', { name: '日历', exact: true }).waitFor();
   // Simulate a release removing the previous chunk from current/dist. The
   // existing document must continue using the archived hash without reloading.
   for (const name of readdirSync(join(build, 'assets')).filter(name => name.startsWith('TaskList-')))
     renameSync(join(build, 'assets', name), join(temp, name));
   const oldChunk = page.waitForResponse(response => /\/TaskList-.*\.js$/.test(response.url()));
-  await page.getByRole('button', { name: '查看全部待办', exact: true }).click();
+  await page.getByRole('banner').getByRole('button', { name: '日历', exact: true }).click();
   assert.equal((await oldChunk).status(), 200);
-  await page.getByRole('button', { name: '新建待办', exact: true }).waitFor();
+  await page.getByRole('button', { name: '新建计划', exact: true }).waitFor();
   await page.evaluate(() => { location.hash = 'settings-chat'; });
   const native = page.locator('select[aria-label="键盘发送方式"]');
   await native.waitFor(); await native.focus(); await native.selectOption('enter');

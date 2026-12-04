@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Agent, setGlobalDispatcher } from 'undici';
 import { createSuite } from '../server/api.mjs';
 import { saveProvider } from '../server/model-providers.mjs';
 import { loadKey } from '../server/secrets.mjs';
@@ -15,8 +17,10 @@ import { personalAction } from '../server/personal-modules.mjs';
 import { saveConversationTurn } from '../server/shadow-conversations.mjs';
 import { playerBuild, websiteBuild } from '../server/paths.mjs';
 import { serveAssets } from '../server/static.mjs';
+import { startWorkflowModel, workflowFocus, workflowPrompt, workflowTask } from './workflow-model.mjs';
 
-const port = Number(process.env.PLAYER_PREVIEW_PORT || 4197);
+const workflow = process.argv.includes('--workflow');
+const port = Number(process.env.PLAYER_PREVIEW_PORT || (workflow ? 4198 : 4197));
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw Error('PLAYER_PREVIEW_PORT 需要设置为 1 到 65535 之间的端口。');
 const origin = 'http://localhost:' + port;
@@ -24,17 +28,21 @@ const loopback = 'http://127.0.0.1:' + port;
 const zone = 'Asia/Shanghai';
 const dataRoot = mkdtempSync(join(tmpdir(), 'shadow-campus-preview-'));
 process.once('exit', () => rmSync(dataRoot, { recursive: true, force: true }));
-const suite = createSuite({ env: { PLAYER_DATA_DIR: join(dataRoot, 'campus') } });
+const suite = createSuite({ env: { PLAYER_DATA_DIR: join(dataRoot, 'campus'), ...(workflow && { PLAYER_OPS_SCAN_ENABLED:'0' }) } });
+if (!workflow) void suite.prewarmVoice().catch(() => {});
 const playerAssets = serveAssets(playerBuild);
 const communityAssets = serveAssets(websiteBuild, { website: true });
 const cookieName = 'shadow_campus_preview_' + port;
-const routes = { '/preview/ledger': 'ledger', '/preview/tasks': 'tasks', '/preview/chat': 'chat', '/preview': 'today', '/preview/social': 'social', '/preview/circle': 'circle', '/preview/square': 'square', '/preview/privacy': 'settings-social' };
-let viewer, refreshAfter = 0;
-const courseIds = [];
+const routes = { '/preview': 'today', '/preview/ledger': 'ledger', '/preview/tasks': 'tasks', '/preview/chat': 'chat',
+  '/preview/schedule': 'schedule', '/preview/focus': 'focus',
+  '/preview/calendar': 'tasks', '/preview/inspiration': 'inspiration', '/preview/settings': 'settings', '/preview/skills': 'settings-skills',
+  '/preview/me': 'me', '/preview/interconnect': 'interconnect' };
+let viewer, recordingViewer, mock, agent;
 const minute = 60000;
 
-function refreshTimetable() {
+function refreshTimetable(student) {
   const now = Date.now();
+  const { courseIds, refreshAfter } = student;
   if (now < refreshAfter) return;
   const midnight = Date.parse(localDay(now, zone) + 'T00:00:00+08:00');
   const nextMidnight = midnight + 86400000;
@@ -47,11 +55,11 @@ function refreshTimetable() {
     ['设计表达与制图', '绘图室 205', nextStart, nextStart + 50 * minute, 0],
   ];
   const updatedIds = [];
-  command(suite.db, viewer.id, randomUUID(), { firstStart, nextStart }, () => {
+  command(suite.db, student.id, randomUUID(), { firstStart, nextStart }, () => {
     rows.forEach(([title, location, start, end, important], index) => {
       const id = courseIds[index];
-      const saved = id && suite.db.prepare('SELECT updated_at FROM courses WHERE owner_id=? AND id=?').get(viewer.id, id);
-      const result = domainAction(suite.db, viewer.id, 'course.save', {
+      const saved = id && suite.db.prepare('SELECT updated_at FROM courses WHERE owner_id=? AND id=?').get(student.id, id);
+      const result = domainAction(suite.db, student.id, 'course.save', {
         title, location, important, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(),
         ...(saved && { id, expectedUpdatedAt: saved.updated_at }),
       });
@@ -60,7 +68,7 @@ function refreshTimetable() {
     return { updated: rows.length };
   });
   courseIds.splice(0, courseIds.length, ...updatedIds);
-  refreshAfter = firstEnd;
+  student.refreshAfter = firstEnd;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -70,11 +78,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const { pathname } = new URL(req.url, origin);
-    if (Object.hasOwn(routes, pathname) && req.method === 'GET') {
-      if (!viewer) return res.writeHead(503).end('示例正在准备');
-      refreshTimetable();
+    // Simulate the round trip on the local walkthrough so pending cards can be inspected.
+    if (workflow && pathname === '/api/player/v1/shadow/send' && req.method === 'POST') await delay(750);
+    const recording = workflow && pathname === '/preview/recording';
+    if ((recording || Object.hasOwn(routes, pathname)) && req.method === 'GET') {
+      const student = recording ? recordingViewer : viewer;
+      if (!student) return res.writeHead(503).end('示例正在准备');
+      refreshTimetable(student);
       return res.writeHead(302, {
-        location: '/player/#' + routes[pathname], 'set-cookie': viewer.cookie, 'cache-control': 'no-store',
+        location: '/player/#' + (recording ? 'today' : routes[pathname]), 'set-cookie': student.cookie, 'cache-control': 'no-store',
       }).end();
     }
     const token = (req.headers.cookie || '').split(';').map(value => value.trim()).find(value => value.startsWith(cookieName + '='));
@@ -115,7 +127,7 @@ async function post(route, body, cookie) {
 async function createStudent(name, alias, profile = {}) {
   const { data, cookie } = await post('community/register', { name, email: alias + '@campus-preview.test', password: randomUUID() });
   await post('player/v1/profile/save', { timezone: zone, avatar: { nickname: name, ...profile.avatar }, preferences: profile.preferences || {} }, cookie);
-  return { id: data.user.id, cookie };
+  return { id: data.user.id, cookie, courseIds:[], refreshAfter:0 };
 }
 
 function seedExampleEntries(student) {
@@ -152,17 +164,9 @@ function seedChatHistory(student, now) {
   });
 }
 
-async function seedCampus() {
-  const student = await createStudent('林知夏', 'zhixia', { avatar: { outfit: 'track', headwear: 'visor' },
-    preferences: { school: '江城大学', schoolVisibility: 'players', grade: '大三', major: '城市设计', majorVisibility: 'friends', bio: '喜欢走路观察街区。', lifeDirection: '让城市空间更适合人们的日常生活。' } });
-  const friend = await createStudent('许清禾', 'qinghe', {
-    avatar: { hairstyle: 'long', outfit: 'field' },
-    preferences: { school: '江城大学', schoolVisibility: 'players', major: '中文', majorVisibility: 'friends', bio: '常去旧书店，喜欢收集夹在书里的小纸条。' },
-  });
-  const reader = await createStudent('阿远', 'ayuan', {
-    avatar: { hairstyle: 'crop' },
-    preferences: { school: '滨河理工大学', schoolVisibility: 'players', bio: '沿河慢跑，也记录一路看到的鸟。' },
-  });
+async function seedCampus(alias) {
+  const student = await createStudent('林知夏', alias, {
+    preferences: { bio: '喜欢走路观察街区。', lifeDirection: '让城市空间更适合人们的日常生活。' } });
   const action = (student, type, data) => domainAction(suite.db, student.id, type, data);
   const goal = action(student, 'goal.save', { title: '完成第一本街区观察手册', reason: '把田野观察整理成设计研究。',
     nextStep: '绘制街角停留点分布图', criteria: '完成四项观察，整理成图文手册。' });
@@ -177,31 +181,26 @@ async function seedCampus() {
     ['核对北街访谈记录', 0], ['给调研小组发点位图', 0], ['标注公交站到街口的步行路线', 1],
     ['打印评图用的总平面', 1], ['回访沿街店主', 2], ['整理周五评图意见', 4],
   ]) action(student, 'task.save', { title, dueDate: adjacentDay(today, offset) });
-  const invite = action(friend, 'relationship.request', { playerId: student.id });
-  action(student, 'relationship.respond', { id: invite.id, accept: true });
   const now = Date.now();
-  const publications = [
-    [reader, 'square', 148, '今天沿河跑了一圈，比上周慢了两分钟，因为中途停下来看了一会儿白鹭。'],
-    [student, 'square', 46, '在北街数了半小时，最多人停下来的地方，是树荫下那两把旧椅子。想把它们画进观察手册。'],
-    [friend, 'square', 9, '借到的书里夹着一片梧桐叶。读完这一章，再把它放回原来那一页。'],
-    [student, 'friends', 75, '把今天的街访画成了第一张小地图。下次见面带给你看。'],
-    [friend, 'friends', 22, '周末想再去一趟北街旧书店。知夏，上次说的那本书给你留着。'],
-  ];
-  for (const [author, audience, minutesAgo, text] of publications) {
-    const created = action(author, 'square.publish', { text, audience });
-    suite.db.prepare('UPDATE square_posts SET created_at=? WHERE id=?').run(new Date(now - minutesAgo * minute).toISOString(), created.id);
-    if (author === friend) {
-      await post('player/v1/domains/square.like', { id: created.id, liked: true }, student.cookie);
-      const reply = audience === 'friends' ? '好呀，我带上那张街区小地图。' : '是梧桐叶书签呀，这本书走过的秋天真多。';
-      await post('player/v1/domains/square.comment', { id: created.id, text: reply }, student.cookie);
-    }
+  for (const [offset, minutes, mood, bpm, steps] of [
+    [-2, 428, '轻松', 68, 7310], [-1, 462, '期待', 65, 8094], [0, 456, '平静', 62, 6482],
+  ]) {
+    const localDate = adjacentDay(today, offset);
+    action(student,'journal.add',{kind:'mood',title:mood,localDate});
+    for (const record of [
+      {kind:'sleep',title:'夜间睡眠',durationMinutes:minutes},
+      {kind:'heart_rate',title:'心率',details:{bpm}},
+      {kind:'steps',title:'步数',details:{steps}},
+    ]) await post('player/v1/health/log', {...record,localDate}, student.cookie);
   }
+  if (alias === 'zhixia') suite.db.prepare('INSERT INTO player_memberships(owner_id,plan,expires_ms) VALUES(?,?,?)')
+    .run(student.id,'进阶版',now + 30 * 86400000);
   await post('player/v1/health/log', { kind: 'health', title: '晨间状态', localDate: localDay(now, zone),
     details: { life: 86, energy: 78, satiety: 74, recovery: 82 } }, student.cookie);
   await post('player/v1/personal/supplies', { available: 486.50, daily: 35, version: 0 }, student.cookie);
   seedExampleEntries(student);
-  seedChatHistory(student, now);
-  for (let n = 3; n >= 0; n--) {
+  if (!workflow) seedChatHistory(student, now);
+  for (let n = 3; n > 0; n--) {
     const stamp = new Date(now - n * 86400000).toISOString();
     personalAction(suite.db, student.id, 'checkin', { day: localDay(stamp, zone) }, stamp);
   }
@@ -209,17 +208,42 @@ async function seedCampus() {
     const stamp = new Date(now - ago * 3600000).toISOString();
     personalAction(suite.db, student.id, 'focus.start', { title, minutes, goalId: goal.id }, stamp);
   }
-  viewer = student;
-  refreshTimetable();
+  refreshTimetable(student);
+  return student;
 }
 
 function stop() {
-  server.close(() => { suite.close(); process.exit(0); });
+  server.close(async () => {
+    await suite.close();
+    await mock?.close();
+    await agent?.close();
+    process.exit(0);
+  });
   server.closeAllConnections();
 }
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, stop);
 try {
-  if (process.env.PLAYER_PREVIEW_MODEL) {
+  if (workflow) {
+    mock = await startWorkflowModel();
+    agent = new Agent();
+    const allowed = new Set([loopback, new URL(mock.provider.baseURL).origin]);
+    const networkError = () => Error('校园工作流预览仅连接本机模拟服务。');
+    // Some integrations supply their own dispatcher. Check fetch URLs before either dispatcher can connect.
+    const fetchRequest = globalThis.fetch;
+    globalThis.fetch = (input, options) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (!allowed.has(url.origin)) return Promise.reject(networkError());
+      return fetchRequest(input, { ...options, redirect:'error' });
+    };
+    setGlobalDispatcher({
+      dispatch(options, handler) {
+        if (allowed.has(new URL(options.origin).origin)) return agent.dispatch(options, handler);
+        queueMicrotask(() => handler.onError(networkError()));
+        return true;
+      },
+    });
+    saveProvider(suite.db, loadKey(suite.paths.dir), mock.provider);
+  } else if (process.env.PLAYER_PREVIEW_MODEL) {
     const modelPort = Number(process.env.PLAYER_PREVIEW_MODEL_PORT);
     if (!Number.isInteger(modelPort) || modelPort < 1 || modelPort > 65535)
       throw Error('请指定本机模型服务的端口 PLAYER_PREVIEW_MODEL_PORT。');
@@ -228,12 +252,19 @@ try {
     void suite.prewarmVoice().catch(() => console.warn('语音识别预热暂不可用。'));
   }
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
-  await seedCampus();
-  console.log('校园示例 ' + origin + '/preview');
+  viewer = await seedCampus('zhixia');
+  if (workflow) {
+    recordingViewer = await seedCampus('zhixia-recording');
+    console.log(`校园工作流（合成档案、本机模拟模型） ${loopback}/preview`);
+    console.log(`录制专用独立档案 ${loopback}/preview/recording`);
+    console.log(`添加「今日行动规划」后，依次说「${workflowPrompt}」「${workflowTask}」「${workflowFocus}」。`);
+  } else console.log('校园示例 ' + origin + '/preview');
 } catch (error) {
   server.closeAllConnections();
   server.close();
   suite.close();
+  await mock?.close();
+  await agent?.close();
   if (error.code === 'EADDRINUSE')
     throw Error('校园示例的 ' + port + ' 端口已被占用，可设置 PLAYER_PREVIEW_PORT 另选端口。');
   throw error;

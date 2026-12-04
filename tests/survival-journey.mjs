@@ -16,13 +16,12 @@ export async function survivalJourney(browser, address, register, captureDir) {
       await dialog.waitFor({ state: 'hidden' });
     }
     async function money(balance) {
-      const row = page.getByRole('button', { name: /生活费账本/ });
-      await row.filter({ hasNotText: '正在读取' }).click();
+      await page.evaluate(() => { location.hash = 'ledger'; });
       await click(page, balance === '30' ? '设置起始余额' : '校准余额');
       await dialog.getByLabel('当前可用余额（元）').fill(balance);
       await dialog.getByLabel('每日必要开销（元）').fill('30');
       await save();
-      await page.getByRole('button', {name:'返回健康记录'}).click();
+      await page.evaluate(() => { location.hash = 'health'; });
       await page.waitForURL(/#health$/);
     }
     async function health(score) {
@@ -35,19 +34,34 @@ export async function survivalJourney(browser, address, register, captureDir) {
       mkdirSync(captureDir, { recursive: true });
       await page.screenshot({ path: join(captureDir, name), animations: 'disabled' });
     }
-    const chapter = page.getByRole('complementary', { name: '状态事件' });
+    const bar = page.getByRole('complementary',{name:'今日提醒'});
+    const chapter = bar.getByRole('group',{name:'状态事件'});
     await money('30');
+    assert.equal(await page.getByRole('group',{name:'状态事件'}).count(),0);
+    await page.locator('header .shadow-return').click();
+    await click(bar,'今日打卡');
     await chapter.getByText('卸下行囊').waitFor();
-    await click(chapter, '收起提示');
+    await click(chapter, '下一条提醒');
+    await page.goto(address + '#health');
     await health('15');
+    await page.locator('header .shadow-return').click();
     await chapter.getByText('任务目标《存活》').waitFor();
     await chapter.getByText('即将到达新副本').waitFor();
     await capture('survival-chapter.png');
-    await click(chapter, '查看我的记录');
+    await chapter.getByText('查看我的记录 ›',{exact:true}).click();
     await health('45');
     await money('250');
     await page.waitForURL(/#health$/);
-    assert.equal(await page.getByRole('complementary', { name: '获得隐藏成就' }).count(), 0);
+    assert.equal(await page.getByRole('group', { name: '获得隐藏成就' }).count(), 0);
+    await page.locator('header .shadow-return').click();
+    const achievement = page.locator('.home-notice').getByRole('group', { name:'获得隐藏成就' });
+    await achievement.getByText('自己的救世主', { exact:true }).waitFor();
+    assert.equal(await page.locator('.reward-popup[data-kind=achievement]').count(), 0);
+    await achievement.getByRole('button', { name:/自己的救世主/ }).press('Enter');
+    await achievement.waitFor({ state:'hidden' });
+    assert.equal(new URL(page.url()).hash, '#today');
+    await page.goto(address + '#badges');
+    await page.locator('.reward-chapter-entry[data-achievement=own-savior]').waitFor();
     const exported = await (await context.request.get(new URL('/api/player/v1/export', address).href)).json();
     assert.deepEqual(exported.records.supply_reports.map((r) => r.available_cents), [3000, 25000]);
   } finally {

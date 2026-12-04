@@ -47,8 +47,7 @@ try {
   page.on('pageerror', e=>errors.push(e.message));
   await installWavMicrophone(page,wav);
   await page.addInitScript(()=>{
-    document.addEventListener('submit', event=>{
-      if (!event.target.matches('form.shadow-form')) return;
+    function startTiming() {
       const result = window.receiptTiming = {};
       const start = performance.now();
       function sample() {
@@ -57,54 +56,70 @@ try {
           const box = document.querySelector(selector)?.getBoundingClientRect();
           return box && box.width > 0 && box.height > 0 && box.top < innerHeight && box.bottom > 0;
         };
-        if (result.feedbackMs === undefined && visible('.shadow-processing-label')) result.feedbackMs = Math.round(now-start);
-        if (visible('.shadow-committed')) result.receiptMs = Math.round(now-start);
+        const receipt = visible('.shadow-committed');
+        if (result.feedbackMs === undefined && (receipt || visible('.shadow-processing-label')))
+          result.feedbackMs = Math.round(now-start);
+        if (receipt) result.receiptMs = Math.round(now-start);
         else if (now-start < 120000) requestAnimationFrame(sample);
       }
       requestAnimationFrame(sample);
-    },true);
+    }
+    document.addEventListener('submit', event => {
+      if (event.target.matches('form.shadow-form')) startTiming();
+    }, true);
+    document.addEventListener('click', event => {
+      if (event.target.closest('.voice-finish')) startTiming();
+    }, true);
   });
   const rows = suite.db.prepare('SELECT id,title,due_date AS dueDate FROM tasks WHERE owner_id=?');
   const trials = [];
   let transcript, recognizer, reviewed, spellingAction, editedByKeyboard = false;
   const button = (scope,name)=>scope.getByRole('button',{name,exact:true});
   for (let index=0; index<5; index++) {
-    await page.goto(origin+'/player/');
+    await page.goto(origin+'/player/#chat');
+    if (index) await page.reload();
     const field = page.getByLabel('给 Shadow 发消息');
+    const response = page.waitForResponse(r=>r.url().endsWith('/shadow/send'),{timeout:125000});
+    void response.catch(() => {});
     if (!index) {
-      await button(page,'说话').click();
+      await button(page,'对话设置').click();
+      const permissions = page.getByRole('dialog', { name:'对话设置' });
+      await permissions.getByLabel('主线、待办与课表', { exact:true }).check();
+      await button(permissions,'关闭').click();
+      await button(page,'录音').click();
       await page.getByText('正在听',{exact:true}).waitFor();
       await page.evaluate(()=>window.playSpeech());
       await page.waitForFunction(()=>window.measurement.played);
-      await button(page,'完成').click();
-      await page.waitForFunction(()=>document.querySelector('[aria-label="给 Shadow 发消息"]')?.value.trim().length>0);
-      transcript = await field.inputValue();
-      const correction = page.getByRole('button',{name:/^将「.+」改为「.*待办」$/});
-      if (await correction.count()) {
+      assert.equal(rows.all(owner).length,index);
+      await button(page.getByRole('dialog', { name:'语音输入' }),'发送').click();
+      const correction = button(page,/^将「.+」改为「.*待办」$/);
+      const confirmation = button(page,'确认保存');
+      await page.locator('.shadow-committed').or(confirmation).or(correction).first().waitFor({timeout:125000});
+      if (await correction.isVisible()) {
+        transcript = await field.inputValue();
         spellingAction = await correction.innerText();
         await correction.click();
+        const raw = await field.inputValue();
+        const command = parseTaskCommand(raw);
+        if (command?.title !== expectedTitle || command.days !== 1) {
+          let start=0, tail=0;
+          while (start < raw.length && raw[start] === spoken[start]) start++;
+          while (tail < raw.length-start && tail < spoken.length-start && raw.at(-1-tail) === spoken.at(-1-tail)) tail++;
+          assert.ok(start || tail,'识别结果需要重新录音');
+          await field.evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b);},[start,raw.length-tail]);
+          await page.keyboard.insertText(spoken.slice(start,spoken.length-tail));
+          editedByKeyboard = true;
+        }
+        reviewed = await field.inputValue();
+        await button(page,'发送并保存待办').click();
       }
-      const raw = await field.inputValue();
-      const command = parseTaskCommand(raw);
-      if (command?.title !== expectedTitle || command.days !== 1) {
-        let start=0, tail=0;
-        while (start < raw.length && raw[start] === spoken[start]) start++;
-        while (tail < raw.length-start && tail < spoken.length-start && raw.at(-1-tail) === spoken.at(-1-tail)) tail++;
-        assert.ok(start || tail,'识别结果需要重新录音');
-        await field.evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b);},[start,raw.length-tail]);
-        await page.keyboard.insertText(spoken.slice(start,spoken.length-tail));
-        editedByKeyboard = true;
-      }
-      reviewed = await field.inputValue();
-    } else await field.fill(reviewed);
-    await button(page,'允许查阅主线、待办与课表').click();
-    assert.equal(rows.all(owner).length,index);
-    const response = page.waitForResponse(r=>r.url().endsWith('/shadow/send'),{timeout:125000});
-    await button(page,'发送并保存待办').click();
-    const pending = page.locator('.shadow-processing-task');
-    await pending.waitFor();
-    assert.equal(await pending.locator('strong').innerText(),expectedTitle);
-    const previewDay = await pending.locator('time').getAttribute('datetime');
+    } else {
+      await field.fill(reviewed);
+      const grantAgenda = button(page,'允许查阅主线、待办与课表');
+      if (await grantAgenda.isVisible()) await grantAgenda.click();
+      assert.equal(rows.all(owner).length,index);
+      await button(page,'发送并保存待办').click();
+    }
     const sent = await response;
     assert.ok(sent.ok());
     const current = await sent.text();
@@ -112,27 +127,34 @@ try {
     const turn = events.at(-1)?.result?.turn;
     assert.ok(turn?.attachments?.providerRevision,'必须经真实模型处理');
     assert.ok(events.some(event=>event.tool === 'prepare_task'),'必须调用待办工具');
+    if (turn.attachments.proposal) {
+      transcript = turn.prompt;
+      reviewed = spoken;
+      assert.equal(rows.all(owner).length,index);
+      await button(page,'确认保存').click();
+    }
     await page.waitForFunction(()=>Number.isFinite(window.receiptTiming?.receiptMs),null,{timeout:125000});
     const timing = await page.evaluate(()=>window.receiptTiming);
     assert.ok(Number.isFinite(timing.feedbackMs) && timing.feedbackMs <= timing.receiptMs);
     const read = rows.all(owner);
     assert.equal(read.length,index+1);
-    const task = read.find(row=>row.id===turn.attachments.task?.id);
+    const task = read.at(-1);
     const state = await (await ctx.request.get(origin+'/api/player/v1/state')).json();
     assert.equal(task?.title,expectedTitle);
     assert.equal(task.dueDate,adjacentDay(state.taskSummary.today,1));
-    assert.equal(task.dueDate,previewDay);
     if (!index) {
+      transcript ??= turn.prompt;
+      reviewed ??= turn.prompt;
       recognizer=turn.attachments.voiceSource?.model;
       assert.match(recognizer || '',/^X-ASR/);
     }
-    trials.push({input:index ? '相同校对文本' : '文件麦克风、真实识别与校对',...timing,
+    trials.push({input:index ? '同一句指令的文字输入' : '文件麦克风与真实识别',...timing,
       tools:events.flatMap(event=>event.tool ? [event.tool] : []), rows:read.length});
     console.error('通过 '+(index+1)+'/5');
   }
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({model,recognizer,transcript,spellingAction,editedByKeyboard,reviewed,expectedTitle,browser:browser.version(),
-    viewport:'390x780',clock:'点击发送表单至浏览器首个可见反馈帧和真实回执帧，不含说话和校对时间',trials},null,2));
+    viewport:'390x780',clock:'点击发送至首个可见反馈帧和真实回执帧，语音提案包含确认保存时间',trials},null,2));
 } finally {
   await browser?.close();
   server.closeAllConnections();

@@ -23,18 +23,18 @@ const tasks = pageModule(() => import('./TaskList'), true);
 const interconnect = pageModule(() => import('./Interconnect'), true);
 const operations = pageModule(() => import('./Operations'), true);
 const lamp = pageModule(() => import('./LampWorkspace'));
-const social = pageModule(() => import('./SocialPages'), true);
 const settings = pageModule(() => import('./ShadowSettings'), true);
 const providers = pageModule(() => import('./ModelProviders'), true);
+const subscription = pageModule(() => import('./Subscription'), true);
 
 export function pageModuleFor(page) {
   if (page === 'interconnect' || parentOf[page] === 'interconnect') return interconnect;
   if (page === 'operations') return operations;
   if (page === 'tasks') return tasks;
   if (page === 'lamp') return lamp;
-  if (['today', 'overview', 'chat', 'growth', 'ledger'].includes(page)) return null;
-  if (page === 'social' || parentOf[page] === 'social') return social;
+  if (['today', 'overview', 'chat', 'inspiration', 'growth', 'ledger'].includes(page)) return null;
   if (page === 'providers') return providers;
+  if (page === 'subscription') return subscription;
   if (page === 'settings' || page.startsWith('settings-')) return settings;
   return personal;
 }

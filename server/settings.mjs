@@ -1,12 +1,9 @@
+import { bioLimit, shortBio } from '../shared/profile-bio.js';
 export { loadKey, seal, unseal } from './secrets.mjs';
 import { effectiveProvider, providerRevision, saveProvider } from './model-providers.mjs';
 import { problem } from './domain-common.mjs';
-import { headwear, outfits, worn } from '../shared/wardrobe.js';
 import { academicFields } from '../shared/academic-profile.js';
 import { resolveNoticeFocus } from '../shared/home-notice-preferences.js';
-import { socialVisibility } from '../shared/social-privacy.js';
-import { socialSiteSettings } from './social-privacy.mjs';
-import { checkSocialText } from './social-moderation.mjs';
 
 export function publicProfile(db, user, fallbackZone = 'Asia/Shanghai') {
   const row = db
@@ -37,17 +34,18 @@ export function validateZone(zone) {
   }
   return zone;
 }
+export function assertProfileChangesEnabled(body) {
+  if (body.avatar && ['outfit', 'headwear'].some(field => Object.hasOwn(body.avatar, field)))
+    problem(410, '衣橱功能已下线。');
+}
+
 export function saveProfile(db, user, body) {
-  for (const [field, choices] of [['outfit', outfits], ['headwear', headwear]]) {
-    const value = body.avatar?.[field];
-    if (value !== undefined && worn(choices, value) !== value)
-      problem(400, '请选择衣橱内的服装或头饰。');
-  }
-  for (const [field, max] of [['bio', 240], ['lifeDirection', 500]]) {
-    const value = body.preferences?.[field];
-    if (value !== undefined && (typeof value !== 'string' || value.length > max))
-      problem(400, '请缩短个人简介或人生方向。');
-  }
+  assertProfileChangesEnabled(body);
+  const {bio, lifeDirection} = body.preferences || {};
+  if (bio !== undefined && (typeof bio !== 'string' || shortBio(bio) !== bio))
+    problem(400, '个人简介最多 ' + bioLimit + ' 个字。');
+  if (lifeDirection !== undefined && (typeof lifeDirection !== 'string' || lifeDirection.length > 500))
+    problem(400, '人生方向最多 500 个字符。');
   const previous = publicProfile(db, user);
   if (body.version !== undefined && body.version !== previous.version)
     problem(409, '档案已在另一台设备修改，请刷新后核对。');
@@ -65,32 +63,19 @@ export function saveProfile(db, user, body) {
     const settings = { ...previous[field], ...patch };
     if (field === 'avatar' && Object.hasOwn(patch, 'nickname')) {
       if (typeof patch.nickname !== 'string' || patch.nickname.trim().length > 36)
-        problem(400, '角色昵称应为不超过 36 个字符的文字。');
+        problem(400, '玩家昵称应为不超过 36 个字符的文字。');
       settings.nickname = patch.nickname.trim();
-      if (settings.nickname && settings.nickname !== previous.avatar.nickname) checkSocialText(settings.nickname);
     }
     if (field === 'preferences') {
       if (Object.hasOwn(patch, 'noticeFocus') && resolveNoticeFocus(patch.noticeFocus) !== patch.noticeFocus)
         problem(400, '请选择有效的首页通知关注模块。');
       if (Object.hasOwn(patch, 'handedness') && !['right', 'left'].includes(patch.handedness))
         problem(400, '请选择左手或右手。');
-      for (const key of ['schoolVisibility', 'majorVisibility']) {
-        if (Object.hasOwn(patch, key) && (typeof patch[key] !== 'string' || !Object.hasOwn(socialVisibility, patch[key])))
-          problem(400, '请选择资料的可见范围。');
-      }
-      if (Object.hasOwn(patch, 'allowSquareRequests') && typeof patch.allowSquareRequests !== 'boolean')
-        problem(400, '请明确选择是否接受广场好友申请。');
       for (const { key, label, maxLength } of academicFields) {
         if (!Object.hasOwn(patch, key)) continue;
         if (typeof patch[key] !== 'string' || patch[key].trim().length > maxLength)
           problem(400, label + '应为不超过 ' + maxLength + ' 个字符的文字。');
         settings[key] = patch[key].trim();
-      }
-      if (settings.bio && settings.bio !== previous.preferences.bio) checkSocialText(settings.bio);
-      for (const key of ['school', 'major']) {
-        const visibility = key + 'Visibility';
-        if (['friends','players'].includes(settings[visibility]) && settings[key]
-          && (settings[key] !== previous.preferences[key] || settings[visibility] !== previous.preferences[visibility])) checkSocialText(settings[key]);
       }
     }
     const value = JSON.stringify(settings);
@@ -108,15 +93,12 @@ export function saveProfile(db, user, body) {
 }
 export function publicConfig(db, user, demo) {
   const config = effectiveProvider(db, user.id);
-  const social = socialSiteSettings(db);
   const personalCount = db.prepare('SELECT count(*) AS n FROM model_providers WHERE owner_id=?').get(user.id).n;
   const connection = db
     .prepare('SELECT last_success FROM hevy_connections WHERE owner_id=?')
     .get(user.id);
   return {
     demo,
-    squareRequestsEnabled: social.allowSquareRequests,
-    ...(user.role === 'admin' && { socialSiteRevision: social.revision }),
     aiConfigured: !!config,
     defaultModel: config?.model ?? null,
     providerCount: personalCount,

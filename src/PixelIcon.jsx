@@ -58,18 +58,6 @@ const sprites = {
     .xssssmmmmsssss
     .xxxxxxxxxxxxxx
   `),
-  wardrobe: sprite('violet', `
-    ...xxx....xxx...
-    ..xmmlxxxxlmmx..
-    .xmmsmllllmsmmx.
-    xmmssmmllmmssmmx
-    .xx.xsmmmmss.xx.
-    ....xmmllmsx....
-    ....xmmllmsx....
-    ....xmmllmsx....
-    ....xssssssx....
-    ....xxxxxxxx....
-  `),
   heart: sprite(
     'coral',
     `
@@ -154,24 +142,7 @@ const sprites = {
     ...xx....xx...
   `,
   ),
-  calendar: sprite(
-    'coral',
-    `
-    ...xx....xx...
-    .xxxmxxxxxmxx.
-    xssxmssssxmssx
-    xmmmmmmmmmmmmx
-    xxxxxxxxxxxxxx
-    xlllllllllllsx
-    xllssllsslllsx
-    xllmmllmmlllsx
-    xlllllllllllsx
-    xllssllsslllsx
-    xllmmllmmlllsx
-    xssssssssssssx
-    .xxxxxxxxxxxx.
-  `,
-  ),
+
   leaf: sprite(
     'green',
     `
@@ -329,6 +300,42 @@ const sprites = {
     .xxxxxxxxxxx.
   `,
   ),
+  award: sprite(
+    'gold',
+    `
+    ....xxxxx....
+    ..xxmmmmmxx..
+    .xmlllllmmsx.
+    .xllmmlmmmsx.
+    xlllmmllmmmsx
+    xllmlllllmmsx
+    .xmlmmlmmmsx.
+    .xmmmlmmsmsx.
+    ..xxmssssxx..
+    ...xmmxxmsx..
+    ..xmmx..xmsx.
+    ..xmx....xsx.
+    ..xx......xx.
+  `,
+  ),
+  trophy: sprite(
+    'gold',
+    `
+    ...xxxxxxxx...
+    xxxxlllmmmxxx.
+    xlxxlllmmmxslx
+    xssxllmmmmsmsx
+    .xssxmmmmsxsx.
+    ..xxxxmmsxxx..
+    .....xmsx.....
+    ......xx......
+    .....xlmx.....
+    .....xmsx.....
+    ...xxllmsxx...
+    ..xmmmmmmmsx..
+    ..xxxxxxxxxx..
+  `,
+  ),
   star: sprite(
     'gold',
     `
@@ -448,21 +455,6 @@ const sprites = {
     .xxxxxxxxxxxx.
   `,
   ),
-  friends: sprite(
-    'violet',
-    `
-    ...xxx...xxx...
-    ..xllmx.xmlmx..
-    ..xllmx.xmmsx..
-    ...xsx...xsx...
-    ..xxxxx.xxxxx..
-    .xllmmmxxmmmsx.
-    xlmmmmmsxmmmssx
-    xlmmmmmmsxmmssx
-    xssssssssxsssx.
-    .xxxxxxxxxxxx..
-  `,
-  ),
   bike: sprite(
     'green',
     `
@@ -577,63 +569,10 @@ const sprites = {
   ),
 };
 
-export const vehicleTypes = [
-  [
-    '自行车',
-    'bike',
-    [
-      '单车',
-      '共享单车',
-      '山地车',
-      '公路车',
-      '脚踏车',
-      'bike',
-      'bicycle',
-      'shared_bike',
-    ],
-  ],
-  [
-    '电动自行车',
-    'ebike',
-    [
-      '电动车',
-      '电瓶车',
-      '电单车',
-      '电助力车',
-      'e-bike',
-      'ebike',
-      'electric bike',
-    ],
-  ],
-  [
-    '摩托车',
-    'moto',
-    ['摩托', '机车', '电摩', '电动摩托车', 'motorbike', 'motorcycle', 'moto'],
-  ],
-  [
-    '滑板车',
-    'scooter',
-    ['电动滑板车', '踏板滑板车', 'kick scooter', 'e-scooter', 'scooter'],
-  ],
-  ['滑板', 'board', ['长板', 'skateboard', 'longboard']],
-  ['汽车', 'car', ['小汽车', '轿车', '私家车', 'car', 'auto']],
-];
-const vehicleNames = new Map(
-  vehicleTypes.flatMap(([label, icon, aliases]) =>
-    [label, ...aliases].map((alias) => [alias, icon]),
-  ),
-);
-export function vehicleIcon(kind) {
-  return (
-    vehicleNames.get(
-      String(kind ?? '')
-        .trim()
-        .toLowerCase(),
-    ) || 'vehicle'
-  );
-}
-
 export function PixelIcon({ name, size = 24 }) {
+  if (name === 'calendar') return <svg className="pixel-icon" width={size} height={size} viewBox="0 0 24 24" data-pixel="calendar" aria-hidden="true">
+    <use href={import.meta.env.BASE_URL + 'brand/calendar-41.svg#day-one'}/>
+  </svg>;
   const key = Object.hasOwn(sprites, name) ? name : 'compass';
   const { colors, paths } = sprites[key];
   return (

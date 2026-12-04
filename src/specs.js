@@ -1,15 +1,15 @@
-import { avatarChoices } from './Avatar';
-import { vehicleIcon, vehicleTypes } from './PixelIcon';
+import { bioLimit, shortBio } from '../shared/profile-bio';
 import { fld as f, choices } from './kit';
 import { day, wallTime } from './api';
 import { METRICS, recordedMetrics, storedMetrics } from './metrics';
 import { fundCategories, yuan } from '../shared/funds';
-import { academicFields } from '../shared/academic-profile';
 export const names = {
   workout: '训练',
   meal: '餐食',
   water: '饮水',
   sleep: '睡眠',
+  steps: '步数',
+  heart_rate: '心率',
   rest: '休息',
   health: '健康自评',
   ride: '骑行',
@@ -26,11 +26,7 @@ export const names = {
   open: '待办',
   readingStatus: '在读',
   finished: '已读完',
-  friend: '好友',
-  partner: '伴侣',
-  availability: '空档',
   walk: '散步',
-  anniversary: '纪念日',
   pending: '待确认',
   accepted: '已接受',
   manual: '手记',
@@ -94,8 +90,6 @@ const draftActions = new Set([
   'goal',
   'decision',
   'course',
-  'trip',
-  'vehicle',
   'book',
   'reading',
   'excerpt',
@@ -141,14 +135,21 @@ export function specFor(action, s = {}, r = {}) {
       (b) => ({ ...existing, ...map(b) }),
       extra,
     );
-  const team = list(
-    'sharedGoalId',
-    '关联共同目标',
-    (d.sharedGoals || []).filter((x) => x.status === 'accepted'),
-  );
-  team.hint = '给共同目标加一次，好友只看进度。';
   const commonDate = f('localDate', '发生日期', 'date', { value: today });
+  const readingDate = { ...commonDate, required:true, max:today };
   switch (action) {
+    case 'vital-sleep':
+      return as('记录睡眠', 'health/log', [readingDate, req('minutes', '睡眠时长（分钟）', 'number', {min:1, max:1440, step:1})],
+        b => ({kind:'sleep', title:'睡眠', localDate:b.localDate, durationMinutes:Number(b.minutes)}));
+    case 'vital-mood':
+      return dom('记录情绪', 'journal.add', [readingDate, req('title', '心情', 'text', {maxLength:40, placeholder:'例如，平静'}), note('text','备注')],
+        b => ({...b, kind:'mood'}));
+    case 'vital-heart':
+      return as('记录心率', 'health/log', [readingDate, req('bpm', '心率（次/分）', 'number', {min:1, step:1})],
+        b => ({kind:'heart_rate',title:'心率',localDate:b.localDate,details:{bpm:Number(b.bpm)}}));
+    case 'vital-steps':
+      return as('记录步数', 'health/log', [readingDate, req('steps', '当日累计步数', 'number', {min:0, step:1})],
+        b => ({kind:'steps',title:'步数',localDate:b.localDate,details:{steps:Number(b.steps)}}));
     case 'record':
     case 'edit': {
       if (action === 'edit' && r.kind === 'run' && r.sources?.some(source => source.provider === '01player-run'))
@@ -256,7 +257,10 @@ export function specFor(action, s = {}, r = {}) {
             )
           : [];
       for (const m of editableScores) fields.push(metricField(m, m.value));
-      if (action === 'record' && team.options.length) fields.push(team);
+      if (action === 'edit' && r.kind === 'heart_rate')
+        fields.push(req('bpm','心率（次/分）','number',{min:1,step:1,value:r.details.bpm}));
+      if (action === 'edit' && r.kind === 'steps')
+        fields.push(req('steps','当日累计步数','number',{min:0,step:1,value:r.details.steps}));
       for (const field of fields) {
         if (action === 'record')
           field.advanced = field.key !== 'kind' && field.key !== 'title';
@@ -287,6 +291,8 @@ export function specFor(action, s = {}, r = {}) {
             satietyGain,
             energyGain,
             recoveryGain,
+            bpm,
+            steps,
             life,
             energy,
             hunger,
@@ -304,6 +310,8 @@ export function specFor(action, s = {}, r = {}) {
               satietyGain,
               energyGain,
               recoveryGain,
+              bpm,
+              steps,
             }).filter(([, value]) => value != null),
           );
           Object.assign(
@@ -472,30 +480,15 @@ export function specFor(action, s = {}, r = {}) {
       );
     case 'course':
       return dom(
-        r.id ? '调整这一节课' : '添加课程',
+        '修改计划',
         'course.save',
         [
-          req('title', '课程名称'),
-          select('important', '课程提醒', { 0: '常规课程', 1: '重要课程' }, String(r.important || 0)),
+          req('title', '计划名称'),
+          f('important', '优先级', 'importance', { value: String(r.important || 0) }),
           f('location', '教室 / 地点'),
           num('expectedTravelMinutes', '预计路程（分钟）', 1440),
           req('startsAt', '开始时间', 'datetime-local'),
           req('endsAt', '结束时间', 'datetime-local'),
-          ...(!r.id
-            ? [
-                select(
-                  'intervalWeeks',
-                  '重复间隔',
-                  { 1: '每周', 2: '隔周（单双周）' },
-                  '1',
-                ),
-                f('weeks', '覆盖教学周数', 'number', {
-                  min: 1,
-                  max: 52,
-                  value: 1,
-                }),
-              ]
-            : []),
         ],
         (b) => ({
           ...b,
@@ -510,69 +503,6 @@ export function specFor(action, s = {}, r = {}) {
           },
         },
       );
-    case 'vehicle': {
-      const preset = vehicleTypes.some(([label]) => label === r.kind);
-      const custom = Boolean(r.kind) && !preset;
-      return dom(
-        r.id ? '修改载具' : '添加载具',
-        'vehicle.save',
-        [
-          req('name', '载具名字'),
-          req('kind', '类型', 'select', {
-            placeholder: '选择载具类型',
-            pixelIcon: ({ kind, customKind }) => vehicleIcon(kind === 'custom' ? customKind : kind),
-            options: [
-              ...vehicleTypes.map(([label]) => [label, label]),
-              ['custom', '自定义类型'],
-            ],
-          }),
-          req('customKind', '自定义类型名称', 'text', {
-            maxLength: 80,
-            when: (values) => values.kind === 'custom',
-          }),
-          f('parking', '停放位置'),
-          num('battery', '剩余电量（%）', 100),
-          f('pickupAt', '取车时间', 'datetime-local'),
-        ],
-        ({ kind, customKind, ...body }) => ({
-          ...body,
-          kind: kind === 'custom' ? customKind : kind,
-        }),
-        {
-          initial: {
-            ...r,
-            kind: custom ? 'custom' : r.kind || '',
-            customKind: custom ? r.kind : '',
-            pickupAt: localDateTime(r.pickupAt),
-          },
-        },
-      );
-    }
-    case 'trip':
-      return dom('记录一次出行', 'trip.add', [
-        select(
-          'mode',
-          '方式',
-          {
-            ride: '骑行',
-            walk: '步行',
-            bus: '公交',
-            subway: '地铁',
-            shared_bike: '共享单车',
-            other: '其他',
-          },
-          'ride',
-        ),
-        f('description', '出行说明'),
-        list('vehicleId', '使用载具', d.vehicles),
-        list('courseId', '关联课程', d.courses),
-        num('minutes', '实际用时（分钟）', 10080),
-        num('distanceKm', '里程（公里）', 10000),
-        f('parking', '到达后停车点'),
-        f('occurredAt', '出发时间', 'datetime-local'),
-        f('outingId', '共同出行编号（可选）'),
-        ...(team.options.length ? [team] : []),
-      ]);
     case 'book':
       return dom(r.id ? '编辑书籍' : '添加读物', 'book.save', [
         req('title', '书名或文章标题'),
@@ -596,8 +526,7 @@ export function specFor(action, s = {}, r = {}) {
         num('minutes', '实际阅读分钟', 1440),
         f('progress', '读到哪里'),
         note('note', '这次的感想'),
-        f('outingId', '共同出行编号（可选）'),
-        ...(team.options.length ? [team] : []),
+        f('outingId', '出行编号（可选）'),
       ]);
     case 'excerpt':
       return dom('记一条摘录', 'excerpt.add', [
@@ -631,43 +560,7 @@ export function specFor(action, s = {}, r = {}) {
             easy: '很熟练',
           }),
         }),
-        ...(team.options.length ? [team] : []),
       ]);
-    case 'link-goal':
-    case 'unlink-goal':
-      return as(
-        action === 'link-goal' ? '关联共同目标' : '撤销这次贡献',
-        'domains/' + (action === 'link-goal' ? 'shared.link' : 'shared.unlink'),
-        [{ ...team, required: true }],
-        (b) => ({ id: b.sharedGoalId, activityId: r.id }),
-        { initial: {} },
-      );
-    case 'partner':
-      return dom(
-        '邀请成为伴侣', 'relationship.request', [],
-        () => ({ playerId: r.playerId, kind: 'partner' }),
-        { submit: '发送邀请', hint: '向' + r.playerName + '发送伴侣邀请，由对方确认。' },
-      );
-    case 'shared':
-    case 'walk':
-    case 'share': {
-      const goal = action === 'shared', walk = action === 'walk';
-      const title = goal ? '发起共同目标' : walk ? '约去散步' : '发起约定';
-      return dom(
-        title, goal ? 'shared.create' : 'share.offer',
-        [
-          ...(action === 'share'
-            ? [select('kind', '约定类型', { availability: '一段空档', walk: '一次散步', anniversary: '纪念日' }, 'availability')]
-            : []),
-          req('title', goal ? '共同目标' : '约定内容', 'text', {
-            maxLength: 500,
-            placeholder: goal ? '比如，每周一起跑一次步' : walk ? '比如，周五晚饭后去操场走走' : '写下你们想约定的事',
-          }),
-        ],
-        (b) => ({ ...b, playerId: r.playerId, ...(walk ? { kind: 'walk' } : {}) }),
-        { submit: '发送邀请', hint: '邀请对象 · ' + r.playerName },
-      );
-    }
     case 'journal':
       return dom('写下今天', 'journal.add', [
         req('title', '标题'),
@@ -693,50 +586,19 @@ export function specFor(action, s = {}, r = {}) {
           placeholder: '例如，成为能独立完成社区调研的设计师',
         }),
       ], ({ lifeDirection }) => ({ preferences: { lifeDirection: lifeDirection || '' } }));
-    case 'profile':
-      return as('编辑个人资料', 'profile/save', [
-        ...academicFields.map(({ key, label, maxLength }) =>
-          f(key, label, 'text', { value: p.preferences?.[key] || '', maxLength }),
-        ),
-        f('bio', '个人简介', 'textarea', { value: p.preferences?.bio || '', maxLength: 240 }),
-      ], ({ school = '', grade = '', major = '', bio = '' }) => ({
-        preferences: { school, grade, major, bio },
-      }), { hint: '登录玩家可以看到简介。学校和专业的可见范围可在「设置 → 社交与隐私」中分别调整，年级仅自己可见。' });
     case 'avatar':
       return as(
-        '装扮角色',
+        '编辑玩家资料',
         'profile/save',
         [
-          select(
-            'color',
-            '衣服颜色',
-            avatarChoices.color,
-            p.avatar?.color || '#879975',
-          ),
-          select(
-            'skin',
-            '肤色',
-            avatarChoices.skin,
-            p.avatar?.skin || '#e5b894',
-          ),
-          select(
-            'hair',
-            '发色',
-            avatarChoices.hair,
-            p.avatar?.hair || '#363e50',
-          ),
-          select(
-            'hairstyle',
-            '发型',
-            avatarChoices.hairstyle,
-            p.avatar?.hairstyle || 'short',
-          ),
-          f('nickname', '角色昵称', 'text', {
+          f('nickname', '玩家昵称', 'text', {
             value: p.avatar?.nickname || '',
             maxLength: 36,
           }),
+          f('bio', '个人简介（最多 ' + bioLimit + ' 字）', 'textarea', { value: shortBio(p.preferences?.bio), normalizeText: shortBio, placeholder: '最多 ' + bioLimit + ' 个字' }),
         ],
-        (b) => ({ avatar: { ...b, nickname: b.nickname || '' } }),
+        ({ nickname = '', bio = '' }) => ({ avatar: { nickname },
+          ...(bio !== shortBio(p.preferences?.bio) && { preferences: { bio } }) }),
       );
     case 'preferences':
       return as(

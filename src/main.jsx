@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { changeSession, submitPlayerWrite, onPlayerUnauthorized, isCurrentPlayer, request, playerPath, newKey, sessionVersion } from './api';
+import { day, changeSession, submitPlayerWrite, onPlayerUnauthorized, isCurrentPlayer, request, playerPath, newKey, sessionVersion } from './api';
 import { ThemeProvider, useTheme } from '@official/ThemeControl';
 import { announceSessionChange } from '@official/community/account/navigation.js';
 import '@official/community/community.css';
@@ -11,18 +11,18 @@ import { Icon } from './icons';
 import { beginLedgerRead } from './LivingFunds';
 import { FocusAlarm } from './Focus';
 import ShadowHistory from './ShadowHistory';
-import { attachVoice } from './voice-draft';
-import ShadowVoiceButton from './ShadowVoiceButton';
 import TaskEditor from './TaskEditor';
 import {taskReport,recordTaskEvent,beginTaskWrite,submitTaskWrite,finishTaskWrite,pendingTaskWrites,readTaskReceipt,retainTaskOwner} from './task-recovery';
 import { createShadowDesk } from './shadow-desk';
 import { Handedness } from './handedness';
 import ShadowWordmark from '@official/components/ShadowWordmark';
 import BrandIntro from './BrandIntro';
+import { usePlanSwipe } from './PlanMenu';
+import { PageToolHost, PageBack, PageBackHost, PageVoice } from './PageTools';
 import { Pages } from './pages';
 import { pageIntent } from './page-modules';
 import { PlayerEvents } from './PlayerEvents';
-import { mobilePageName, mobileSection, nav, parentOf, sections } from './navigation';
+import { pageTitle, nav, parentOf, sections } from './navigation';
 import { forgetRunIdentity, useRunRecorder } from './useRunRecorder';
 import { specFor } from './specs';
 import { useNavigation } from './useNavigation';
@@ -64,7 +64,7 @@ function Login({ onSuccess, close, demo, expired }) {
       busy={busy}
       className="login-dialog"
     >
-      <p className="hint login-account-hint">使用本站的零一玩家 Shadow 账号登录</p>
+      <p className="hint login-account-hint">零一玩家社区官网与 Shadow 共用账号</p>
       {expired && <p className="hint" role="status">登录状态已失效，请重新登录后继续。</p>}
       <form onSubmit={submit}>
         {mode === 'register' && (
@@ -109,13 +109,13 @@ function Login({ onSuccess, close, demo, expired }) {
             {error}
           </p>
         )}
-        <Button type="submit" kind="primary wide" disabled={busy}>
+        <Button type="submit" className="login-action" disabled={busy}>
           {busy ? '处理中…' : mode === 'login' ? '欢迎加入地球Online：零一玩家' : '注册并登录'}
           {arrow}
         </Button>
       </form>
       <Button
-        kind="wide muted"
+        className="login-action login-switch"
         onClick={() => {
           change(mode === 'login' ? 'register' : 'login');
           fail('');
@@ -132,6 +132,9 @@ function Login({ onSuccess, close, demo, expired }) {
   );
 }
 function App() {
+  const [backHost, setBackHost] = useState(null);
+  const [planMenu, setPlanMenu] = useState(false);
+  const [toolHost,setToolHost] = useState(null);
   const [mobile, setMobile] = useState(() => matchMedia('(max-width: 699px)').matches);
   useEffect(() => {
     const media = matchMedia('(max-width: 699px)');
@@ -155,13 +158,14 @@ function App() {
   const [recoveredTasks,setRecoveredTasks] = useState([]);
   const [taskIssue,setTaskIssue] = useState(null);
   const [taskReadFailed, setTaskReadFailed] = useState(false);
+  const [noticeHost, setNoticeHost] = useState(null);
+  const [dailyCheckin, setDailyCheckin] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [shadowDesk, setShadowDesk] = useState(createShadowDesk);
-  const [voiceAnchor, setVoiceAnchor] = useState(null);
-  const [friendsPrompt, setFriendsPrompt] = useState(null);
   const [contextPrompt, setContextPrompt] = useState(null);
-  const { page, socialPlayerId, conversationId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry, mobile);
+  const { page, conversationId, skillId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry, mobile);
   const openingLedger = useRef(null);
+  const checkinAttempt = useRef(null);
   const commands = useRef(new Map()),
     latestRead = useRef(0),
     loadedPlayer = useRef(null),
@@ -201,9 +205,10 @@ function App() {
     clearFormDrafts();
     setShadowDesk(createShadowDesk);
     setHistoryOpen(false);
-    setFriendsPrompt(null);
     setContextPrompt(null);
     commands.current.clear();
+    checkinAttempt.current = null;
+    setDailyCheckin(null);
     handled.current.clear();
     tell(null);
     identity.current = null;
@@ -408,6 +413,44 @@ function App() {
       throw error;
     }
   }
+  useEffect(() => {
+    if (!dailyCheckin?.showUntil) return;
+    const timer = setTimeout(() => {
+      setDailyCheckin(current => current === dailyCheckin ? {...current,showUntil:0} : current);
+    }, Math.max(0,dailyCheckin.showUntil - Date.now()));
+    return () => clearTimeout(timer);
+  }, [dailyCheckin]);
+  async function checkInToday(day, zone) {
+    const owner = identity.current;
+    if (!owner) return openLogin();
+    const marker = sessionVersion;
+    const previous = checkinAttempt.current;
+    const attempt = previous?.owner === owner && previous.day === day ? previous : { owner, day, key: newKey() };
+    if (attempt.pending || attempt.saved) return;
+    attempt.pending = true;
+    checkinAttempt.current = attempt;
+    setDailyCheckin({ owner, day, status: 'saving' });
+    const isCurrentAttempt = () => checkinAttempt.current === attempt && marker === sessionVersion && identity.current === owner;
+    try {
+      const { personal } = await write('personal/checkin', { day }, attempt.key);
+      attempt.saved = true;
+      if (!isCurrentAttempt()) return;
+      if (personal?.checkedIn && personal.today === day) {
+        latestRead.current++;
+        store(current => current.player?.id === owner && current.player.timezone === zone && !(current.personal?.today > day)
+          ? { ...current, personal }
+          : current);
+      }
+      setDailyCheckin({ owner, day, status:'saved', streak:personal.streak, showUntil:Date.now()+1800 });
+      void reload().catch(() => {});
+    } catch (error) {
+      if (!isCurrentAttempt() || error.sessionChanged || error.status === 401) return;
+      setDailyCheckin({ owner, day, status: 'error', error: error.status ? error.message : '打卡暂未确认，请重试。' });
+      if (!error.status) void reload().catch(() => {});
+    } finally {
+      attempt.pending = false;
+    }
+  }
   async function reconcileTasks(owner) {
     const rows = pendingTaskWrites(owner);
     if (!rows.length) return;
@@ -451,28 +494,22 @@ function App() {
   async function saveTask(body, key, route = 'domains/task.save', options) {
     const owner = identity.current;
     const result = await write(route, body, key, options);
-    const today = s.taskSummary?.today;
-    let message = '待办已保存。';
-    if (!body.id) message = !body.dueDate ? '已加入未定日期待办。' : body.dueDate === today ? '已加入今天待办。' : '已加入待办 · ' + body.dueDate;
-    let action = {label:'查看',run:()=>open('task',{id:result.id})};
-    if (route === 'domains/task.delete') {
-      message = '待办已移到回收站。';
-      action = {label:'撤销',run:()=>changeTaskTrash(result, false)};
-    } else if (route === 'domains/task.restore') message = '待办已还原。';
-    else if (body.status === 'done' && result.updatedAt) action = {label:'撤销',run:()=>changeTaskStatus(result,'open')};
     try {
       await reload(result.traceId);
-      if (!options?.inlineFeedback && isCurrentPlayer(owner)) notify(message,false,action);
+      if (route === 'domains/task.delete' && isCurrentPlayer(owner)) {
+        notify('',false,{label:'撤销',run:()=>changeTaskTrash(result,false)});
+      }
     } catch {
       if (!options?.inlineFeedback && isCurrentPlayer(owner)) {
         setTaskIssue(taskReport({traceId:result.traceId,route},'refresh','refresh_failed'));
-        notify(route === 'domains/task.save' ? '已保存，暂时无法刷新待办。' : message + '列表暂时无法刷新。',true,route === 'domains/task.save' ? null : action);
+        notify('已保存，暂时无法刷新计划。',true);
       }
     }
     return result;
   }
   function changeTaskStatus(row,status,options) {
-    return submitTaskChange('domains/task.save', {id:row.id,expectedUpdatedAt:row.updatedAt,status},options);
+    return submitTaskChange(row.startsAt ? 'domains/course.status' : 'domains/task.save',
+      {id:row.id,expectedUpdatedAt:row.updatedAt,status},options);
   }
   function changeTaskTrash(row, deleted) {
     const route = deleted ? 'domains/task.delete' : 'domains/task.restore';
@@ -571,12 +608,6 @@ function App() {
       'connections/disconnect',
       '确认断开',
     ],
-    revoke: [
-      '撤回关系或共享',
-      '对方将不能继续使用这项关系或共享内容。',
-      '',
-      '确认撤回',
-    ],
     logout: [
       '退出当前账号',
       '退出后将关闭此设备上的个人档案。',
@@ -586,27 +617,19 @@ function App() {
   };
   function open(id, row, ledger) {
     const r = row || {};
-    if (id === 'task') {setEntry({task:r});return;}
+    if (id === 'task') {setEntry({task:r.id ? r : {dueDate:r.dueDate}});return;}
     if (special[id]) {
-      const [title, hint, defaultRoute, submit] = special[id],
-        route =
-          id === 'revoke'
-            ? r.group === 'relationship'
-              ? 'domains/relationship.remove'
-              : 'domains/share.revoke'
-            : defaultRoute;
+      const [title, hint, route, submit] = special[id];
       setEntry({
-        title: id === 'revoke' && r.actionLabel ? r.actionLabel : title,
-        hint: id === 'revoke' && r.confirmHint ? r.confirmHint : hint,
+        title,
+        hint,
         submit,
         route,
         fields: [],
         map: () =>
           id === 'delete-record' || id === 'purge'
             ? { id: r.id, version: r.version }
-            : id === 'revoke'
-              ? { id: r.id }
-              : {},
+            : {},
       });
       return;
     }
@@ -641,6 +664,8 @@ function App() {
     if (ended) {
       go('today');
       notify('已退出账号。');
+    } else if (entry.route === 'domains/course.save') {
+      await refresh();
     } else if (entry.ledger && result.ledger) {
       entry.ledger.receive(result.ledger);
       notify('已保存。');
@@ -650,68 +675,60 @@ function App() {
       await refresh(
         ({
           'health/delete': '记录已移入回收站。',
-          'domains/relationship.request': '好友关系已更新，可在邀请或好友列表中查看。',
-          'domains/shared.create': '共同目标邀请已发送。',
-          'domains/share.offer': '约定邀请已发送。',
-          'domains/relationship.remove': '关系已更新。',
-          'domains/share.revoke': '已撤回这项共享。',
         })[entry.route] || '已保存。', true,
       );
     }
   }
+  useEffect(() => { if (page !== 'tasks') setPlanMenu(false); }, [page]);
+  const planSwipe = usePlanSwipe(() => setPlanMenu(true));
   const inChat = page === 'chat';
   // The composer owns the active request and its retry key across both routes.
-  const pageKey = epoch + '-' + (inChat ? 'today' : ['circle', 'square'].includes(page) ? 'social' : page);
-  const parent = parentOf[page];
-  const tab = parentOf[parent] || parent || page;
-  const section = mobileSection(page);
-  const showSectionTitle = mobile || page === 'goals';
-  const moduleName = showSectionTitle && page !== 'today' ? section.title : tab !== 'today' && nav.find(([id]) => id === tab)?.[1];
-  const headerOwnsTitle = showSectionTitle && !socialPlayerId && section.isLanding;
-  const BrandHeading = headerOwnsTitle ? 'h1' : 'div';
-  const backLabel = mobile ? mobilePageName(previous) : sections[previous];
+  const pageKey = epoch + '-' + (inChat ? 'today' : page);
+  let tab = page;
+  while (parentOf[tab]) tab = parentOf[tab];
+  const moduleName = page === 'today' ? undefined : pageTitle(page);
+  const BrandHeading = moduleName ? 'h1' : 'div';
+  const backLabel = mobile ? pageTitle(previous) : sections[previous];
   const sessionUnavailable = sessionCheck === 'unavailable';
   const profileError = session && profileUnavailable && !s.player;
   const voiceTarget = inChat ? conversationId || null : null;
-  const voiceDraft = useSyncExternalStore(shadowDesk.subscribe, () => shadowDesk.get(voiceTarget));
   const hand = s.player?.preferences?.handedness === 'left' ? 'left' : 'right';
-  const voiceSlot = <span className="bottom-voice-slot" ref={setVoiceAnchor} />;
   function enterChat(kind) {
     if (kind) shadowDesk.update(voiceTarget, { entryAction: kind });
     if (!inChat) go('chat');
   }
-  function fillVoiceDraft(text, original, voiceNotice, source, sourceOffset) {
-    const draft = shadowDesk.get(voiceTarget);
-    const conflict = draft.text !== original || draft.busy;
-    shadowDesk.update(voiceTarget, conflict
-      ? { voiceAddition: { text, source, sourceOffset }, voiceNotice: '草稿已有更新，请核对要追加的录音文字。' }
-      : { ...attachVoice(draft, text, source, sourceOffset), voiceNotice });
-    if (page !== 'today' && !inChat) enterChat();
-  }
+  const pageOwnsHeaderAction = page === 'settings' || page === 'interconnect' || page === 'settings-skills';
+  const isTopLevel = nav.some(([id]) => id === page);
+  const pageVoice = <PageVoice key={epoch + '-' + page} owner={session?.id} desk={shadowDesk}
+    disabled={sessionCheck !== 'ready' || Boolean(profileError)} onText={recording => {
+      shadowDesk.update(null, { entryVoice:recording });
+      setContextPrompt(null);
+      go('chat');
+    }}/>;
   const navigation = (
     <nav className="bottom" aria-label="一级导航">
-      {nav.map(([v, label], index) => (
-        <Fragment key={v}>
-          {index === 2 && voiceSlot}
-          <button type="button" className="bottom-tab" aria-current={v === tab ? 'page' : undefined}
-            {...pageIntent(v)} onClick={() => go(v)}>
-            {label}
-          </button>
-        </Fragment>
+      {nav.map(([v, label]) => (
+        <button key={v} type="button" className={v === 'today' ? 'bottom-tab bottom-tab--today' : 'bottom-tab'}
+          aria-current={v === tab ? 'page' : undefined}
+          {...pageIntent(v)} onClick={() => go(v)}>
+          {label}
+        </button>
       ))}
     </nav>
   );
   const homeNavigation = page === 'today' && !profileError ? navigation : null;
-  const chatBack = inChat && <button type="button" className="chat-return" aria-label="返回首页" onClick={() => {
-    if (previous === 'today' && history.state?.playerFrom === 'today') back();
+  const backButton = !inChat && parentOf[page] && <PageBack label={backLabel} onClick={back}/>;
+  const chatBackLabel = previous && previous !== 'today' && previous !== 'chat' ? '返回' + pageTitle(previous) : '返回首页';
+  function returnFromChat() {
+    if (history.state?.playerFrom && previous !== 'chat') back();
     else go('today', { replace: true });
-  }}><Icon name="back" size={18} /><span>返回</span></button>;
+  }
   return (
-    <Handedness.Provider value={hand}><div className="app community-page" data-page={page} data-hand={hand}
-      data-session-state={sessionCheck} data-session-name={session?.name}>
+    <Handedness.Provider value={hand}><div className="app community-page" data-page={page} data-detail={!isTopLevel || undefined} data-hand={hand}
+      {...(page === 'tasks' ? planSwipe : {})} data-session-state={sessionCheck} data-session-name={session?.name}>
       <header className={inChat ? 'shadow-chat-bar' : 'topbar'}>
-        <button type="button" className={!inChat || mobile ? 'history-toggle' : undefined} aria-label="聊天记录"
-          aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}><Icon name="history" size={inChat && !mobile ? 21 : 26}/></button>
+        <button type="button" className={!inChat || mobile ? 'history-toggle' : undefined} aria-label={page === 'tasks' ? '计划菜单' : '聊天记录'}
+          aria-haspopup="dialog" onClick={() => page === 'tasks' ? setPlanMenu(true) : setHistoryOpen(true)}><Icon name="history" size={inChat && !mobile ? 21 : 26}/></button>
         {inChat ? <h1 aria-label="Shadow 对话"><ShadowWordmark aria-hidden="true" /></h1> : <div className="platform-brand">
           <a className="brand-home" href="https://club.01aiedu.com/" aria-label="零一玩家官网">
               <img
@@ -722,33 +739,29 @@ function App() {
                 height="63"
               />
           </a>
-          <BrandHeading className="brand-heading" aria-label={headerOwnsTitle ? moduleName : undefined}>
+          <BrandHeading className="brand-heading" aria-label={moduleName}>
             <button type="button" className="shadow-return" aria-label={moduleName ? moduleName + '，回到 Shadow' : '回到 Shadow'}
               onClick={()=>{setContextPrompt(null);go('today');}}>
-              {moduleName ? <span className="topbar-module-name">{moduleName}</span> : <ShadowWordmark aria-hidden="true" />}
+              {moduleName ? <span className="topbar-module-name" data-long={moduleName.length > 4 || undefined}>{moduleName}</span> : <ShadowWordmark aria-hidden="true" />}
             </button>
           </BrandHeading>
         </div>}
-        <div className={inChat ? 'chat-header-actions' : 'topbar-actions'}>
-          {mobile && chatBack}
+        <div className={inChat ? 'chat-header-actions' : 'topbar-actions'} ref={pageOwnsHeaderAction ? setToolHost : undefined}>
           {inChat ? <button type="button" className={mobile ? 'icon-button top-settings' : undefined} aria-label="对话设置"
             aria-haspopup="dialog" onClick={() => enterChat('permissions')}><Icon name={mobile ? 'gear' : 'settings'} size={mobile ? 26 : 20}/></button> :
-            <button type="button" className="icon-button top-settings" aria-label="设置" title="设置" {...pageIntent('settings')}
+            page === 'today' ? <button type="button" className="icon-button top-settings" aria-label="日历" title="日历"
+              {...pageIntent('tasks')} onClick={()=>go('tasks')}><Icon name="calendar" size={26}/></button> :
+            page === 'tasks' ? <button type="button" className="icon-button top-settings" aria-label="新建计划" title="新建计划"
+              disabled={sessionCheck==='checking' || Boolean(session && !s.player)}
+              onClick={()=>session ? open('task', {dueDate:taskRoute.date || (taskRoute.view === 'timeline' ? day(s.player?.timezone) : '')}) : openLogin()}><Icon name="plus" size={26}/></button> :
+            pageOwnsHeaderAction ? null : <button type="button" className="icon-button top-settings" aria-label="设置" title="设置" {...pageIntent('settings')}
               onClick={() => go('settings')}><Icon name="gear" size={26} /></button>}
-          {!mobile && chatBack}
         </div>
       </header>
+      {mobile && parentOf[page] && !inChat && !pageOwnsHeaderAction && <div className="mobile-page-tools" ref={setToolHost}/>}
+      <PageToolHost.Provider value={pageOwnsHeaderAction || (mobile && parentOf[page]) ? toolHost : null}>
+      <PageBackHost.Provider value={backHost}>
       <main ref={mainRef} data-motion={motion} key={pageKey}>
-        {!inChat && (socialPlayerId || parentOf[page]) && (
-          <button
-            type="button"
-            className="page-back"
-            onClick={back}
-            aria-label={'返回' + backLabel}
-          >
-            <Icon name="back" size={17} /> {backLabel}
-          </button>
-        )}
         {profileError && page !== 'today' && page !== 'tasks' && page !== 'operations' ? (
           <div className="page-body">
             <p role="status">暂时无法读取这个账号的档案，请检查网络连接。</p>
@@ -757,8 +770,9 @@ function App() {
         ) : (
           <Pages
             {...{
-              page, mobile, headerOwnsTitle,
-              socialPlayerId, taskRoute, taskRevision, changeTaskStatus, changeTaskTrash, sessionCheck,
+              page, mobile, returnFromChat, chatBackLabel, skillId,
+              planMenu, setPlanMenu,
+              taskRoute, taskRevision, changeTaskStatus, changeTaskTrash, sessionCheck,
               s,
               open,
               go,
@@ -766,6 +780,9 @@ function App() {
               write,
               refresh,
               reload,
+              checkInToday,
+              dailyCheckin,
+              profileError,
               applyFunds,
               openingLedger,
               runner,
@@ -777,36 +794,46 @@ function App() {
               if (history.state?.playerFrom === 'tasks') back();
               else go('tasks', { replace: true, goalId: taskRoute.goalId });
             }}
+            noticeHostRef={setNoticeHost}
             homeNavigation={homeNavigation}
             enterChat={enterChat}
-            voiceSlot={voiceSlot}
+            voiceDisabled={sessionCheck !== 'ready' || Boolean(profileError)}
             conversationId={conversationId}
             desk={shadowDesk}
             contextPrompt={contextPrompt}
             askShadow={draft=>{setContextPrompt(draft);go('chat');}}
-            composeFriends={metric=>{setFriendsPrompt({...metric,owner:identity.current});go('circle');}}
-            friendsPrompt={friendsPrompt?.owner === session?.id ? friendsPrompt : null}
-            consumeFriendsPrompt={()=>setFriendsPrompt(null)}
             consumePrompt={()=>setContextPrompt(null)}
             login={openLogin}
           />
         )}
       </main>
-      {!homeNavigation && !inChat && navigation}
-      <ShadowVoiceButton key={JSON.stringify([epoch, session?.id, page, voiceTarget])} anchor={voiceAnchor}
-        disabled={Boolean(sessionCheck !== 'ready' || voiceDraft.busy || voiceDraft.voiceAddition || profileError)} reviewed={voiceDraft.voiceReviewed && !!voiceDraft.text}
-        owner={session?.id || 'guest'} getDraft={() => shadowDesk.get(voiceTarget).text} onText={fillVoiceDraft} />
+      </PageBackHost.Provider>
+      </PageToolHost.Provider>
+      {!isTopLevel && !inChat && <div className="page-dock" role="group" aria-label="页面操作">
+        <div className="dock-back" ref={setBackHost}>{backButton}</div>
+        {page === 'interconnect' && <button type="button" className="page-action" id="connect-mcp-action"
+          aria-label="添加自定义 MCP" title="MCP 连接" {...pageIntent('interconnect-mcp')}
+          onClick={() => go('interconnect-mcp', {originId:'connect-mcp-action'})}><Icon name="mcp" size={22}/></button>}
+        {pageVoice}
+
+      </div>}
+      {isTopLevel && !homeNavigation && navigation}
       <FocusAlarm focus={s.focus} reload={reload} notify={notify} />
-      {historyOpen && <ShadowHistory key={'history-'+(session?.id || 'guest')} mobile={mobile} owner={session?.id} account={session?.user ?? session} appearance={s.player?.avatar || undefined}
+      {historyOpen && <ShadowHistory key={'history-'+(session?.id || 'guest')} mobile={mobile} owner={session?.id} displayName={session?.name} appearance={s.player?.id === session?.id ? s.player?.avatar : undefined}
         zone={s.player?.timezone} close={()=>setHistoryOpen(false)} login={openLogin} write={write} desk={shadowDesk} currentId={conversationId}
+        onInspiration={()=>{setHistoryOpen(false);go('inspiration');}}
         onSettings={()=>{setHistoryOpen(false);go('settings');}} onDeleted={ids=>{if(ids.includes(conversationId))go('chat',{replace:true});}}
         select={id=>{setHistoryOpen(false);setContextPrompt(null);go('chat', { conversationId: id });}}/>}
-      {s.player?.persisted && session?.id === s.player.id && (
+      {s.player?.id && session?.id === s.player.id && (s.player.persisted ||
+        (dailyCheckin?.owner === s.player.id && dailyCheckin.status === 'saved')) && (
         <PlayerEvents
           key={s.player.id}
           owner={s.player.id}
           health={s.attention?.health}
           fundsVersion={s.supplyReport?.version}
+          achievements={s.domains?.achievements}
+          noticeHost={noticeHost}
+          reload={reload}
           timezone={s.player.timezone}
           blocked={inChat || historyOpen || !!entry || auth || (page === 'running' && !!runner.active)}
           go={go}
@@ -829,29 +856,29 @@ function App() {
           )}
         </div>
       )}
-      {taskIssue && !entry && !taskRecovery.length && session && <aside className="task-recovery" aria-label="待办诊断">
-        <span>{taskIssue.result==='refresh_failed' ? '待办已提交，列表待刷新。' : '待办操作需要核对。'}</span>
+      {taskIssue && !entry && !taskRecovery.length && session && <aside className="task-recovery" aria-label="计划诊断">
+        <span>{taskIssue.result==='refresh_failed' ? '计划已提交，列表待刷新。' : '计划操作需要核对。'}</span>
         <button onClick={async()=>{try {await navigator.clipboard.writeText(JSON.stringify(taskIssue));notify('诊断信息已复制。');}
           catch {notify('诊断编号 '+taskIssue.traceId);}}}>复制诊断信息</button>
         <button onClick={()=>setTaskIssue(null)}>关闭诊断提示</button>
       </aside>}
-      {(taskRecovery.length > 0 || recoveredTasks.length > 0) && session && <aside className="task-recovery" aria-label="待办操作核对">
+      {(taskRecovery.length > 0 || recoveredTasks.length > 0) && session && <aside className="task-recovery" aria-label="计划操作核对">
         {recoveredTasks.map(item=><button key={item.key} onClick={()=>{
           setRecoveredTasks(rows=>rows.filter(r=>r.key!==item.key));
-          if (item.inTrash) go('tasks',{taskView:'deleted'});
+          if (item.inTrash) go('tasks',{taskView:'pending'});
           else if (item.task) open('task',item.task);
           else if (item.conversationId) go('chat',{conversationId:item.conversationId});
-        }}>{item.inTrash ? '查看回收站' : item.task ? '查看已找回的待办 · '+item.task.title : '查看已找回的对话'}</button>)}
+        }}>{item.inTrash ? '返回待处理' : item.task ? '查看已找回的计划 · '+item.task.title : '查看已找回的对话'}</button>)}
         {recoveredTasks.length>0 && <button onClick={()=>setRecoveredTasks([])}>关闭已找回提示</button>}
         {taskRecovery.length>0 && <><span role="status">{taskRecovery.some(row=>row.confirmed) ? '已核对到提交，详情暂未刷新。' : '尚未核对到 '+taskRecovery.length+' 项操作的结果'}</span>
         <button onClick={()=>reconcileTasks(session.id)}>再次核对</button>
-        <button onClick={()=>go('tasks')}>查看待办</button>
+        <button onClick={()=>go('tasks')}>查看计划</button>
         <button onClick={async()=>{try {await navigator.clipboard.writeText(JSON.stringify(taskRecovery.map(row=>taskReport(row,'lookup','unconfirmed'))));
           notify('诊断信息已复制。');} catch {notify('诊断编号 '+taskRecovery[0].traceId);}}}>复制诊断信息</button></>}
       </aside>}
       </div>
       {entry?.task && <TaskEditor key={JSON.stringify([epoch,entry.task.id || '',entry.task.goalId || ''])}
-        row={entry.task} s={s} taskIssue={taskIssue} saveTask={saveTask} changeTaskStatus={changeTaskStatus} changeTaskTrash={changeTaskTrash} openTrash={()=>go('tasks',{taskView:'deleted'})} open={open} onClose={()=>setEntry(null)}
+        row={entry.task} s={s} taskIssue={taskIssue} saveTask={saveTask} changeTaskStatus={changeTaskStatus} changeTaskTrash={changeTaskTrash} open={open} onClose={()=>setEntry(null)}
         onDiscuss={row=>{setEntry(null);setContextPrompt({task:{id:row.id,title:row.title}});go('chat');}}/>}
       {entry && !entry.task && (
         <EntryForm

@@ -56,11 +56,11 @@ try {
   const trials = [];
   for (let i = 0; i <= +samples; i++) {
     await field.fill('');
-    await button('说话').click();
+    await button('录音').click();
     await page.getByText('正在听', { exact: true }).waitFor();
     await page.evaluate(() => window.playSpeech());
     await page.waitForFunction(() => window.measurement.played);
-    await button('完成').click();
+    await button('发送').click();
     await page.waitForFunction(() => window.measurement.editable && window.measurement.onset);
     const result = await page.evaluate(() => ({
       firstMs: Math.round(window.measurement.first - window.measurement.onset),

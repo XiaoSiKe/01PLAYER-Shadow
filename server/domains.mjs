@@ -1,5 +1,7 @@
 import { changeTaskDeletion, recentTasks, openTasks, goalProgress, taskSave } from './planning.mjs';
 import { createEmptyCard, fsrs, Rating } from 'ts-fsrs';
+import { achievementView, markRewards, flushRewards } from './rewards.mjs';
+import { survivalChapter } from './survival.mjs';
 import { healthAction } from './health.mjs';
 import {
   camel,
@@ -19,7 +21,6 @@ import {
   zoneOf,
 } from './domain-common.mjs';
 import { courseAction, describeCourses } from './domain-calendar.mjs';
-import { socialAction, socialActions, socialView } from './domain-social.mjs';
 import { replaceDecisionEvidence } from './decision-evidence.mjs';
 
 const schedule = fsrs({ enable_fuzz: false });
@@ -43,7 +44,6 @@ function fact(db, owner, kind, title, b, notes = '') {
     ...(b.localDate ? { localDate: date(b.localDate) } : {}),
     ...(b.period ? { period: b.period } : {}),
     ...(b.outingId ? { outingId: b.outingId } : {}),
-    ...(b.sharedGoalId ? { sharedGoalId: b.sharedGoalId } : {}),
   });
 }
 function archiveGoal(db, goal) {
@@ -173,20 +173,9 @@ function decisionSave(db, owner, b) {
   if (b.evidenceIds !== undefined) replaceDecisionEvidence(db, owner, saved.id, b.evidenceIds);
   return saved;
 }
-function vehicleSave(db, owner, b) {
-  const old = previous(db, owner, 'vehicles', b);
-  return save(db, owner, 'vehicles', old, {
-    name: string(b.name ?? old?.name, '载具名', 160, true),
-    kind: string(b.kind ?? old?.kind ?? '自行车', '类型', 80, true),
-    parking: string(b.parking ?? old?.parking, '停车点', 400),
-    battery: number(b.battery ?? old?.battery, 0, 100, '电量'),
-    pickup_at: instant(b.pickupAt ?? old?.pickup_at),
-  });
-}
 function tripAdd(db, owner, b) {
-  const vehicle = owned(db, owner, 'vehicles', b.vehicleId),
-    course = owned(db, owner, 'courses', b.courseId);
-  const mode = string(b.mode || vehicle?.kind || '步行', '出行方式', 80, true),
+  const course = owned(db, owner, 'courses', b.courseId);
+  const mode = string(b.mode || '步行', '出行方式', 80, true),
     arrival = string(b.parking ?? b.arrival, '到达地点', 400);
   const title = string(
     b.description || mode + (arrival ? '去' + arrival : ''),
@@ -201,7 +190,7 @@ function tripAdd(db, owner, b) {
   ).run(
     entry.id,
     owner,
-    vehicle?.id ?? null,
+    null,
     course?.id ?? null,
     mode,
     arrival,
@@ -319,7 +308,7 @@ function practiceAdd(db, owner, b) {
     evidence = string(b.evidence ?? old?.evidence, '练习作品', 3000);
   const stamp = now(),
     feedback = b.feedback ? choice(b.feedback, Object.keys(ratings), '学习反馈') : null;
-  if ((old || b.sharedGoalId) && !feedback) problem(400, '请选自己这次练习的掌握情况。');
+  if (old && !feedback) problem(400, '请选自己这次练习的掌握情况。');
   let card = old
     ? old.cache_card
       ? JSON.parse(old.cache_card)
@@ -357,33 +346,51 @@ function journalAdd(db, owner, b) {
   db.prepare('INSERT INTO journals VALUES(?,?,?,?,?)').run(key, owner, event.id, kind, now());
   return { id: key, activityId: event.id };
 }
-function perform(db, owner, a, b) {
-  if (a === 'goal.save') return goalSave(db, owner, b);
-  if (a === 'task.save') return taskSave(db, owner, b);
-  if (a === 'task.delete' || a === 'task.restore') return changeTaskDeletion(db, owner, b, a === 'task.delete');
-  if (a === 'reflection.save' || a === 'day.confirm') return reflectionAction(db, owner, a, b);
-  if (a === 'decision.save') return decisionSave(db, owner, b);
-  if (['course.save', 'course-preview', 'course.import'].includes(a))
-    return courseAction(db, owner, a, b);
-  if (a === 'vehicle.save') return vehicleSave(db, owner, b);
-  if (a === 'trip.add') return tripAdd(db, owner, b);
-  if (a === 'book.save') return bookSave(db, owner, b);
-  if (a === 'reading.add') return readingAdd(db, owner, b);
-  if (a === 'excerpt.add') return excerptAdd(db, owner, b);
-  if (a === 'skill.save') return skillSave(db, owner, b);
-  if (a === 'practice.add') return practiceAdd(db, owner, b);
-  if (a === 'journal.add') return journalAdd(db, owner, b);
-  if (a === 'achievement.define' || a === 'achievement.claim')
-    problem(410, '成就功能已下线。');
-  if (socialActions.has(a)) return socialAction(db, owner, a, b);
-  problem(404, '没有这个玩家操作。');
+const reflect = (db, owner, body, action) => reflectionAction(db, owner, action, body);
+const course = (db, owner, body, action) => courseAction(db, owner, action, body);
+const actions = {
+  'goal.save': goalSave,
+  'task.save': taskSave,
+  'task.delete': (db, owner, body) => changeTaskDeletion(db, owner, body, true),
+  'task.restore': (db, owner, body) => changeTaskDeletion(db, owner, body, false),
+  'reflection.save': reflect,
+  'day.confirm': reflect,
+  'decision.save': decisionSave,
+  'course.save': course,
+  'course.status': course,
+  'course-preview': course,
+  'course.import': course,
+  'trip.add': tripAdd,
+  'book.save': bookSave,
+  'reading.add': readingAdd,
+  'excerpt.add': excerptAdd,
+  'skill.save': skillSave,
+  'practice.add': practiceAdd,
+  'journal.add': journalAdd,
+};
+
+export function assertActiveDomainAction(action, body = {}) {
+  if (action === 'achievement.define' || action === 'achievement.claim')
+    problem(410, '成就由系统依据记录自动解锁。');
+  if (action === 'vehicle.save' || (action === 'trip.add' && body.vehicleId))
+    problem(410, '车库功能已下线。');
+  if (!Object.hasOwn(actions, action)) problem(404, '没有这个玩家操作。');
 }
 
 export function domainAction(db, owner, a, b = {}) {
-  if (a === 'course-preview' || db.isTransaction) return perform(db, owner, a, b);
+  assertActiveDomainAction(a, b);
+  const action = actions[a];
+  if (a === 'course-preview') return action(db, owner, b, a);
+  const write = () => {
+    const result = action(db, owner, b, a);
+    markRewards(db, owner);
+    return result;
+  };
+  if (db.isTransaction) return write();
   db.exec('BEGIN IMMEDIATE');
   try {
-    const result = perform(db, owner, a, b);
+    const result = write();
+    flushRewards(db);
     db.exec('COMMIT');
     return result;
   } catch (error) {
@@ -391,11 +398,10 @@ export function domainAction(db, owner, a, b = {}) {
     throw error;
   }
 }
-export function liveDomainFields(db, owner, { full = false } = {}) {
+export function liveDomainFields(db, owner, { sparseAchievements = false } = {}) {
   return {
-    relationships: socialView(db, owner, 'relationships', full),
-    sharedGoals: socialView(db, owner, 'shared_items', full, 'goal'),
-    shares: socialView(db, owner, 'shared_items', full, 'other'),
+    achievements: achievementView(db, owner, { sparse: sparseAchievements }),
+    survivalChapterAt: survivalChapter(db, owner),
   };
 }
 export function domainView(
@@ -442,7 +448,8 @@ export function domainView(
         .slice(0, 60)
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id));
   describeCourses(db, owner, zone, new Set([...upcoming, ...courses]));
-  const vehicles = rows(
+  // Legacy vehicles remain available only in the owner’s full archive export.
+  const vehicles = full ? rows(
     `SELECT v.*,
     COALESCE((SELECT SUM(e.distance_km) FROM trip_entries e JOIN activities a ON a.id=e.activity_id
       WHERE e.owner_id=v.owner_id AND e.vehicle_id=v.id AND ${live}),0) AS distance_km,
@@ -451,7 +458,7 @@ export function domainView(
       AND COALESCE(a.ended_at,a.started_at,a.local_date||'T23:59:59Z')>=v.updated_at
       ORDER BY a.local_date DESC,COALESCE(a.ended_at,a.started_at,a.created_at) DESC,a.id DESC LIMIT 1) AS latest_parking
     FROM vehicles v WHERE v.owner_id=? ORDER BY v.updated_at DESC,v.id` + limit,
-  ).map(({ latestParking, ...v }) => ({ ...v, parking: latestParking ?? v.parking }));
+  ).map(({ latestParking, ...v }) => ({ ...v, parking: latestParking ?? v.parking })) : undefined;
   const books = rows(
     `SELECT b.*,(SELECT e.progress FROM reading_entries e JOIN activities a ON a.id=e.activity_id
     WHERE e.owner_id=b.owner_id AND e.book_id=b.id AND e.progress<>'' AND ${live}
@@ -495,12 +502,12 @@ export function domainView(
     ).map((r) => ({ ...r, options: JSON.parse(r.options) })),
     courses,
     upcoming,
-    vehicles,
+    ...(full ? { vehicles } : {}),
     books,
     excerpts: simple('excerpts'),
     skills: simple('skills'),
     practices: practiceView(db, owner, full),
     journals,
-    ...(includeLive ? liveDomainFields(db, owner, { full }) : {}),
+    ...(includeLive ? liveDomainFields(db, owner) : {}),
   };
 }

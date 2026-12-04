@@ -1,3 +1,4 @@
+import { calendarText } from './calendar-labels';
 import {useState} from 'react';
 import {Button,Modal} from './kit';
 
@@ -47,7 +48,7 @@ export function ObservationRow({row,run,busy,zone}) {
   const [editing,setEditing]=useState(false);
   const [quote,setQuote]=useState(row.quote),[kind,choose]=useState(row.kind);
   const act=(action,fields={})=>run('rhythm/review',{id:row.id,version:row.version,action,...fields});
-  const when=value=>new Date(value).toLocaleDateString('zh-CN',{timeZone:zone,month:'short',day:'numeric'});
+  const when=value=>calendarText(new Date(value).toLocaleDateString('zh-CN',{timeZone:zone,month:'long',day:'numeric'}));
   return <article className="rhythm-observation">
     <strong>{categories[row.kind]} · {row.status==='confirmed'?'已确认':'待核对'}</strong>
     <p>{row.quote}</p><small>{row.sourceKind==='turn'?'语音对话':'语音委托'} · {when(row.sourceAt)} · {when(row.expiresAt)} 到期</small>

@@ -1,3 +1,5 @@
+import { calendarText } from './calendar-labels';
+import { DetailBack } from './PageTools';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Empty, Heading, Row } from './kit';
 import { playerPath, request } from './api';
@@ -115,7 +117,7 @@ export function ImportDocuments({ write, onImported }) {
       <h3>导入预览</h3>
       <ul className="knowledge-preview">{preview.rows.map((row, i) => <li key={i}>
         <strong>{row.title}</strong> · {row.duplicate ? '内容已存在' : '将新增'}
-        <small className="meta">{row.source}{row.date ? ' · ' + row.date : ''}</small>
+        <small className="meta">{row.source}{row.date ? ' · ' + calendarText(row.date) : ''}</small>
         <p>{row.excerpt}</p>
       </li>)}</ul>
     </section>}
@@ -187,17 +189,17 @@ function DocumentList({ revision, onChange, write }) {
   return <section>
     <Heading title={detail ? detail.title : '已存资料'} />
     {detail ? <>
-      <p className="meta knowledge-source">来源 · {detail.source} · {detail.date}</p>
+      <p className="meta knowledge-source">来源 · {detail.source} · {calendarText(detail.date)}</p>
       <p className="knowledge-body">{detail.text}</p>
       <div className="actions">
-        <Button disabled={busy} onClick={() => { setDetail(null); confirm(false); }}>返回资料列表</Button>
+        <DetailBack disabled={busy} label="资料列表" onClick={() => { setDetail(null); confirm(false); }}/>
         <Button disabled={busy} onClick={() => confirming ? remove() : confirm(true)}>
           {confirming ? '确认删除这份资料' : '删除资料'}
         </Button>
         {confirming && <Button disabled={busy} onClick={() => confirm(false)}>取消删除</Button>}
       </div>
     </> : <>
-      {page?.records.map(row => <Row key={row.id} title={row.title} detail={row.source + ' · ' + row.date}
+      {page?.records.map(row => <Row key={row.id} title={row.title} detail={row.source + ' · ' + calendarText(row.date)}
         onClick={() => readDocument(row.id)} />)}
       {page?.records.length === 0 && <Empty>尚未导入资料。</Empty>}
       {page?.nextCursor && <Button disabled={busy} onClick={readMore}>更多资料</Button>}

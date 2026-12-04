@@ -16,10 +16,10 @@ const text = '帮我整理待办：明天有空再买纸；明天必须交报告
 test('分清原话中的轻重和日期，保留不确定项及逐字出处', async () => {
   assert.equal(taskIntake('翻一下踏勘笔记，帮我选一件事，加到今天待办。', day), null);
   const spoken = taskIntake('明早先交稿，顺手取快递，周五前准备答辩', day);
-  assert.deepEqual(spoken.items.map(i => [i.priority, i.dueDate]), [[0,'2026-12-01'],[2,null],[1,'2026-12-04']]);
+  assert.deepEqual(spoken.items.map(i => [i.priority, i.dueDate]), [[0,'2026-12-01'],[1,null],[1,'2026-12-04']]);
   const {items} = taskIntake(text, day);
   assert.deepEqual(items.map(({title,dueDate,priority}) => [title,dueDate,priority]),
-    [['买纸','2026-12-01',2],['交报告','2026-12-01',0],['整理资料',null,1]]);
+    [['买纸','2026-12-01',1],['交报告','2026-12-01',0],['整理资料',null,1]]);
   assert.equal(explicitTaskWrite('新建待办：今天必须交图；有空再买纸','local'), false);
   assert.match(taskIntake('帮我整理待办：如果有空去跑步；明天买书', day).message, /条件/);
   for (const warning of ['明天不买纸；交报告','别发给老师；交报告','可能要交报告；有空买纸','还没决定要不要面试；买书']) {
@@ -35,7 +35,7 @@ test('分清原话中的轻重和日期，保留不确定项及逐字出处', as
   const tool = taskIntakeTool(text, batch => { proposed = batch; }, items);
   const picks = items.map(item => ({...item, dueDate:item.dueDate || '', priority:0, reason:'后续准备需要这份资料'}));
   await tool.execute({items:picks},call);
-  assert.deepEqual(proposed.map(item => item.priority), [2,0,0], '模型只能补充原文未定的优先级');
+  assert.deepEqual(proposed.map(item => item.priority), [1,0,0], '模型只能补充原文未定的优先级');
   await assert.rejects(tool.execute({items:picks.map(item => ({...item,source:'别的对话'}))},call));
 });
 
@@ -68,7 +68,7 @@ test('发送只存草稿；取消、越权、半途失败、跨端重复确认�
   assert.equal(accept(owner,requestKey,body).replayed,true);
   assert.equal(accept(owner,randomUUID(),body).count,2);
   assert.throws(()=>accept(owner,randomUUID(),{...body,items:items.slice(1)}),{status:409});
-  assert.deepEqual(rows(),[['交报告',0],['买纸',2]]);
+  assert.deepEqual(rows(),[['交报告',0],['买纸',1]]);
 });
 
 test('首页、分组、时间线和单日游标均按相同优先级读取开放任务', t => {

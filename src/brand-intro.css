@@ -1,97 +1,107 @@
 .brand-intro {
-  --intro-time: 780ms;
   position: fixed;
   inset: 0;
   z-index: 30;
   display: grid;
   place-items: center;
   overflow: hidden;
+  isolation: isolate;
+  color: var(--ink);
   pointer-events: none;
   user-select: none;
-  background: var(--paper);
-  color: var(--ink);
   animation: intro-exit var(--intro-time) linear both;
+}
+
+/* Two overlapping panels uncover the live page along a diagonal cut. */
+.brand-intro::before,
+.brand-intro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--paper);
+  animation: intro-panel var(--intro-time) both;
+}
+.brand-intro::before {
+  --panel-travel: -78%;
+  clip-path: polygon(0 0, 76% 0, 24% 100%, 0 100%);
+}
+.brand-intro::after {
+  --panel-travel: 78%;
+  clip-path: polygon(calc(76% - 1px) 0, 100% 0, 100% 100%, calc(24% - 1px) 100%);
 }
 
 .brand-intro-marks {
   position: relative;
   display: grid;
   justify-items: center;
-  gap: clamp(4px, 1vmin, 12px);
-  width: min(74vw, 510px);
-  animation: intro-push var(--intro-time) both;
+  gap: clamp(10px, 2vmin, 20px);
+  width: min(76vw, 510px, 108vh);
+  animation: intro-lockup var(--intro-time) both;
 }
 .brand-intro-player {
   display: block;
-  width: 42%;
+  width: 63.25%;
   height: auto;
-  animation: intro-player 280ms var(--ease-out) both;
+  animation: intro-player var(--intro-time) both;
 }
 html[data-theme='dark'] .brand-intro-player { filter: invert(1); }
-.brand-intro .brand-intro-shadow {
+
+.brand-intro-type {
+  position: relative;
+  width: 100%;
+}
+.brand-intro-type .shadow-wordmark {
+  display: block;
   width: 100%;
   height: auto;
-  animation: intro-shadow 310ms var(--ease-out) both;
 }
+.brand-intro-echo {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: currentColor;
+  animation: intro-register var(--intro-time) both;
+}
+.brand-intro-echo path { stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.brand-intro-echo--upper {
+  --echo-x: -26%;
+  --echo-y: -55%;
+  clip-path: inset(-5% -1% 48% -1%);
+}
+.brand-intro-echo--lower {
+  --echo-x: 26%;
+  --echo-y: 55%;
+  clip-path: inset(52% -1% -5% -1%);
+}
+.brand-intro-shadow { animation: intro-ink var(--intro-time) both; }
 
-.brand-intro::before {
-  content: '';
-  position: absolute;
-  width: min(68vmin, 450px);
-  aspect-ratio: 1;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  animation: intro-ring var(--intro-time) both;
+@keyframes intro-register {
+  0% { opacity: 0; transform: translate(var(--echo-x), var(--echo-y)) scale(1.38); }
+  10% { opacity: .65; }
+  33% { opacity: .85; transform: none; }
+  52%, 100% { opacity: 0; transform: none; }
 }
-.brand-intro-trails {
-  position: absolute;
-  width: min(95vw, 760px);
-  height: clamp(72px, 20vmin, 152px);
-  transform: rotate(-27deg);
+@keyframes intro-ink {
+  0%, 26% { clip-path: polygon(0 0, 0 0, -8% 100%, 0 100%); }
+  50%, 100% { clip-path: polygon(0 0, 108% 0, 100% 100%, 0 100%); }
 }
-.brand-intro-trails::before,
-.brand-intro-trails::after {
-  --travel: 130%;
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 55%;
-  width: 34%;
-  height: 2px;
-  background: currentColor;
-  transform-origin: left;
-  animation: intro-trail var(--intro-time) both;
-}
-.brand-intro-trails::after {
-  --travel: -130%;
-  inset: auto 55% 0 auto;
-  transform-origin: right;
-}
-
 @keyframes intro-player {
-  from { opacity: 0; transform: translate3d(-23%, 34%, 0); }
-  to { opacity: 1; transform: none; }
+  0%, 16% { opacity: 0; transform: translateY(32%); clip-path: inset(0 0 100%); }
+  40%, 100% { opacity: 1; transform: none; clip-path: inset(0); }
 }
-@keyframes intro-shadow {
-  from { opacity: 0; transform: translate3d(17%, -40%, 0) scale(.88); }
-  to { opacity: 1; transform: none; }
+@keyframes intro-lockup {
+  0% { opacity: 1; transform: scale(.96); }
+  52% { opacity: 1; transform: none; }
+  78% { opacity: 1; transform: scale(1.015); animation-timing-function: var(--ease-out); }
+  95%, 100% { opacity: 0; transform: translateY(-12%) scale(1.09); }
 }
-@keyframes intro-ring {
-  0%, 16% { opacity: 0; transform: scale(.18); }
-  23% { opacity: .42; }
-  72%, 100% { opacity: 0; transform: scale(1.5); }
-}
-@keyframes intro-trail {
-  0%, 16% { opacity: 0; transform: scaleX(.04); }
-  27% { opacity: .68; transform: scaleX(.88); }
-  64%, 100% { opacity: 0; transform: translateX(var(--travel)) scaleX(.24); }
-}
-@keyframes intro-push {
-  0%, 67% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.5, 0, .88, .4); }
-  100% { opacity: 0; transform: translate3d(4%, -12%, 0) scale(1.55); }
+@keyframes intro-panel {
+  0%, 82% { transform: none; animation-timing-function: var(--ease-out); }
+  100% { transform: translateX(var(--panel-travel)); }
 }
 @keyframes intro-exit {
-  0%, 70% { opacity: 1; }
+  0%, 94% { opacity: 1; }
   100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {

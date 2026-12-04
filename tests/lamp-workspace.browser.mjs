@@ -134,18 +134,24 @@ test('玩家在浏览器设置作息、确认短期语音观察并预演虚拟�
   await button(plan, '保存作息设置').click();
   await plan.getByText(/^(?:今天|本次睡眠前|下一晚的安排中)没有已确认的语音观察。$/).waitFor();
 
-  // Supply a synthetic sent transcript through the same authenticated API as the recorder.
+  // The recognized task request can save the transcript without committing a task.
   const conversationId = randomUUID();
   const quote = '今晚还有图纸要整理';
-  const prompt = quote + '，请先保留明早的起床时间。';
+  const prefix = '新建待办：';
+  const prompt = prefix + quote + '，请先保留明早的起床时间。';
+  const voiceSource = { sessionId: randomUUID(), model: 'X-ASR-480ms-punct-int8-2026-06-05/sherpa-onnx-2.0.3',
+    span: { start: prefix.length, end: prefix.length + quote.length } };
   const seeded = await api(desktop, 'player/v1/shadow/send', {
-    conversationId, after: 0, text: prompt, scopes: [], mode: 'local', allowWrite: false,
-    voiceSource: { sessionId: randomUUID(), model: 'X-ASR-480ms-punct-int8-2026-06-05/sherpa-onnx-2.0.3',
-      span: { start: 0, end: quote.length } },
+    conversationId, after: 0, text: prompt, scopes: ['agenda'], allowWrite: false, voiceSource,
   });
   assert.equal(seeded.turn.mode, 'local');
+  assert.deepEqual(seeded.turn.attachments.voiceSource, voiceSource);
   await open(page, 'chat?conversation=' + conversationId);
-  await button(page, '选取作息观察').click();
+  assert.equal(await page.getByRole('log').getByText('选取作息观察', {exact:true}).count(), 0);
+  await button(page.getByRole('banner'), '对话设置').click();
+  const settings = page.getByRole('dialog', {name:'对话设置'});
+  await summary(settings, '选取作息观察').click();
+  await button(settings, quote).click();
   const observation = page.getByRole('dialog', { name: '选取作息观察' });
   assert.equal(await observation.locator('blockquote').innerText(), quote);
   await observation.getByLabel('这段原话的用途').selectOption('evening-task');

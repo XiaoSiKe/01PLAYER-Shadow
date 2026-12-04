@@ -40,7 +40,7 @@ export function homeNotices(state, schedule) {
   const tasks = state.taskSummary?.today === today ? state.taskSummary : null;
   const busy = tasks?.todayCount >= 3 && courses.length >= 2;
   if (tasks?.importantOverdueCount > 0) {
-    add('tasks', 'overdue', tasks.importantOverdueCount + ' 件高优先级待办已逾期');
+    add('tasks', 'overdue', tasks.importantOverdueCount + ' 件重要待办已逾期');
   } else if (focus === 'tasks' && !busy && tasks?.todayCount > 0) {
     add('tasks', 'today-tasks', '今天还有 ' + tasks.todayCount + ' 件待办', tasks.preview?.[0]?.title);
   }

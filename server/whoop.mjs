@@ -4,7 +4,7 @@ import { localDay, problem } from './domain-common.mjs';
 import { seal, unseal } from './secrets.mjs';
 import { whoopProvider } from './whoop-provider.mjs';
 
-const useColumns = { notice:'allow_notice', model:'allow_model', friends:'allow_friends' };
+const useColumns = { notice:'allow_notice', model:'allow_model' };
 const unitLabel = { sleep:'睡眠表现', recovery:'恢复分数', workout:'训练强度' };
 const fourHours = 4 * 60 * 60_000;
 const scopeFor = (owner, kind) => JSON.stringify(['WHOOP', owner, kind]);
@@ -43,7 +43,7 @@ export function createWhoop({ db, key, env, demo, transport, accountRevision, cl
   function summary(owner) {
     const row = connection(owner);
     return { setup, generation:row?.generation, pending: (pending.get(owner)?.until || 0) > clock(), categories: row ? JSON.parse(row.scopes) : [],
-      uses: { notice:Boolean(row?.allow_notice), model:Boolean(row?.allow_model), friends:Boolean(row?.allow_friends) },
+      uses: { notice:Boolean(row?.allow_notice), model:Boolean(row?.allow_model) },
       state: !row ? 'disconnected' : row.revoking ? 'revoking' :
         row.needs_auth || row.account_revision !== accountRevision(owner) || (!row.auto_sync && row.expires_at <= clock()) ? 'expired' : 'connected',
       autoSync: Boolean(row?.auto_sync && !row.revoking && !row.needs_auth && row.account_revision === accountRevision(owner)), expiresAt: row?.expires_at, lastError: row?.last_error };
@@ -61,7 +61,7 @@ export function createWhoop({ db, key, env, demo, transport, accountRevision, cl
     const snapshot = db.prepare('SELECT synced_at FROM whoop_copies WHERE owner_id=?').get(owner);
     if (!conn && !snapshot) return null;
     return createHash('sha256').update(JSON.stringify([conn?.generation,conn?.auto_sync,conn?.allow_notice,
-      conn?.allow_model,conn?.allow_friends,snapshot?.synced_at])).digest('hex');
+      conn?.allow_model,snapshot?.synced_at])).digest('hex');
   }
   function status(owner) {
     return { ...summary(owner), copy:copy(owner), previous:previousCopies(owner), replacementKey:replacementKey(owner) };
@@ -79,10 +79,9 @@ export function createWhoop({ db, key, env, demo, transport, accountRevision, cl
     if (!Number.isFinite(stamp) || stamp > now || now - meta.synced_at > 86400000 || localDay(stamp,zone) !== day) return null;
     return { at:meta.newest_at, day, category:meta.newest_category, text:'WHOOP 今天有新的' + whoopCategories[meta.newest_category] + '记录，可到零一互联查看。' };
   }
-  function excerpt(owner, ref, purpose) {
-    if (!['model','friends'].includes(purpose)) problem(400, '请选择本次 WHOOP 指标的用途。');
+  function excerpt(owner, ref) {
     const row = connection(owner);
-    if (!usable(row) || !row[useColumns[purpose]]) problem(403, '请先为此用途单独授权 WHOOP 指标。');
+    if (!usable(row) || !row.allow_model) problem(403, '请先授权将 WHOOP 指标带入 Shadow。');
     const snapshot = copy(owner);
     if (!snapshot || !ref || ref.grant !== row.generation || ref.syncedAt !== snapshot.syncedAt) problem(409, 'WHOOP 副本已更新或删除，请重新选择记录。');
     const item = snapshot.records.find(r => r.category === ref.category && r.id === ref.id);
@@ -254,7 +253,10 @@ export function createWhoop({ db, key, env, demo, transport, accountRevision, cl
     if (name === 'cancel') { pending.delete(owner); return { cancelled: true }; }
     if (name === 'uses') return setUse(owner,body);
     if (name === 'pause') return pauseAuto(owner);
-    if (name === 'excerpt') return excerpt(owner,body.ref,body.purpose);
+    if (name === 'excerpt') {
+      if (body.purpose !== 'model') problem(400, '请选择将 WHOOP 指标带入 Shadow。');
+      return excerpt(owner,body.ref);
+    }
     if (name === 'sync') return sync(owner,check);
     if (name === 'disconnect' || name === 'forget') return disconnect(owner,name === 'forget',check);
     if (name === 'delete-previous') {

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openStore, ensurePlayer } from '../server/db.mjs';
-import { domainAction, domainView } from '../server/domains.mjs';
+import { domainAction, domainView, liveDomainFields } from '../server/domains.mjs';
 import { readPlayerState } from '../server/player-state.mjs';
 import { healthAction, healthView } from '../server/health.mjs';
 import { healthEvidence } from '../server/health-evidence.mjs';
@@ -16,8 +16,41 @@ function open(t, path = ':memory:') {
   t.after(() => db.close());
   return db;
 }
+
+test('个人状态保留零步和历史睡眠，更正、删除与其他账号隔离', t => {
+  const db = open(t);
+  for (const id of ['a','b']) ensurePlayer(db,id);
+  const log = (owner, kind, details) => healthAction(db,owner,'log',{kind,title:kind,localDate:'2026-11-21',details});
+  const steps = log('a','steps',{steps:0});
+  const pulse = log('a','heart_rate',{bpm:62});
+  log('b','heart_rate',{bpm:80});
+  healthAction(db,'a','log',{kind:'sleep',title:'夜间睡眠',localDate:'2026-11-19',durationMinutes:420});
+  domainAction(db,'a','journal.add',{kind:'mood',title:'平静',localDate:'2026-11-20'});
+  domainAction(db,'a','journal.add',{kind:'journal',title:'普通日记',localDate:'2026-11-22'});
+  const readings = owner => getState(db,owner).health.profileReadings;
+  assert.deepEqual(Object.fromEntries(Object.entries(readings('a')).map(([k,rows])=>[k,rows.map(r=>r.value)])),
+    {sleep:[420],mood:['平静'],heart:[62],steps:[0]});
+  healthAction(db,'a','update',{id:pulse.id,version:1,details:{bpm:65}});
+  healthAction(db,'a','delete',{id:steps.id,version:1});
+  assert.deepEqual(readings('a').heart.map(r=>r.value),[65]);
+  assert.deepEqual(readings('a').steps,[]);
+  assert.deepEqual(readings('b').heart.map(r=>r.value),[80]);
+  assert.throws(()=>log('a','steps',{steps:-1}), /步数/);
+});
 const getState = (db, id, at = stamp, zone = 'Asia/Shanghai', compact = false) =>
   readPlayerState(db, { id, name: id, role: 'member' }, zone, false, at, { compact });
+
+test('会员状态按账号和到期时刻读取', t => {
+  const db = open(t);
+  for (const id of ['a', 'b']) ensurePlayer(db, id);
+  assert.equal(getState(db, 'a').membership, null);
+  const expiry = stamp + 86_400_000;
+  db.prepare('INSERT INTO player_memberships(owner_id,plan,expires_ms) VALUES(?,?,?)').run('a', '进阶版', expiry);
+  assert.equal(getState(db, 'a').membership.expiresAt, expiry);
+  assert.equal(getState(db, 'a').membership.plan, '进阶版');
+  assert.equal(getState(db, 'b').membership, null);
+  assert.equal(getState(db, 'a', expiry).membership, null);
+});
 
 function reused(db, owner, at = stamp, compact = false) {
   const count = db.prepare('SELECT total_changes() AS n');
@@ -27,32 +60,27 @@ function reused(db, owner, at = stamp, compact = false) {
   return result;
 }
 
-test('跨玩家写入和节律轮询保留本人的缓存，当前共享、头像和撤权始终重新读取', (t) => {
+test('跨玩家写入和节律轮询保留本人的缓存，本人头像与成就仍然读取最新状态', (t) => {
   const db = open(t);
   for (const id of ['a', 'b', 'c']) ensurePlayer(db, id);
+  domainAction(db, 'a', 'journal.add', { title: '影像随记' });
   const warm = getState(db, 'a');
-  const rel = domainAction(db, 'b', 'relationship.request', { playerId: 'a' });
-  domainAction(db, 'a', 'relationship.respond', { id: rel.id, accept: true });
-  const goal = domainAction(db, 'a', 'shared.create', { playerId: 'b', title: '共同读书' });
-  domainAction(db, 'b', 'shared.respond', { id: goal.id, accept: true });
   healthAction(db, 'b', 'log', {
     kind: 'workout',
     title: '只能我看见',
     localDate: '2026-11-22',
-    sharedGoalId: goal.id,
   });
   warm.health.records.push({ title: '篡改返回对象' });
   const received = reused(db, 'a');
-  assert.deepEqual(received.health.records, []);
+  assert.deepEqual(received.health.records.map(row => row.title), ['影像随记']);
   received.domains.journals.push({ title: '修改后的副本' });
-  assert.equal(received.domains.sharedGoals[0].progress, 1);
-  assert.equal(Object.hasOwn(received.domains, 'achievements'), false);
+  assert.ok(received.domains.achievements.some(item => item.unlocked));
   assert.ok(!JSON.stringify(received).includes('只能我看见'));
   const profile = db.prepare(
     "INSERT INTO player_settings(owner_id,avatar,preferences) VALUES(?,?,'{}')",
   );
-  profile.run('b', '{"color":"#123456"}');
-  assert.equal(getState(db, 'a').domains.relationships[0].playerAvatarColor, '#123456');
+  profile.run('a', '{"color":"#123456"}');
+  assert.equal(getState(db, 'a').player.avatar.color, '#123456');
   for (let i = 0; i < 5; i++) {
     rewardPulse(db, 'a', 'foreground-' + i, { interactive: false });
     rewardPulse(db, 'b', 'foreground-' + i, { interactive: false });
@@ -61,17 +89,15 @@ test('跨玩家写入和节律轮询保留本人的缓存，当前共享、头�
       title: '同伴的私人记录',
       text: '私密感想',
     });
-    assert.deepEqual(reused(db, 'a').domains.journals, []);
+    assert.deepEqual(reused(db, 'a').domains.journals.map(row => row.title), ['影像随记']);
   }
-  assert.equal(getState(db, 'c').domains.sharedGoals.length, 0);
-  domainAction(db, 'b', 'relationship.remove', { id: rel.id });
-  const revoked = reused(db, 'a');
-  assert.deepEqual(revoked.domains.sharedGoals, []);
-  assert.deepEqual(revoked.domains.relationships, []);
+  const current = reused(db, 'a');
+  assert.deepEqual(getState(db, 'c').domains.journals, []);
   const fresh = domainView(db, 'a', {
     stamp: new Date(stamp).toISOString(),
   });
-  assert.deepEqual(revoked.domains, fresh);
+  Object.assign(fresh, liveDomainFields(db, 'a', { sparseAchievements:true }));
+  assert.deepEqual(current.domains, fresh);
 });
 
 test('已提交、回滚、第二连接和删除重导入的缓存边界', (t) => {

@@ -1,3 +1,4 @@
+import {calendarText} from './calendar-labels';
 import {useEffect,useRef,useState} from 'react';
 import {Button,Heading} from './kit';
 import {isCurrentPlayer,newKey,playerPath,request,wallInstants,wallTime} from './api';
@@ -14,7 +15,7 @@ function localOptions(value,zone) {
   return wallInstants(value.slice(0,16),zone).map(iso=>new Date(Date.parse(iso)+Number(value.slice(17)||0)*1000).toISOString());
 }
 function display(at,zone) {
-  return new Date(at).toLocaleString('zh-CN',{timeZone:zone,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  return calendarText(new Date(at).toLocaleString('zh-CN',{timeZone:zone,month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}));
 }
 function historyLabel(row) {
   if(row.appliedAt && row.status!=='applied') return '灯端已执行，回执迟到';

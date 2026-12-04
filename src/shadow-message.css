@@ -1,0 +1,96 @@
+.shadow-processing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.shadow-processing-label { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); font-size: var(--fs-caption); line-height: 1.4; }
+.shadow-status-mark {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  margin: -3px;
+  background: var(--ink);
+  mask: url('../public/brand/icon.svg?inline') center / contain no-repeat;
+}
+.shadow-observation-tools { margin: var(--space-3) 0; }
+.shadow-observation-tools summary { min-height: 44px; align-content: center; cursor: pointer; color: var(--secondary); }
+.shadow-observation-tools button { display: block; width: 100%; min-height: 44px; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shadow-processing .text-action { min-height: 44px; padding-inline: 8px; }
+.shadow-processing-turn {
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-block: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.shadow-pending-fields { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.shadow-pending-fields strong { color: var(--ink); font-size: 16px; line-height: 1.45; }
+.shadow-pending-fields small { color: var(--muted); font-size: 12px; }
+.shadow-processing-turn .text-action { flex: none; align-self: center; }
+
+.shadow-receipt-check {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--paper);
+  background: var(--ink);
+  font-size: 13px;
+  font-weight: 680;
+}
+.shadow-batch-receipt { margin-block: 12px; }
+.shadow-log .pinned-focus { margin-block: var(--space-2); }
+.shadow-batch-receipt p { display: flex; align-items: center; gap: 8px; font-weight: 620; }
+.shadow-batch-receipt > button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shadow-status-mark { animation: shadow-mark-lift 1.4s ease-in-out infinite; }
+  .shadow-submission .shadow-pending { animation: shadow-send-in 180ms ease-out both; }
+  .shadow-log article[data-live-receipt] .shadow-committed { animation: shadow-receipt-in 260ms ease-out; }
+  .shadow-log article[data-live-receipt] .shadow-receipt-check { animation: shadow-check-in 340ms ease-out; }
+}
+@keyframes shadow-mark-lift {
+  0%, 85%, 100% { transform: none; opacity: .7; }
+  42% { transform: translate(1.5px, -2px) scale(1.08); opacity: 1; }
+}
+@keyframes shadow-send-in {
+  from { opacity: .65; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes shadow-receipt-in {
+  from { opacity: .7; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes shadow-check-in {
+  from { transform: scale(.78); }
+  65% { transform: scale(1.06); }
+  to { transform: scale(1); }
+}
+
+.shadow-committed { position:relative; }
+.shadow-open-receipt::after { content:''; position:absolute; inset:0; border-radius:inherit; }
+.attachment-options { display:grid; gap:6px; }
+.attachment-option { position:relative; display:flex; align-items:center; min-height:48px; padding-inline:12px; border-bottom:1px solid var(--line); cursor:pointer; }
+.attachment-option input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.attachment-option:focus-within { outline:2px solid var(--ink); outline-offset:-2px; }
+.shadow-media-preview { display:flex; gap:10px; align-items:center; padding:10px; border:1px solid var(--line); border-radius:12px; }
+.shadow-media-preview img { width:60px; height:60px; object-fit:cover; border-radius:8px; }
+.shadow-media-preview div { min-width:0; flex:1; overflow-wrap:anywhere; }
+.shadow-media-preview small, .shadow-media-preview label { display:block; }
+.shadow-media-preview button, .shadow-media-marker button { min-height:44px; padding-inline:7px; }
+.shadow-media-marker { text-align:end; font-size:13px; color:var(--muted); }
+.shadow-saved-image { max-width:100%; max-height:70dvh; object-fit:contain; }

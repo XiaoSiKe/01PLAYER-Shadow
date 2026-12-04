@@ -1,3 +1,4 @@
+import { dateLabel, weekday } from './calendar-labels';
 import { useEffect, useState } from 'react';
 import Avatar from './Avatar';
 import { Mainline } from './Mainline';
@@ -11,12 +12,12 @@ import { fmt, Row } from './kit';
 import { metricSummaries } from './metrics';
 import { moduleGroups } from './navigation';
 import { pageIntent } from './page-modules';
-import { HomeCharacter, DailyCheckin } from './PersonalModules';
+import { HomeCharacter } from './PersonalModules';
 
-function ModuleLink({ item: { id, icon, label, hint }, go }) {
+function ModuleLink({ item: { id, icon, label }, go }) {
   return (
     <a
-      className={'module-link' + (hint ? ' module-link--lead' : '')}
+      className="module-link"
       href={'#' + id}
       {...pageIntent(id)}
       onClick={(e) => {
@@ -30,7 +31,6 @@ function ModuleLink({ item: { id, icon, label, hint }, go }) {
       </span>
       <span className="module-copy">
         <strong className="module-name">{label}</strong>
-        {hint && <small className="module-hint">{hint}</small>}
       </span>
       <Icon name="chevron" size={16} />
     </a>
@@ -218,10 +218,6 @@ function TodayAgenda({ domains, health, schedule, go, open, runner, askShadow })
           {events.slice(1)}
         </details>
       )}
-      <button type="button" className="text-action" id="overview-task-link"
-        onClick={() => go('tasks', { originId: 'overview-task-link' })}>
-        查看全部待办 <Icon name="chevron" size={14} />
-      </button>
     </section>
   );
 }
@@ -242,9 +238,11 @@ export default function Home({ page, mobile, s, open, go, runner, askShadow, hom
     }
     update();
     document.addEventListener('visibilitychange', update);
+    window.addEventListener('focus', update);
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('focus', update);
     };
   }, []);
   useEffect(() => {
@@ -256,15 +254,13 @@ export default function Home({ page, mobile, s, open, go, runner, askShadow, hom
   }, [player.id, actions.reload]);
   const schedule = todayReminders(s, now, runner.active);
   const signedIn = Boolean(actions.session?.id);
-  const dateParts = new Intl.DateTimeFormat('zh-CN', {
-    timeZone: player.timezone,
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    weekday: 'long',
-  }).formatToParts(now);
-  const part = type => dateParts.find(item => item.type === type).value;
-  const date = part('year') + '.' + part('month') + '.' + part('day') + part('weekday');
+  const summaryDay = s.personal?.today;
+  useEffect(() => {
+    if (page === 'today' && player.id && summaryDay && summaryDay !== schedule.today) {
+      void actions.reload?.().catch(() => {});
+    }
+  }, [page, player.id, summaryDay, schedule.today, actions.reload]);
+  const date = dateLabel(schedule.today,true) + ' ' + weekday(schedule.today);
   return (
     <div className={conversation ? 'shadow-chat-page' : 'home-dashboard' + (compact ? ' mobile-dashboard' : '')}>
       {(page === 'today' || conversation) && (
@@ -272,31 +268,28 @@ export default function Home({ page, mobile, s, open, go, runner, askShadow, hom
           {!conversation && <div className={(compact ? 'mobile-player-summary' : 'desktop-priorities') + ' home-summary'}>
             <HomeProfile player={player} today={schedule.today} date={date} signedIn={signedIn} go={go} />
             <Mainline state={s} go={go} />
-            <HomeNotice state={s} schedule={schedule} emptyMessage="偶尔停一停，让眼睛歇一会儿。" />
-            <HomeTabs mobile={compact} summary={s.taskSummary} schedule={schedule} readState={actions.taskReadState} retry={actions.retryTaskRead}
+            <HomeNotice state={s} schedule={schedule} noticeHostRef={actions.noticeHostRef}
+              checkin={{ owner: actions.session?.id, sessionCheck: actions.sessionCheck, profileError: actions.profileError,
+                attempt: actions.dailyCheckin, login: actions.login, retry: actions.retryTaskRead, stamp: actions.checkInToday }} />
+            <HomeTabs mobile={compact} focus={s.focus} summary={s.taskSummary} schedule={schedule} readState={actions.taskReadState} retry={actions.retryTaskRead}
               open={open} go={go} login={actions.login} changeTaskStatus={actions.changeTaskStatus} signedIn={signedIn} />
           </div>}
-          <Shadow compact={compact} conversation={conversation} {...actions} open={open} go={go} config={s.config} preferences={s.shadow} timezone={player.timezone}/>
-          {!conversation && !compact && <section className="home-side" aria-label="快速记录与打卡">
+          <Shadow compact={compact} conversation={conversation} {...actions} open={open} go={go} config={s.config} preferences={s.shadow} focus={s.focus} timezone={player.timezone}/>
+          {!conversation && !compact && <div className="home-side">
             <QuickCapture runner={runner} open={open} go={go} />
-            <DailyCheckin state={s} open={open} {...actions} />
-          </section>}
+          </div>}
         </div>
       )}
       {homeNavigation}
       {page === 'overview' && <div className="overview-content">
         <div className="home-intro">
-          <h1>今日概览</h1>
           <time className="home-date" dateTime={schedule.today}>{date}</time>
         </div>
         <StatusBoard states={health.states} zone={schedule.zone} today={schedule.today} open={open} go={go} />
         <HomeNotice state={s} schedule={schedule} />
         <TodayAgenda domains={domains} health={health} schedule={schedule} go={go} open={open}
           runner={runner} askShadow={askShadow} />
-        <section className="home-character-checkin" aria-label="人物与打卡">
-          <HomeCharacter state={s} />
-          <DailyCheckin state={s} open={open} {...actions} />
-        </section>
+        <HomeCharacter state={s} />
         <QuickCapture runner={runner} open={open} go={go} />
       </div>}
     </div>

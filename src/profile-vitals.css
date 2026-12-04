@@ -1,0 +1,26 @@
+[data-vital="sleep"] { --vital-color: #7456cc; }
+[data-vital="mood"] { --vital-color: #aa630b; }
+[data-vital="heart"] { --vital-color: #cd3c60; }
+[data-vital="steps"] { --vital-color: #18855e; }
+html[data-theme="dark"] [data-vital="sleep"] { --vital-color: #b19bff; }
+html[data-theme="dark"] [data-vital="mood"] { --vital-color: #f7bb65; }
+html[data-theme="dark"] [data-vital="heart"] { --vital-color: #ff829f; }
+html[data-theme="dark"] [data-vital="steps"] { --vital-color: #61d9a8; }
+.profile-vitals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:8px 0; border:1px solid var(--line); border-radius:var(--radius-lg); }
+.profile-vitals a { display:grid; justify-items:center; align-content:center; gap:4px; min-width:0; min-height:74px; padding:4px; color:var(--ink); text-decoration:none; }
+.profile-vitals a + a { border-inline-start:1px solid var(--line); }
+.profile-vitals a:focus-visible { outline:2px solid var(--vital-color); outline-offset:-2px; }
+.profile-vitals a:active { background:var(--fill); }
+.profile-vitals svg, .vital-caption svg { color:var(--vital-color); }
+.profile-vitals a > span { color:var(--secondary); font-size:var(--fs-footnote); }
+.profile-vitals strong { max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:var(--fs-callout); }
+.profile-vitals small, .vital-detail strong small { margin-inline:1px; font-size:var(--fs-caption); color:var(--secondary); font-weight:400; }
+.vital-detail { max-width:680px; margin:auto; }
+.vital-current { display:grid; justify-items:start; gap:8px; padding:20px; border:1px solid var(--line); border-radius:var(--radius-lg); }
+.vital-caption { display:flex; align-items:center; gap:8px; color:var(--secondary); }
+.vital-current > strong { font-size:var(--fs-title-1); overflow-wrap:anywhere; max-width:100%; }
+.vital-detail h2 { margin:24px 0 8px; font-size:var(--fs-headline); }
+.vital-detail ul { list-style:none; padding:0; margin:0; }
+.vital-detail li { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding-block:12px; border-bottom:1px solid var(--line); }
+.vital-detail li strong { overflow-wrap:anywhere; text-align:end; }
+.vital-detail time { color:var(--secondary); white-space:nowrap; font-size:var(--fs-subhead); }

@@ -61,7 +61,27 @@ test('从零一互联授权并返回本人飞书知识库，预览取消后零�
     back.search=new URLSearchParams({state:auth.searchParams.get('state'),code:'test'});
     await route.fulfill({status:302,headers:{location:back.href},body:''});
   });
-  await page.goto(origin+'/player/#interconnect-feishu');
+  await page.goto(origin+'/player/#interconnect');
+  await page.getByRole('button',{name:'搜索零一互联'}).click();
+  const entries = page.locator('.connect-copy');
+  await entries.first().waitFor();
+  for (const width of [320,390]) {
+    await page.setViewportSize({width,height:780});
+    const aligned = await entries.evaluateAll(nodes => nodes.every(node => {
+      const [title,summary] = node.children;
+      const text = document.createRange();
+      text.selectNodeContents(summary);
+      const lines = Array.from(text.getClientRects());
+      return lines.length === 1 && Math.abs(lines[0].left-title.getBoundingClientRect().left) <= 1 &&
+        summary.scrollWidth <= summary.clientWidth + 1;
+    }));
+    assert.ok(aligned, width+'px 下服务标题与单行简介对齐');
+  }
+  await page.getByRole('searchbox',{name:'搜索零一互联'}).fill('飞书个人知识库');
+  const feishu = page.getByRole('button',{name:/^飞书 /});
+  assert.doesNotMatch(await entries.allTextContents().then(rows=>rows.join(' ')), /等待配置|未配置/);
+  await feishu.locator('[data-connected=false]').click();
+  await page.getByRole('banner').getByRole('heading',{name:'飞书',exact:true}).waitFor();
   const opt = page.getByLabel('同时授权写入飞书个人知识库');
   assert.equal(await opt.isChecked(),false);
   await opt.check();
@@ -80,4 +100,19 @@ test('从零一互联授权并返回本人飞书知识库，预览取消后零�
   await link.waitFor();
   assert.equal(await link.getAttribute('href'),'https://feishu.cn/wiki/wikiPage#titleBlock');
   assert.equal(writes,2);
+  await page.goto(origin+'/player/#interconnect');
+  await feishu.locator('[data-connected=true]').waitFor();
+  assert.equal(await feishu.getAttribute('aria-description'),'已连接，管理连接');
+  await feishu.click();
+  await page.getByRole('button',{name:'撤销授权并断开'}).click();
+  await page.getByRole('button',{name:'前往飞书授权'}).waitFor();
+  await page.goto(origin+'/player/#interconnect');
+  await feishu.locator('[data-connected=false]').waitFor();
+  for (const width of [320,1280]) {
+    await page.setViewportSize({width,height:780});
+    for (const [route,title] of [['interconnect-mcp','MCP 连接'],['settings-mcp','MCP'],['settings-notices','接收通知'],['providers','模型接入']]) {
+      await page.goto(origin+'/player/#'+route);
+      await page.getByRole('banner').getByRole('heading',{name:title,exact:true}).waitFor();
+    }
+  }
 });

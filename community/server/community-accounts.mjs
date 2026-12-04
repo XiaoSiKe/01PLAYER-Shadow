@@ -181,6 +181,28 @@ function manageAccount(db, user, kind, actorId) {
 export function handleStaffAccounts({ db, registrations, staff, get, id, action, body, search, persist, send }) {
   if (staff.role !== 'operator' && staff.role !== 'owner') fail(403, '请使用运营后台账号查看官网用户。');
   if (get && !id && !action) { send(listAccounts(db, search)); return true; }
+  if (!get && id === 'bulk-delete' && !action) {
+    if (staff.role !== 'owner') fail(403, '仅头号玩家可以删除账号。');
+    const ids = body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.some(value => typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(value)))
+      fail(400, '待删除的账号无效。');
+    const selected = new Set(ids);
+    if (staff.id.startsWith('community:') && selected.has(staff.id.slice('community:'.length)))
+      fail(400, '不能删除当前账号。');
+    const users = db.users.filter(user => !selected.has(user.id));
+    if (users.length !== db.users.length) {
+      // Authorship and submitted registrations remain part of the activity history.
+      const deletedUserIds = new Set(db.deletedUserIds || []);
+      for (const user of db.users) if (selected.has(user.id)) deletedUserIds.add(user.id);
+      persist({
+        ...db, users, deletedUserIds: [...deletedUserIds],
+        sessions: db.sessions.filter(session => !selected.has(session.userId)),
+        reactions: db.reactions.filter(reaction => !selected.has(reaction.userId)),
+      });
+    }
+    send({ ok: true });
+    return true;
+  }
   if (!id || (get ? Boolean(action && action !== 'activity') : !['profile', 'level', 'disable', 'restore', 'revoke-sessions'].includes(action))) {
     fail(404, '账号管理接口不存在。');
   }

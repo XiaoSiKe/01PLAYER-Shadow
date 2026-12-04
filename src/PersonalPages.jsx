@@ -1,12 +1,15 @@
+import { dateLabel } from './calendar-labels';
+import { FocusTimer } from './Focus';
+import { AchievementBook } from './Rewards';
 import { useState } from 'react';
 import { Icon, lineIcon } from './icons';
 import { PlayerArchive } from './PlayerArchive';
+import { VitalDetail } from './ProfileVitals';
+import { profileVitals } from '../shared/profile-vitals';
 import { Frame } from './OfficialUi';
-import { PixelIcon, vehicleIcon } from './PixelIcon';
 import { LedgerLink } from './LivingFunds';
-import { Wardrobe } from './PersonalModules';
 import Knowledge from './Knowledge';
-import { Running, RunHistory, formatDistance, formatDuration } from './Running';
+import { Running, formatDistance, formatDuration } from './Running';
 import HealthMetrics from './HealthMetrics';
 import {FeishuKnowledge} from './FeishuKnowledge';
 import FeishuExcerpt from './FeishuExcerpt';
@@ -14,7 +17,6 @@ import { Button, Empty, fmt, Heading, Panel, Row } from './kit';
 import { FileImport, Timeline } from './tools';
 import { Analyze } from './Analyze';
 import Decisions from './Decisions';
-import CourseWeek from './CourseWeek';
 import { day, request, playerPath } from './api';
 import { name } from './specs';
 import { sections } from './navigation';
@@ -77,9 +79,11 @@ export default function PersonalPages(props) {
   const reflection = (d.reflections || []).find((r) => r.localDate === today),
     goal = (d.goals || []).find((r) => r.status === 'active');
   let body;
+  if (Object.hasOwn(profileVitals, page)) body = <VitalDetail page={page} readings={h.profileReadings} open={open} login={login} session={session} />;
+  if (page === 'badges') body = <AchievementBook achievements={d.achievements} timezone={p.timezone} entered={d.survivalChapterAt} />;
   if (page === 'running') body = <Running {...props} />;
-  if (page === 'wardrobe') body = <Wardrobe {...props} state={s} />;
   if (page === 'knowledge') body = <Knowledge {...props} state={s} />;
+  if (page === 'focus') body = <FocusTimer focus={s.focus} timezone={p.timezone} session={session} login={login} command={command}/>;
   if (page === 'me') {
     body = (
       <>
@@ -87,31 +91,15 @@ export default function PersonalPages(props) {
         <section className="hub-group me-hub" aria-labelledby="me-space-title">
           <h2 className="hub-title" id="me-space-title">我的空间</h2>
           <div className="list-group">
-            {target('goals', 'flag', '当前主线与人生方向')}
-            {target('wardrobe', 'shirt', '服装、头饰与外观')}
-            <Row icon="friends" title="好友" detail="好友、邀请与共同目标" onClick={() => go('friends')} />
-            {target('timeline', 'clock', '记录、来源与回收站')}
-            {target('growth', 'growth', '笔记、待办、决定和生活记录')}
-          </div>
-        </section>
-        <section className="hub-group me-hub" aria-labelledby="me-settings-title">
-          <h2 className="hub-title" id="me-settings-title">数据与设置</h2>
-          <div className="list-group">
-            {target('lamp', 'recovery', '作息、语音观察和虚拟台灯')}
-            {target('connections', 'disk', '导入训练与课表、导出个人档案')}
-            <Row icon="leaf" title="生活偏好" detail="时区与就寝时间" onClick={() => open('preferences')} />
-            <Row icon="settings" title="设置" detail="模型、联网搜索、MCP、技能与记忆" onClick={() => go('settings')} />
+            {target('goals', 'flag')}
+            {target('growth', 'growth')}
+            {target('connections', 'disk')}
           </div>
         </section>
         {session?.role === 'admin' && <section className="hub-group me-hub" aria-labelledby="me-admin-title">
           <h2 className="hub-title" id="me-admin-title">站点管理</h2>
-          <div className="list-group">{target('operations', 'chart', '服务健康、依赖更新与监控日志')}</div>
+          <div className="list-group">{target('operations', 'chart')}</div>
         </section>}
-        {session && (
-          <Button kind="muted me-logout" onClick={() => open('logout')}>
-            退出当前账号
-          </Button>
-        )}
       </>
     );
   }
@@ -121,7 +109,7 @@ export default function PersonalPages(props) {
         <Frame className="feature-frame">
           <div className="feature">
             <Icon name="leaf" size={28} />
-            <small>{today}</small>
+            <small>{dateLabel(today,true)}</small>
             <h2>{reflection ? '今天的回答' : '每天留一句自己的话'}</h2>
             {reflection && <p>{reflection.answer}</p>}
             {btn(
@@ -152,7 +140,7 @@ export default function PersonalPages(props) {
         {items(
           (d.reflections || []).filter((x) => x.localDate !== today),
           (r) => (
-            <Row key={r.id} title={r.answer} detail={r.localDate} />
+            <Row key={r.id} title={r.answer} detail={dateLabel(r.localDate,true)} />
           ),
           '此前的回答会保存在这里。',
         )}
@@ -167,7 +155,7 @@ export default function PersonalPages(props) {
         </div>
         <Row icon="run" title="户外跑步" detail={props.runner.active ? '查看进行中的跑步' : '开始跑步、查看运动记录'} onClick={() => go('running')} />
         <HealthMetrics snapshot={s.health} owner={p.id} zone={p.timezone} open={open} />
-        <LedgerLink state={s} go={go} login={login} />
+        {!props.mobile && <LedgerLink state={s} go={go} login={login} />}
         <Heading title="近 7 天训练" />
         <p>
           {h.weekly
@@ -185,21 +173,6 @@ export default function PersonalPages(props) {
         </Panel>
         {target('timeline', 'clock', '训练明细、来源与合并')}
         {target('connections', 'disk', '管理 Hevy 只读连接')}
-      </>
-    );
-  if (page === 'schedule')
-    body = (
-      <>
-        <CourseWeek key={p.id || 'guest'} state={s} open={open} />
-        <Panel icon="disk" label="导入 ICS 课表">
-          <FileImport
-            zone={p.timezone}
-            kind="ics"
-            write={write}
-            onDone={refresh}
-          />
-        </Panel>
-        {target('garage', 'bike', '查看停车点与通勤方式')}
       </>
     );
   if (page === 'goals')
@@ -321,42 +294,6 @@ export default function PersonalPages(props) {
     );
   if (page === 'decisions')
     body = <Decisions state={s} write={write} open={open} go={go} />;
-  if (page === 'garage')
-    body = (
-      <>
-        {addition(
-          '我的载具',
-          '添加载具',
-          'vehicle',
-          items(
-            d.vehicles,
-            (r) => (
-              <Row
-                key={r.id}
-                title={r.name}
-                icon={
-                  <span className="garage-sprite">
-                    <PixelIcon name={vehicleIcon(r.kind)} size={40} />
-                  </span>
-                }
-                detail={[
-                  r.kind,
-                  r.parking,
-                  r.battery != null ? '电量 ' + r.battery + '%' : null,
-                  r.distanceKm != null ? r.distanceKm + ' 公里' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                onClick={() => open('vehicle', r)}
-              />
-            ),
-            '可以记下自己的车和停车点。',
-          ),
-        )}
-        {btn('记录一次出行', 'trip', null, 'primary')}
-        <RunHistory owner={session?.id} revision={props.runner.revision} zone={p.timezone} />
-      </>
-    );
   if (page === 'journal')
     body = (
       <>
@@ -384,7 +321,7 @@ export default function PersonalPages(props) {
         {items(
           h.trash,
           (r) => (
-            <Panel key={r.id} label={r.title} detail={r.localDate}>
+            <Panel key={r.id} label={r.title} detail={dateLabel(r.localDate,true)}>
               <div className="actions">
                 {action(
                   '恢复记录',
@@ -402,6 +339,8 @@ export default function PersonalPages(props) {
     );
   if (page === 'analysis')
     body = <Analyze state={s} write={write} open={open} go={go} />;
+  if (page === 'schedule') body = <FileImport key={session?.id || 'guest'} kind="ics"
+    zone={p.timezone} write={write} onDone={refresh} login={session ? undefined : login}/>;
   if (page === 'connections')
     body = (
       <>
@@ -422,6 +361,7 @@ export default function PersonalPages(props) {
           <FileImport
             zone={p.timezone}
             kind="ics"
+            login={session ? undefined : login}
             write={write}
             onDone={refresh}
           />

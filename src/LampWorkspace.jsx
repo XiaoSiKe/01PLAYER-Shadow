@@ -1,3 +1,4 @@
+import { dateLabel } from './calendar-labels';
 import {useEffect,useRef,useState} from 'react';
 import {Button,Heading,Panel} from './kit';
 import {isCurrentPlayer,newKey,playerPath,request} from './api';
@@ -95,7 +96,7 @@ function Workspace({owner,go}) {
         <Heading title={plan ? (sameDayWake ? '本次睡眠安排' : '今晚的安排') : '设置作息'}/>
         {plan ? <>
           <div className="rhythm-times">{[[plan.windDownLocal,'开始收尾'],[plan.bedLocal,'预留上床'],[plan.wakeLocal,'目标起床']].map(([v,label])=>
-            <div key={label}><small>{label}</small><time dateTime={v}>{clock(v)}</time><small>{v.slice(5,10)}</small></div>)}</div>
+            <div key={label}><small>{label}</small><time dateTime={v}>{clock(v)}</time><small>{dateLabel(v)}</small></div>)}</div>
           <p>预留 {hours(plan.sleepMinutes)} · {data.timezone}</p>
           {remaining<plan.sleepMinutes && <p>若现在就准备睡觉，到目标起床时刻还可预留{remaining ? '约 '+hours(remaining) : '不足 1 分钟'}。</p>}
           {plan.canPlanTomorrow && <Button disabled={busy} onClick={()=>setPreviewUntil(sameDayWake ? Date.parse(plan.todayWakeAt) : 0)}>
@@ -125,7 +126,7 @@ function Workspace({owner,go}) {
         <Heading title="我的作息数据"/>
         {data.settings.grants.voice && <><h3>语音观察</h3>
           {data.observations.length ? data.observations.map(row=><ObservationRow key={row.id+':'+row.version} row={row} run={run} busy={busy} zone={data.timezone}/>) :
-            <p>打开含语音的已发送消息，点「选取作息观察」，再到这里核对原话。</p>}</>}
+            <p>打开语音所在的对话，在「对话设置 → 选取作息观察」中选择原话。</p>}</>}
         <div className="actions"><Button onClick={()=>go('connections')}>数据连接与导出</Button></div>
         <Panel label="清除作息数据"><p>清除这份作息设置、数据授权和语音观察。源对话和原有健康记录仍可在各自的入口管理。</p>
           <Button disabled={busy} onClick={()=>run('rhythm/clear',{version:data.settings.version})}>清除我的作息数据</Button></Panel>

@@ -1,3 +1,4 @@
+import { calendarText } from './calendar-labels';
 import { useRef, useState } from 'react';
 import ChoiceSelect from './ChoiceSelect';
 import { Button, Row } from './kit';
@@ -10,7 +11,6 @@ const categories = {
   growth: '主线',
   reading: '阅读',
   learning: '学习',
-  social: '共同目标',
   journal: '日记',
   reflection: '思考与决定',
 };
@@ -185,7 +185,7 @@ export function Analyze({ state = {}, write, open, go, decision }) {
           <p className="hint">
             {kind === 'decision' ? '当前可查看个人记录并起草决定。配置模型后可生成逐项比较。' : '当前用本地记录生成统计。'}
             {state.player && !state.config?.demo && (
-              <Button kind="small" onClick={() => go('providers')}>模型与 API 接入</Button>
+              <Button kind="small" onClick={() => go('providers')}>模型接入</Button>
             )}
           </p>
         )}
@@ -218,7 +218,7 @@ export function Analyze({ state = {}, write, open, go, decision }) {
               </dl>
               {item.citations.map(id => {
                 const record = result.citations.find(row => row.id === id);
-                return record && <Row key={id} title={record.label} detail={record.date} onClick={() => read(id)} />;
+                return record && <Row key={id} title={record.label} detail={calendarText(record.date)} onClick={() => read(id)} />;
               })}
               <Button onClick={() => draft(item)}>用这个选项起草决定</Button>
             </section>
@@ -228,7 +228,7 @@ export function Analyze({ state = {}, write, open, go, decision }) {
             <Row
               key={c.id}
               title={c.label}
-              detail={c.date}
+              detail={calendarText(c.date)}
               onClick={() => read(c.id)}
             />
           ))}
@@ -236,7 +236,7 @@ export function Analyze({ state = {}, write, open, go, decision }) {
             <div role="status">
               <strong>{citation.label}</strong>
               <p>
-                {citation.date} {citation.text}
+                {calendarText(citation.date)} {citation.text}
               </p>
             </div>
           )}

@@ -14,15 +14,16 @@ function checkIn(db, owner, day, stamp) {
   const zone = zoneOf(db, owner);
   const { today, checkedIn, streak } = personalSummary(db, owner, zone, stamp);
   if (day !== today) problem(409, '档案日期已更新，请核对今天的打卡。');
-  if (checkedIn) return { created: 0 };
+  const personal = { today, checkedIn: true, streak: checkedIn ? streak : streak + 1 };
+  if (checkedIn) return { created: 0, personal };
   const insert = db.prepare('INSERT INTO personal_checkins VALUES(?,?,?,?,?)');
-  insert.run(owner, day, zone, stamp, streak + 1);
+  insert.run(owner, day, zone, stamp, personal.streak);
   // A change of timezone can fill yesterday after today has already been stamped.
   const extend = db.prepare('UPDATE personal_checkins SET streak=? WHERE owner_id=? AND local_date=?');
-  let length = streak + 1;
+  let length = personal.streak;
   let next = adjacentDay(day, 1);
   while (extend.run(++length, owner, next).changes) next = adjacentDay(next, 1);
-  return { created: 1 };
+  return { created: 1, personal };
 }
 
 function label(value, max, name) {

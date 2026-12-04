@@ -208,7 +208,7 @@ test('ICS 单双周、异动与撤课支持重复导入，同时隔离 UID 相�
   assert.equal(view().courses.length, 5);
   assert.equal(view().courses.filter((r) => r.title === '高数补课').length, 1);
 });
-test('阅读→摘录→练习→主线里程碑，骑行只写一条活动并更新车库记录', (t) => {
+test('阅读→摘录→练习→主线里程碑，出行只写一条活动，旧载具仅在导出中保留', (t) => {
   const { db, act, view } = setup(t);
   const book = act('a', 'book.save', { title: '游戏设计' }),
     goal = act('a', 'goal.save', { title: '制作游戏' });
@@ -232,52 +232,39 @@ test('阅读→摘录→练习→主线里程碑，骑行只写一条活动并�
   assert.equal(view().priorityTask, null);
   assert.equal(view().practices[0].goalId, goal.id);
   assert.ok(Date.parse(view().practices[0].dueAt) >= Date.now() - 1000);
-  const v = act('a', 'vehicle.save', { name: '小绿', kind: '自行车', parking: '宿舍' });
+  assert.throws(() => act('a', 'vehicle.save', { name: '小绿' }), err(410));
+  const stamp = new Date().toISOString();
+  db.prepare(`INSERT INTO vehicles(id,owner_id,name,kind,parking,created_at,updated_at)
+    VALUES('legacy-bike','a','小绿','自行车','宿舍',?,?)`).run(stamp, stamp);
   const trip = act('a', 'trip.add', {
-    vehicleId: v.id,
     mode: 'ride',
     parking: '图书馆',
     minutes: 15,
     distanceKm: 3,
     outingId: '周三图书馆',
   });
-  assert.equal(view().vehicles[0].distanceKm, 3);
-  assert.equal(view().vehicles[0].parking, '图书馆');
+  // Simulate a link saved before the garage was retired.
+  db.prepare('UPDATE trip_entries SET vehicle_id=? WHERE activity_id=?').run('legacy-bike', trip.id);
+  assert.equal(Object.hasOwn(view(), 'vehicles'), false);
+  const archive = () => domainView(db, 'a', { full: true });
+  assert.equal(archive().vehicles[0].distanceKm, 3);
+  assert.equal(archive().vehicles[0].parking, '图书馆');
+  assert.deepEqual(domainView(db, 'b', { full: true }).vehicles, []);
+  assert.throws(() => act('a', 'trip.add', { vehicleId: 'legacy-bike', mode: 'ride' }), err(410));
   assert.equal(db.prepare('SELECT COUNT(*) as n FROM activities').get().n, 3);
   const x = db.prepare('SELECT version FROM activities WHERE id=?').get(trip.id);
   healthAction(db, 'a', 'delete', { id: trip.id, version: x.version });
-  assert.equal(view().vehicles[0].distanceKm, 0);
-  assert.equal(view().vehicles[0].parking, '宿舍');
+  assert.equal(archive().vehicles[0].distanceKm, 0);
+  assert.equal(archive().vehicles[0].parking, '宿舍');
   const y = db.prepare('SELECT version FROM activities WHERE id=?').get(read.id);
   healthAction(db, 'a', 'delete', { id: read.id, version: y.version });
   assert.equal(view().books[0].progress, '');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
-test('双向同意、一项共同进度、撤权和第三者隔离', (t) => {
+test('私人日记只进入本人档案', t => {
   const { act, view } = setup(t);
-  const r = act('a', 'relationship.request', { playerId: 'b' });
-  const cross = act('b', 'relationship.request', { playerId: 'a' });
-  assert.equal(cross.id, r.id);
-  assert.throws(() => act('a', 'relationship.respond', { id: r.id, accept: true }), err(409));
-  act('b', 'relationship.respond', { id: r.id, accept: true });
-  const goal = act('a', 'shared.create', { playerId: 'b', title: '一起骑车' });
-  assert.throws(() => act('a', 'shared.advance', { id: goal.id }), err(409));
-  assert.throws(() => act('c', 'shared.respond', { id: goal.id, accept: true }), err(404));
-  act('b', 'shared.respond', { id: goal.id, accept: true });
-  act('a', 'shared.advance', { id: goal.id }, 'same-tap');
-  act('a', 'shared.advance', { id: goal.id }, 'same-tap');
-  act('b', 'shared.advance', { id: goal.id });
-  assert.equal(view().sharedGoals[0].progress, 2);
-  assert.equal(view('b').sharedGoals[0].progress, 2);
   act('a', 'journal.add', { kind: 'memory', title: '只给自己', text: '那天的心情' });
-  const share = act('b', 'share.offer', { playerId: 'a', kind: 'anniversary', title: '认识一年' });
-  act('a', 'share.respond', { id: share.id, accept: true });
   assert.deepEqual(view('b').journals, []);
-  assert.deepEqual(view('c').sharedGoals, []);
-  act('b', 'relationship.remove', { id: r.id });
-  assert.deepEqual(view().sharedGoals, []);
-  assert.deepEqual(view('b').shares, []);
-  assert.throws(() => act('a', 'shared.advance', { id: goal.id }), err(404));
   assert.equal(view().journals.length, 1);
 });
 
@@ -367,50 +354,18 @@ test('手机只取近期列表，完整档案含早年数据；未修改的 ICS 
     err(409),
   );
 });
-test('晚归补训练可同事务推进共同目标，私密事实归属、幂等、合并撤销和删除均贯通', (t) => {
+test('私人训练与出行的合并、撤销和删除只影响本人记录', t => {
   const { db, act, view } = setup(t);
-  const r = act('a', 'relationship.request', { playerId: 'b' });
-  act('b', 'relationship.respond', { id: r.id, accept: true });
-  const goal = act('a', 'shared.create', { title: '一周去训练三次', playerId: 'b' });
-  const log = (title, owner = 'a') =>
-    healthAction(db, owner, 'log', {
-      kind: 'workout',
-      title,
-      notes: '私人备注：左肩情况',
-      sharedGoalId: goal.id,
-    });
-  assert.throws(() => log('待接受'), err(409));
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM activities').get().n, 0);
-  act('b', 'shared.respond', { id: goal.id, accept: true });
-  assert.throws(() => log('越权', 'c'), err(404));
-  const quick = log('下午练背'),
-    detail = log('力量训练动作明细');
-  act('a', 'shared.link', { id: goal.id, activityId: quick.id });
-  assert.equal(view('b').sharedGoals[0].progress, 2);
-  assert.throws(() => act('b', 'shared.link', { id: goal.id, activityId: quick.id }), err(404));
+  const log = title => healthAction(db, 'a', 'log', { kind: 'workout', title, notes: '私人备注：左肩情况' });
+  const quick = log('下午练背');
+  const detail = log('力量训练动作明细');
   const merged = healthAction(db, 'a', 'merge', { keepId: quick.id, mergeId: detail.id });
-  assert.equal(view('b').sharedGoals[0].progress, 1);
   const removed = healthAction(db, 'a', 'delete', { id: quick.id, version: merged.version });
-  assert.equal(view('b').sharedGoals[0].progress, 0);
   healthAction(db, 'a', 'restore', { id: quick.id, version: removed.version });
-  assert.equal(view('b').sharedGoals[0].progress, 1);
   healthAction(db, 'a', 'unmerge', { mergeId: detail.id });
-  assert.equal(view('b').sharedGoals[0].progress, 2);
-  act('a', 'shared.unlink', { id: goal.id, activityId: quick.id });
-  assert.equal(view('b').sharedGoals[0].progress, 1);
-  const bike = act('a', 'trip.add', {
-    mode: 'ride',
-    description: '私人停车点',
-    sharedGoalId: goal.id,
-  });
-  assert.equal(view('b').sharedGoals[0].progress, 2);
-  act('b', 'shared.advance', { id: goal.id });
-  assert.equal(view('b').sharedGoals[0].progress, 3);
+  const bike = act('a', 'trip.add', { mode: 'ride', description: '私人停车点' });
   const peer = JSON.stringify(view('b'));
-  for (const secret of ['左肩', '下午练背', '停车点', quick.id, bike.id])
-    assert.ok(!peer.includes(secret));
-  act('a', 'shared.revoke', { id: goal.id });
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM shared_contributions').get().n, 0);
+  for (const secret of ['左肩', '下午练背', '停车点', quick.id, bike.id]) assert.ok(!peer.includes(secret));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM activities WHERE owner_id=?').get('a').n, 3);
 });
 
@@ -453,8 +408,8 @@ test('思考和已定决定各有唯一时间线事实，撤回阻断确认，�
   healthAction(db, 'a', 'purge', { id: selected[0].id, version: del.version });
   assert.equal(db.prepare('SELECT count(*) AS n FROM decisions').get().n, 0);
 });
-test('课程到达用时优先最近有依据的记录，好友仅获已确认的合法服装色', (t) => {
-  const { db, act, view } = setup(t);
+test('课程到达用时优先最近有依据的记录', (t) => {
+  const { act, view } = setup(t);
   const first = act('a', 'course.save', {
     title: '高数',
     location: '二教302',
@@ -468,54 +423,4 @@ test('课程到达用时优先最近有依据的记录，好友仅获已确认�
   act('a', 'trip.add', { description: '骑过去', courseId: first.id, mode: 'ride', minutes: 18 });
   assert.equal(view().upcoming[1].estimatedTravelMinutes, 18);
   assert.equal(view().upcoming[1].estimatedSource, 'history');
-  db.prepare("INSERT INTO player_settings(owner_id,avatar) VALUES('b',?)").run(
-    JSON.stringify({ color: '#87aB90', nickname: '私密称呼' }),
-  );
-  const request = act('a', 'relationship.request', { playerId: 'b' });
-  assert.equal(view().relationships[0].playerAvatarColor, null);
-  act('b', 'relationship.respond', { id: request.id, accept: true });
-  assert.equal(view().relationships[0].playerAvatarColor, '#87aB90');
-  assert.ok(!JSON.stringify(view()).includes('私密称呼'));
-  db.prepare("UPDATE player_settings SET avatar=? WHERE owner_id='b'").run(
-    JSON.stringify({ color: '#123456append' }),
-  );
-  assert.equal(view().relationships[0].playerAvatarColor, null);
-});
-
-test('外部模型授权逐项且必须双方同意，撤回再开会更换授权版本', (t) => {
-  const { db, act, view } = setup(t);
-  const f = act('a', 'relationship.request', { playerId: 'b' });
-  act('b', 'relationship.respond', { id: f.id, accept: true });
-  const goal = act('a', 'shared.create', { playerId: 'b', title: '一起练琴' });
-  const walk = act('b', 'share.offer', { playerId: 'a', kind: 'walk', title: '周末散步' });
-  const allow = (owner, id, yes = true) => act(owner, 'share.ai-consent', { id, allow: yes });
-  assert.throws(() => allow('a', goal.id), err(409));
-  act('b', 'shared.respond', { id: goal.id, accept: true });
-  act('a', 'share.respond', { id: walk.id, accept: true });
-  assert.throws(() => allow('c', goal.id), err(404));
-  assert.equal(view().sharedGoals[0].aiMyConsent, false);
-  allow('b', goal.id);
-  allow('a', walk.id);
-  assert.equal(view().shares[0].aiMyConsent, true);
-  assert.equal(view('b').shares[0].aiMyConsent, false);
-  assert.equal(view().sharedGoals[0].aiMutualConsent, false);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM shared_ai_authorized').get().n, 0);
-  allow('a', goal.id);
-  allow('b', walk.id);
-  assert.equal(view().shares[0].aiMutualConsent, true);
-  const authorized = db.prepare(
-    'SELECT ai_grant_version AS version FROM shared_ai_authorized WHERE id=?',
-  );
-  const epoch = authorized.get(goal.id).version;
-  allow('a', goal.id);
-  assert.equal(authorized.get(goal.id).version, epoch);
-  allow('b', goal.id, false);
-  assert.ok(!authorized.get(goal.id));
-  assert.ok(authorized.get(walk.id));
-  allow('b', goal.id);
-  assert.notEqual(authorized.get(goal.id).version, epoch);
-  act('a', 'share.revoke', { id: walk.id });
-  assert.ok(!authorized.get(walk.id));
-  act('b', 'relationship.remove', { id: f.id });
-  assert.equal(db.prepare('SELECT count(*) AS n FROM shared_ai_consents').get().n, 0);
 });

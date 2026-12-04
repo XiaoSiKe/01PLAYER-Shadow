@@ -74,15 +74,15 @@ test('在途请求保留名额直到响应结束，已断开的请求也能释�
 test('同一校园出口的已登录请求短暂排队，断开立即移除，其他来源仍可使用空位', async () => {
   const traffic = createTrafficControl({ PLAYER_API_CONCURRENCY: 4, PLAYER_IP_CONCURRENCY: 1 });
   const first = traffic.enter('school');
-  const pending = traffic.enterSocial('school', 'alice', new EventEmitter());
+  const pending = traffic.enterShortRequest('school', 'alice', new EventEmitter());
   const dropped = new EventEmitter();
-  const canceled = traffic.enterSocial('school', 'alice', dropped);
-  assert.throws(() => traffic.enterSocial('school', 'alice', new EventEmitter()), { status: 429 });
+  const canceled = traffic.enterShortRequest('school', 'alice', dropped);
+  assert.throws(() => traffic.enterShortRequest('school', 'alice', new EventEmitter()), { status: 429 });
   assert.equal(traffic.snapshot().queued, 2);
-  traffic.enterSocial('another-school', 'bob', new EventEmitter())();
+  traffic.enterShortRequest('another-school', 'bob', new EventEmitter())();
   dropped.emit('close');
   await assert.rejects(canceled, { status: 499 });
-  const final = traffic.enterSocial('school', 'carol', new EventEmitter());
+  const final = traffic.enterShortRequest('school', 'carol', new EventEmitter());
   first();
   const releaseAlice = await pending;
   assert.equal(traffic.snapshot().queued, 1);

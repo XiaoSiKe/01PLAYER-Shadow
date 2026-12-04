@@ -1,0 +1,6 @@
+.health-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
+.health-status-cell { min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.health-status-cell dt { color: var(--secondary); font-size: var(--fs-subhead); line-height: 1.5; }
+.health-status-value { display: flex; align-items: baseline; gap: var(--space-1); margin: var(--space-2) 0; font-size: var(--fs-title-1); font-weight: var(--fw-medium); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.health-status-value small { font-size: var(--fs-caption); color: var(--muted); font-weight: var(--fw-regular); letter-spacing: 0; }
+.health-status-meta { margin: 0; color: var(--muted); font-size: var(--fs-caption); line-height: 1.5; overflow-wrap: anywhere; }

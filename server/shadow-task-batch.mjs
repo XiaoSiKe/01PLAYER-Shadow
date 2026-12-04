@@ -1,14 +1,14 @@
 import { date, problem, string } from './domain-common.mjs';
 import { taskSave } from './planning.mjs';
-import { validPriority } from '../shared/task-priority.js';
+import { currentPriority, validPriority } from '../shared/task-priority.js';
 import { shadowJsonTool } from './shadow-tool-definition.mjs';
 
 export function taskIntakeTool(text, setItems, initialItems) {
-  return shadowJsonTool('prepare_task_list', '把玩家明确要新建的各项待办分别拟稿。逐项引用原文，日期不明确时留空，优先级 0 高、1 普通、2 低。',
+  return shadowJsonTool('prepare_task_list', '把玩家明确要新建的各项待办分别拟稿。逐项引用原文，日期不明确时留空，优先级 0 重要、1 普通。',
     { type:'object', additionalProperties:false, required:['items'], properties:{
       items:{type:'array',minItems:2,maxItems:12,items:{type:'object',additionalProperties:false,
         required:['title','source','priority','reason','dueDate'],properties:{
-          title:{type:'string'},source:{type:'string'},priority:{type:'integer',enum:[0,1,2]},
+          title:{type:'string'},source:{type:'string'},priority:{type:'integer',enum:[0,1]},
           reason:{type:'string'},dueDate:{type:'string'},
         }}},
     }}, ({items}) => {
@@ -35,13 +35,13 @@ export function acceptTaskBatch(db, owner, row, attachment, edits) {
     problem(400, '请逐项核对并选择要保存的待办。');
   let previous = -1;
   const selection = edits.items.map(item => {
-    if (!Number.isInteger(item?.index) || item.index <= previous || !draft.items[item.index] || !validPriority(item.priority))
+    if (!Number.isInteger(item?.index) || item.index <= previous || !draft.items[item.index] || !validPriority(currentPriority(item.priority)))
       problem(400, '所选待办或优先级无效。');
     previous = item.index;
-    return {index:item.index, title:string(item.title, '待办标题', 300, true), dueDate:date(item.dueDate), priority:item.priority};
+    return {index:item.index, title:string(item.title, '待办标题', 300, true), dueDate:date(item.dueDate), priority:currentPriority(item.priority)};
   });
   if (draft.saved) {
-    if (JSON.stringify(selection) !== JSON.stringify(draft.saved.map(({id, ...fields}) => fields)))
+    if (JSON.stringify(selection) !== JSON.stringify(draft.saved.map(({id, ...fields}) => ({...fields,priority:currentPriority(fields.priority)}))))
       problem(409, '这些待办已按另一份选择保存，请刷新核对。');
   } else {
     // The API wraps all task rows, this turn and the command receipt in the same write transaction.

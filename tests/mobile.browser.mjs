@@ -1,3 +1,4 @@
+import { openSettings } from './player-ui.mjs';
 import { openOverview, waitForPlayer, waitForSession } from './player-ui.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,6 +16,10 @@ import { decisionJourney } from './decision-journey.mjs';
 import { runningJourney } from './running-journey.mjs';
 import { planningJourney } from './planning-journey.mjs';
 import { guestHomeJourney } from './guest-home-journey.mjs';
+import { subscriptionJourney } from './subscription-journey.mjs';
+import { pageMotionJourney } from './page-motion-journey.mjs';
+import { lifeJourney } from './life-journey.mjs';
+import { achievementsJourney } from './achievements-journey.mjs';
 import { semesterJourney } from './schedule-journey.mjs';
 import { personalJourney } from './personal-journey.mjs';
 import { fundsJourney } from './funds-journey.mjs';
@@ -33,10 +38,17 @@ const account = {
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const directory = (page) => page.getByRole('region', { name: '全部模块' });
 const moduleLink = (page, id) => directory(page).locator('a[href="#' + id + '"]');
-const modulesTab = page => page.getByRole('navigation', {name:'一级导航'}).getByRole('button', {name:'生活', exact:true});
+async function openLife(page) {
+  if (await page.locator('.app[data-page="growth"]').count()) return;
+  if (await page.locator('.app[data-detail]').count()) await page.locator('header .shadow-return').click();
+  await button(page.getByRole('navigation', { name: '一级导航' }), '我的').click();
+  await page.getByRole('button', { name: '生活', exact: true }).click();
+}
 async function visitModule(page, id) {
-  if (new URL(page.url()).hash !== '#growth') await modulesTab(page).click();
-  await moduleLink(page,id).click();
+  // Capabilities hidden from the mobile life overview retain their existing routes.
+  await page.evaluate(id => { location.hash = id; }, id);
+  await page.waitForURL(url => url.hash === '#' + id);
+  await page.getByRole('banner').getByRole('heading').waitFor();
 }
 
 
@@ -130,7 +142,16 @@ async function navigationAt(browser, address, width, height, motion) {
       }
     });
     await page.goto(address);
-    await modulesTab(page).click();
+    await openLife(page);
+    if (width < 700) {
+      const life = page.getByRole('region', { name: '生活概览' });
+      await life.waitFor();
+      assert.equal(await life.getByRole('term').count(), 4);
+      assert.doesNotMatch(await life.innerText(), /书架|决定手记|回顾与分析|生活费|私人日记|个人知识库|个人档案/);
+      assert.equal(await life.getByRole('link').count(), 0);
+      assert.equal(await life.getByRole('textbox').count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } else {
     try {
       await directory(page).waitFor();
     } catch (cause) {
@@ -159,10 +180,10 @@ async function navigationAt(browser, address, width, height, motion) {
     // The route should preserve that choice even if scrolling to focus would differ.
     await target.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const position = await page.evaluate(() => scrollY);
-    assert.ok(position > 0, '用于返回验收的链接位于页面首屏以下');
+    assert.ok(position > 0, '目录应可滚动以验证返回位置');
     await page.keyboard.press('Enter');
     await page.waitForURL((url) => url.hash === '#' + id);
-    await page.waitForFunction(() => document.activeElement === document.querySelector('main h1'));
+    await page.waitForFunction(() => document.activeElement === document.querySelector('.topbar h1'));
     await page.goBack();
     await assertRestored(page, id, position, '浏览器后退');
     const next = moduleLink(page, ids[pos + 1]);
@@ -185,8 +206,9 @@ async function navigationAt(browser, address, width, height, motion) {
     );
     await page.getByRole('button', { name: /^返回/ }).first().tap();
     await assertRestored(page, touchId, touchedAt, '触控页内返回');
+    }
 
-    await button(page.locator('nav'), '今天').click();
+    await page.locator('header .shadow-return').click();
     await openOverview(page);
     const status = button(page, '记录');
     await tabTo(page, status, tabKey);
@@ -238,8 +260,8 @@ async function assertTheme(page, expected) {
 }
 async function switchTheme(page, expected) {
   const original = page.url();
-  await page.locator('header').getByRole('button', { name: '设置', exact: true }).tap();
-  await page.getByRole('button', { name: /外观与操作/ }).tap();
+  await openSettings(page);
+  await page.getByRole('button', { name: /^外观/ }).tap();
   await page.getByRole('button', { name: expected === 'light' ? '切换到浅色背景' : '切换到深色背景' }).tap();
   await assertTheme(page, expected);
   await page.goto(original);
@@ -309,7 +331,7 @@ async function themeJourney(browser, address) {
     }
     async function colors() {
       return page
-        .locator('.home-tabs-count')
+        .locator('.home-tabs-bar h2')
         .evaluate((el) => {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 1;
@@ -435,7 +457,7 @@ async function longImportJourney(browser, address) {
     await more.click();
     await earliest.waitFor();
     await page.goto(address + '#schedule');
-    await page.locator('summary').filter({ hasText: '导入 ICS 课表' }).tap();
+    await button(page, '导入课表').waitFor();
     const ics = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
@@ -604,59 +626,31 @@ async function pixelArt(icon, expected) {
   return paint.shape;
 }
 
-async function garageJourney(context, address) {
+async function retiredModulesJourney(context, address) {
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   try {
     await page.goto(address + '#badges');
-    await page.waitForURL(/#today$/);
-    await page.locator('.home-dashboard').waitFor();
-    assert.equal(await page.getByRole('region', { name: '成就图鉴' }).count(), 0);
+    await page.getByRole('region', { name: '成就图鉴' }).waitFor();
+    assert.equal(await page.locator('.reward-row').count(), 98);
     const currentRoutes = await page.locator('nav a,nav button').allTextContents();
     assert.ok(currentRoutes.every((label) => !/随机事件|偶遇|彩蛋/.test(label)));
     await page.goto(address + '#events');
     await page.waitForURL(/#today$/);
-    await modulesTab(page).click();
-    assert.doesNotMatch(await directory(page).innerText(), /随机事件|偶遇|彩蛋/);
-    await registerMobile(context, address, '载具验收', 'garage@01player.test');
-    await page.reload();
-    await waitForPlayer(page, '载具验收');
-    await visitModule(page, 'garage');
-    async function vehicle(label, type) {
-      await button(page, '添加载具').click();
-      const dialog = page.getByRole('dialog');
-      await dialog.locator('[name=name]').fill(label);
-      const kind = dialog.getByRole('combobox', { name: '类型', exact: true });
-      if (type === '自行车') {
-        await button(dialog, '保存').click();
-        await dialog.waitFor();
-        assert.equal(await dialog.locator('form').evaluate(form => form.checkValidity()), false);
-        assert.equal(await kind.evaluate(el => el === document.activeElement), true, '必填类型应当接住焦点');
-        await kind.click();
-        const menu = page.getByRole('listbox');
-        assert.equal(await menu.getByRole('option', { name: '选择载具类型' }).isDisabled(), true);
-        await page.keyboard.press('Escape');
-        await menu.waitFor({ state: 'hidden' });
-        await dialog.waitFor();
-      }
-      await choose(kind, type);
-      assert.equal(await dialog.locator('.field-sprite-label svg').getAttribute('data-pixel'), { 自行车: 'bike', 汽车: 'car' }[type]);
-      await button(dialog, '保存').click();
-      await dialog.waitFor({ state: 'hidden' });
-      const row = page.getByRole('button').filter({ has: page.getByText(label, { exact: true }) });
-      return row.locator('.garage-sprite svg');
+    await openLife(page);
+    assert.doesNotMatch(await page.getByRole('region', { name: '生活概览' }).innerText(), /随机事件|偶遇|彩蛋/);
+    for (const id of ['wardrobe', 'garage']) {
+      await page.goto(address + '#' + id);
+      await page.waitForURL(/#today$/);
+      await page.locator('.home-dashboard').waitFor();
     }
-    const bikeShape = await pixelArt(await vehicle('青禾单车', '自行车'), 'bike');
-    const retiredNotice = page.getByRole('complementary', { name: /成就解锁|获得隐藏成就/ });
-    assert.equal(await retiredNotice.count(), 0);
-    const carShape = await pixelArt(await vehicle('周末车', '汽车'), 'car');
-    const bicycle = page
-      .getByRole('button')
-      .filter({ has: page.getByText('青禾单车', { exact: true }) });
-    assert.equal(await pixelArt(bicycle.locator('.garage-sprite svg'), 'bike'), bikeShape);
-    assert.notEqual(bikeShape, carShape, '汽车和自行车的像素轮廓不同');
-    assert.equal(await retiredNotice.count(), 0);
-    await button(page.locator('nav'), '今天').tap();
+    await openLife(page);
+    assert.doesNotMatch(await page.getByRole('region', { name: '生活概览' }).innerText(), /衣橱|车库/);
+    await registerMobile(context, address, '模块精简验收', 'retired-modules@01player.test');
+    await page.reload();
+    await waitForPlayer(page, '模块精简验收');
+    const retiredNotice = page.getByRole('group', { name: /成就解锁|获得隐藏成就/ });
+    await page.locator('header .shadow-return').tap();
     await visitModule(page, 'goals');
     await button(page, '添加主线').click();
     const goalForm = page.getByRole('dialog');
@@ -672,9 +666,10 @@ async function garageJourney(context, address) {
     await page.getByText('整理路线笔记', { exact: true }).first().waitFor();
     assert.equal(await retiredNotice.count(), 0);
     assert.equal(new URL(page.url()).hash, '#goals');
-    await button(page.locator('nav'), '我的').click();
+    await page.locator('header .shadow-return').click();
+    await button(page.getByRole('navigation',{name:'一级导航'}), '我的').click();
     await page.getByRole('region', { name: '个人资料', exact: true }).waitFor();
-    assert.doesNotMatch(await page.locator('main').innerText(), /我的成就|成就图鉴/);
+    assert.doesNotMatch(await page.locator('main').innerText(), /我的成就|成就图鉴|我的衣橱|我的车库/);
   } finally {
     await page.close();
   }
@@ -706,7 +701,7 @@ async function encounterAt(context, address, editorKind) {
     await page.clock.install({ time: new Date() });
     await page.route('**/rewards/pulse', async (route) => {
       if (!route.request().postDataJSON().interactive) {
-        if (!sendRetired) return route.continue();
+        if (!sendRetired) return route.fulfill({json:{notice:null}});
         sendRetired = false;
         return route.fulfill({ json: { notice: retired } });
       }
@@ -721,21 +716,25 @@ async function encounterAt(context, address, editorKind) {
     });
     const baseline = page.waitForResponse((r) => r.url().endsWith('/rewards/pulse') && r.ok());
     await page.goto(address);
+    const bar = page.getByRole('complementary', {name:'今日提醒'});
+    const snapshot = await (await context.request.get(new URL('/api/player/v1/state',address).href)).json();
+    if (!snapshot.personal.checkedIn) await button(bar,'今日打卡').click();
     await (await baseline).finished();
     if (editorKind === 'inline') {
       await page.clock.runFor(200);
-      assert.equal(await page.locator('.reward-popup').count(), 0, '旧成就通知不会弹出或被渲染为偶遇');
+      assert.equal(await page.locator('.reward-popup').count(), 0, '成就提示不出现在顶部，也不被渲染为偶遇');
+      await page.getByRole('group', { name: '成就解锁' }).getByRole('button', { name: /旧版本的成就/ }).click();
     }
     const draw = page.waitForRequest(
       (r) => r.url().endsWith('/rewards/pulse') && r.postDataJSON().interactive,
     );
-    for (const label of ['生活', '广场', '今天']) {
+    for (const label of ['我的', '灵感', '今天']) {
       await page.clock.fastForward(1800);
       await button(page.locator('nav'), label).tap();
     }
     await page.clock.fastForward(31000);
     await draw;
-    const popup = page.getByRole('complementary', { name: '偶遇' });
+    const encounter = bar.getByRole('group', {name:'偶遇',exact:true});
     const editor = page.getByRole('dialog');
     const modal = editorKind === 'dialog';
     if (modal) {await openOverview(page); await button(page, '记一件事').click();}
@@ -748,24 +747,28 @@ async function encounterAt(context, address, editorKind) {
     release.resolve();
     await returned;
     await page.clock.runFor(500);
-    assert.equal(await popup.count(), 0, '在途偶遇返回时，打开的编辑表单应继续独占交互');
+    assert.equal(await page.getByRole('group',{name:'偶遇',exact:true}).count(), 0, '在途偶遇返回时，打开的编辑表单应继续独占交互');
     assert.equal(await input.inputValue(), '正在输入的私密手记');
     assert.ok(await input.evaluate((el) => document.activeElement === el));
     assert.equal(acknowledgments, 0, '在真正展示前不确认送达');
     if (modal) await button(editor, '关闭').click();
-    else await button(page.locator('nav'), '今天').tap();
-    await popup.getByText(card.title, { exact: true }).waitFor();
-    await popup.getByText(card.message, { exact: true }).waitFor();
-    await pixelArt(popup.locator('.reward-popup-icon svg'), card.icon);
+    assert.equal(acknowledgments,0);
+    await page.locator('header .shadow-return').tap();
+    await encounter.getByText(card.title, { exact: true }).waitFor();
+    await encounter.getByText(card.message, { exact: true }).waitFor();
+    await pixelArt(encounter.locator('.pixel-icon'), card.icon);
     if (modal) {
-      await button(popup, card.actionLabel).click();
-      await popup.getByText(card.outcome, { exact: true }).waitFor();
+      await encounter.getByText(card.actionLabel + ' ›',{exact:true}).click();
+      await encounter.getByText(card.outcome, { exact: true }).waitFor();
     }
-    await button(popup, '收起提示').click();
-    await popup.waitFor({ state: 'hidden' });
+    await page.clock.fastForward(15000);
+    assert.ok(await encounter.isVisible(), '偶遇留在通知栏供玩家处理');
+    if (modal) await encounter.getByText(card.outcome,{exact:true}).click();
+    else await button(encounter, '下一条提醒').click();
+    await encounter.waitFor({ state: 'hidden' });
     assert.equal(eligible, 1);
     assert.equal(acknowledgments, 1);
-    assert.equal(new URL(page.url()).hash, modal ? '#overview' : '#today');
+    assert.equal(new URL(page.url()).hash, '#today');
     const state = await (
       await context.request.get(new URL('/api/player/v1/state', address).href)
     ).json();
@@ -823,7 +826,11 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   const address = await startServer();
   const browser = await launchBrowser();
   t.after(() => browser.close());
-  await t.test('访客首页、短开场与待办登录入口', () => guestHomeJourney(browser, address));
+  await t.test('访客首页、品牌开场与待办登录入口', () => guestHomeJourney(browser, address));
+  await t.test('手机切页虚化、连续切换、返回与减少动态效果', () => pageMotionJourney(browser, address));
+  await t.test('生活身体状态与精简的个人模块入口', () => lifeJourney(browser, address, registerMobile));
+  await t.test('成就图鉴、自动解锁与首页通知栏', () => achievementsJourney(browser, address, registerMobile));
+  await t.test('订阅入口、默认价格、双端布局与购买预览', () => subscriptionJourney(browser, address, captures));
   await t.test('慢网切换模块保留导航，返回已加载的页面不再请求代码', async () => {
     const context = await browser.newContext({ ...devices['iPhone 13'] });
     const release = Promise.withResolvers();
@@ -831,25 +838,29 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       const page = await context.newPage();
       page.setDefaultTimeout(7000);
       let requests = 0;
-      await page.route(/\/assets\/SocialPages-[^/]+\.js$/, async route => {
+      await page.route(/\/assets\/PersonalPages-[^/]+\.js$/, async route => {
         requests++;
         await release.promise;
         await route.continue();
       });
       await page.goto(address);
       const nav = page.getByRole('navigation', { name: '一级导航' });
-      await button(nav, '广场').click();
+      await button(nav, '我的').click();
       await page.getByText('正在载入…', { exact: true }).waitFor();
-      await button(nav, '生活').click();
-      await moduleLink(page, 'ledger').click();
-      await page.locator('.ledger-start').waitFor();
+      await button(nav, '灵感').click();
+      await page.getByRole('region', { name: '对话灵感' }).waitFor();
       release.resolve();
-      await button(nav, '广场').click();
-      await page.getByRole('group', { name: '社交入口' }).waitFor();
-      await button(nav, '生活').click();
-      await button(nav, '广场').click();
-      await page.getByRole('group', { name: '社交入口' }).waitFor();
+      await button(nav, '我的').click();
+      await page.getByRole('region', { name: '我的空间' }).waitFor();
+      await button(nav, '灵感').click();
+      await button(nav, '我的').click();
+      await page.getByRole('region', { name: '我的空间' }).waitFor();
       assert.equal(requests, 1);
+      await button(nav, '灵感').click();
+      await button(page, '今天先做什么？').click();
+      const draft = page.getByRole('textbox', { name: '给 Shadow 发消息' });
+      assert.equal(await draft.inputValue(), '今天先做什么？');
+      assert.equal(await page.getByRole('log').locator('article').count(), 0);
     } finally {
       release.resolve();
       await context.close();
@@ -865,9 +876,9 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await t.test('按指标分页读取健康依据、原始记录及过期游标恢复', () =>
     healthEvidenceJourney(browser, address),
   );
-  await t.test('完整课表逐周浏览十六周、调课并回到本周', () => semesterJourney(browser, address, registerMobile));
+  await t.test('课表入口直接选择文件，导入完整十六周课程', () => semesterJourney(browser, address, registerMobile));
   await t.test('主线推进、当前提醒、档案与专注记录', () => planningJourney(browser, address, registerMobile, join(dir, 'private', 'player.sqlite')));
-  await t.test('首页打卡、衣橱与知识库导入', () => personalJourney(browser, address, registerMobile));
+  await t.test('首页打卡与知识库导入', () => personalJourney(browser, address, registerMobile));
   await t.test('生活费账本收支、更正、按月查看和入口同步', () => fundsJourney(browser, address, registerMobile, captures));
   await t.test('生活费与健康状态事件，副本结束后可正常恢复', () => survivalJourney(browser, address, registerMobile, captures));
   await t.test('决定手记：本地依据、授权模型逐项比较、本人确认保存并回看结果', (caseTest) =>
@@ -1074,8 +1085,8 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       await button(page, '修改今天的回答').click();
       assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), savedAnswer);
       await button(page.getByRole('dialog'), '关闭').click();
-      await page.goto(address + '#me');
-      await button(page, '退出当前账号').click();
+      await page.goto(address + '#settings');
+      await button(page, '退出登录').click();
       // A second tab has just switched accounts before the old confirmation is submitted.
       await registerMobile(context, address, '新标签账号', 'session-next@01player.test');
       const logout = page.waitForResponse((r) => r.url().endsWith('/api/community/logout'));
@@ -1093,6 +1104,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   for (const [width, height] of [
     [320, 640],
     [390, 844],
+    [1280, 640],
   ]) {
     for (const motion of ['no-preference', 'reduce']) {
       await t.test('目录返回、键盘与动态偏好 ' + width + '×' + height + ' ' + motion, () =>
@@ -1100,14 +1112,25 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       );
     }
   }
-  await t.test('旧成就链接回到首页，两种载具正常记录且偶遇不打断编辑', async () => {
+  await t.test('下线模块的旧链接回到首页，主线与偶遇继续正常使用', async () => {
     const context = await browser.newContext({
       ...devices['iPhone 13'],
       locale: 'zh-CN',
       timezoneId: 'Asia/Shanghai',
     });
     try {
-      await garageJourney(context, address);
+      await retiredModulesJourney(context, address);
+      const origin = new URL(address).origin;
+      const pending = await context.request.post(origin + '/api/player/v1/rewards/pulse', {
+        headers: { Origin:origin, 'X-Player-Request':'1', 'Idempotency-Key':randomUUID() }, data:{interactive:false},
+      });
+      const { notice } = await pending.json();
+      if (notice) {
+        assert.equal(notice.kind, 'achievement');
+        await context.request.post(origin + '/api/player/v1/rewards/ack', {
+          headers: { Origin:origin, 'X-Player-Request':'1', 'Idempotency-Key':randomUUID() }, data:{id:notice.id},
+        });
+      }
       await encounterAt(context, address, 'dialog');
       await encounterAt(context, address, 'inline');
     } finally {
@@ -1127,7 +1150,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   const home = page.locator('.home-dashboard');
   const cell = (label) =>
     home.locator('.status-cell').filter({ has: page.getByText(label, { exact: true }) });
-  const todayTab = (p) => p.locator('nav').getByRole('button', { name: '今天', exact: true });
+  const todayTab = (p) => p.locator('header .shadow-return');
   const state = async (client) =>
     (await client.request.get(new URL('/api/player/v1/state', address).href)).json();
   await home.waitFor();
@@ -1212,15 +1235,18 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await page.waitForURL(/#today$/);
   await home.waitFor();
   assert.equal(await directory(page).count(), 0, '首页不承载系统目录');
-  await modulesTab(page).click();
+  // Desktop keeps the full capability directory; mobile now has a quiet life overview.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openLife(page);
+  await directory(page).waitFor();
   const destinations = await directory(page)
     .getByRole('link')
     .evaluateAll((links) => links.map((l) => l.hash.slice(1)));
   assert.equal(new Set(destinations).size, destinations.length);
   for (const [group, expected] of [
-    ['日常生活', ['health', 'ledger', 'lamp', 'schedule', 'reflection', 'journal', 'garage']],
+    ['日常生活', ['health', 'ledger', 'schedule', 'reflection', 'journal']],
     ['学习与成长', ['goals', 'skills', 'books', 'decisions', 'analysis']],
-    ['个人档案', ['timeline', 'wardrobe', 'knowledge', 'connections']],
+    ['个人档案', ['knowledge', 'connections']],
   ]) {
     const ids = await directory(page)
       .getByRole('region', { name: group, exact: true })
@@ -1240,8 +1266,6 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
     'books',
     'skills',
     'decisions',
-    'garage',
-    'timeline',
     'connections',
     'analysis',
     'journal',
@@ -1250,15 +1274,16 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   for (const id of destinations) {
     await moduleLink(page, id).click();
     await page.waitForURL((url) => url.hash === '#' + id);
-    await page.locator('main').getByRole('heading').first().waitFor();
+    await page.getByRole('banner').getByRole('heading').waitFor();
     await logo.waitFor();
     assert.equal(await page.locator('canvas:not(.specular-button__fx canvas)').count(), 0);
-    await modulesTab(page).click();
+    await openLife(page);
     await directory(page).waitFor();
   }
+  await page.setViewportSize({ width: 390, height: 844 });
   await todayTab(page).click();
   await home.waitFor();
-  await button(page, '登录后查看待办').click();
+  await button(page, '新建计划').click();
   await button(page, '还没有零一账号，先注册').click();
   await page.getByRole('dialog', { name: '注册「零一玩家」' }).waitFor();
   let dialog = page.getByRole('dialog');
@@ -1368,7 +1393,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   const importer = await other.newPage();
   importer.on('pageerror', (e) => jsErrors.push(e.message));
   await importer.goto(address);
-  await button(importer, '登录后查看待办').click();
+  await button(importer, '新建计划').click();
   dialog = importer.getByRole('dialog');
   await dialog.getByLabel('邮箱').fill(account.email);
   await dialog.locator('[name=password]').fill(account.password);
@@ -1407,7 +1432,8 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await button(dialog, '保存').click();
   await dialog.waitFor({ state: 'hidden' });
   assert.equal((await state(phone)).domains.reflections[0].answer, '今天想把骑车的路线记下来。');
-  for (const tab of ['生活', '广场', '我的']) {
+  await page.locator('header .shadow-return').click();
+  for (const tab of ['灵感', '我的']) {
     await page.locator('nav').getByRole('button', { name: tab }).click();
     await page.locator('header.topbar h1').filter({hasText:tab}).waitFor();
     const layout = await page.evaluate(() => ({
@@ -1423,19 +1449,10 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       '底栏切到' + tab + '出现横向溢出 ' + JSON.stringify(layout),
     );
   }
-  await page
-    .getByRole('button', { name: /生活设置|生活偏好|个人设置/ })
-    .first()
-    .click();
-  dialog = page.getByRole('dialog');
-  await dialog.locator('[name=timezone]').waitFor();
-  assert.equal(await dialog.locator('[name=eggs]').count(), 0);
-  assert.doesNotMatch(await dialog.innerText(), /房间|窗台|彩蛋/);
-  await page.keyboard.press('Escape');
-  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.me-hub').getByRole('button',{name:/生活偏好|作息与台灯|私人时间线|设置/}).count(),0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.locator('nav').getByRole('button', { name: '今天' }).click();
+  await page.locator('header .shadow-return').click();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   // Reopen the same on-disk identity and database with a fresh server process.
   const beforeRestart = await state(phone);
@@ -1451,18 +1468,20 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   assert.deepEqual((await state(phone)).health.records, beforeRestart.health.records);
   assert.deepEqual(await workouts(other), await workouts(phone));
   await page.getByRole('link', { name: '查看' + account.name + '的个人资料', exact: true }).click();
-  await button(page, '退出当前账号').click();
+  assert.equal(await button(page, '退出登录').count(), 0);
+  await button(page.getByRole('banner'), '设置').click();
+  await button(page, '退出登录').click();
   const confirmation = page.getByRole('dialog', { name: '退出当前账号' });
   await button(confirmation, '退出账号').click();
   await page.waitForURL(/#today$/);
-  await button(page, '登录后查看待办').waitFor();
+  await button(page, '新建计划').waitFor();
   assert.equal(
     (await phone.request.get(new URL('/api/player/v1/state', address).href)).status(),
     401,
   );
   assert.equal((await workouts(other)).length, 1, '本机退出不关闭另一设备的会话');
   await page.reload();
-  await button(page, '登录后查看待办').click();
+  await button(page, '新建计划').click();
   const login = page.getByRole('dialog', { name: '登录「零一玩家 Shadow」' });
   await login.getByLabel('邮箱').fill(account.email);
   await login.locator('[name=password]').fill(account.password);

@@ -1,27 +1,35 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { mobilePageName, parentOf, sections, taskViews } from './navigation';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { pageTitle, parentOf, sections, taskViews } from './navigation';
 import { isCalendarDay } from '../shared/calendar-week.js';
+import { createPageMotion } from './page-motion';
+import './page-motion.css';
 
-function pageRoute(page, playerId, conversationId, { taskView, taskGroup, taskDate, goalId } = {}) {
+function pageRoute(page, conversationId, { taskView, taskGroup, taskDate, goalId, skillId } = {}) {
+  if (page === 'calendar') return 'tasks';
+  if (page === 'settings-skill-detail') return skillId ? page + '?' + new URLSearchParams({skill:skillId}) : 'settings-skills';
   if (page === 'tasks') {
     const query = new URLSearchParams();
     if (taskView !== 'timeline' && Object.hasOwn(taskViews, taskView)) query.set('view', taskView);
     if (goalId) query.set('goalId', goalId);
-    if ((!query.has('view') || taskView === 'today') && taskGroup === 'overdue') query.set('group', taskGroup);
+    if (taskGroup === 'overdue' && taskView !== 'completed') {
+      query.set('view', 'pending');
+      query.set('group', 'overdue');
+    }
     if (!query.has('view') && !query.has('group') && isCalendarDay(taskDate)) query.set('date', taskDate);
     return query.size ? page + '?' + query : page;
   }
   if (page === 'chat' && conversationId) return page + '?' + new URLSearchParams({ conversation: conversationId });
-  return (page === 'social' || parentOf[page] === 'social') && playerId
-    ? page + '?' + new URLSearchParams({ player: playerId })
-    : page;
+  return page;
 }
 
 function locationRoute() {
   const [id, query] = location.hash.slice(1).split('?');
+  if (id === 'calendar') return 'tasks';
   if (id === 'settings-default') return 'providers';
   const params = new URLSearchParams(query);
-  if (Object.hasOwn(sections, id)) return pageRoute(id, params.get('player'), params.get('conversation'), {
+  if (Object.hasOwn(sections, id)) return pageRoute(id, params.get('conversation'), {
+    skillId:params.get('skill'),
     taskView: params.get('view'), goalId: params.get('goalId'), taskGroup: params.get('group'), taskDate: params.get('date'),
   });
   return id.startsWith('settings-') ? 'settings' : 'today';
@@ -35,25 +43,31 @@ function routeMotion(from, to, reverse) {
 export function useNavigation(closeForm, mobile) {
   const [view, setView] = useState(() => ({ route: locationRoute() }));
   const mainRef = useRef(null);
+  const motionRef = useRef(null);
+  const input = useRef('pointer');
+  if (!motionRef.current) motionRef.current = createPageMotion({ document, commit: setView, flush: flushSync, getMain: () => mainRef.current });
+  const presentView = useCallback(next => {
+    const animate = mobile && next.motion && !next.keepFocus && input.current !== 'keyboard' && !document.hidden &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    motionRef.current.show(next, animate);
+  }, [mobile]);
   const current = useRef(view.route);
   const index = useRef(history.state?.playerIndex || 0);
   const [page, query] = view.route.split('?');
   const params = new URLSearchParams(query);
-  const socialPlayerId = params.get('player');
   const conversationId = page === 'chat' ? params.get('conversation') : null;
   const taskRoute = {
-    view: params.get('view') || (params.has('group') ? 'today' : 'timeline'),
+    view: params.get('view') || 'timeline',
     goalId: params.get('goalId'), group: params.get('group'), date: params.get('date'),
   };
   useLayoutEffect(() => {
-    const title = mobile ? mobilePageName(page) : sections[page];
-    document.title = '零一玩家 Shadow · ' + (socialPlayerId ? '玩家主页' : title);
-  }, [page, socialPlayerId, mobile]);
+    const title = pageTitle(page);
+    document.title = '零一玩家 Shadow · ' + title;
+  }, [page, mobile]);
   useLayoutEffect(() => {
     if (!view.position || view.keepFocus) return;
     const links = mainRef.current.querySelectorAll('a.module-link');
-    const socialOrigin = document.getElementById(view.position.originId);
-    const origin = socialOrigin || Array.from(links).find(
+    const origin = document.getElementById(view.position.originId) || Array.from(links).find(
       (link) => link.hash === view.position.playerModule,
     );
     const heading = mainRef.current.querySelector('h1') || document.querySelector('.topbar h1');
@@ -61,6 +75,25 @@ export function useNavigation(closeForm, mobile) {
     (origin || heading)?.focus({ preventScroll: true });
     window.scrollTo(0, view.position.playerScroll || 0);
   }, [view]);
+  useLayoutEffect(() => { motionRef.current.enter(); }, [view]);
+
+  useEffect(() => {
+    const pointer = () => { input.current = 'pointer'; motionRef.current.stop(); };
+    const keyboard = () => { input.current = 'keyboard'; motionRef.current.stop(); };
+    const stop = () => motionRef.current.stop();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    document.addEventListener('pointerdown', pointer, true);
+    document.addEventListener('keydown', keyboard, true);
+    document.addEventListener('visibilitychange', stop);
+    reduced.addEventListener('change', stop);
+    return () => {
+      motionRef.current.dispose();
+      document.removeEventListener('pointerdown', pointer, true);
+      document.removeEventListener('keydown', keyboard, true);
+      document.removeEventListener('visibilitychange', stop);
+      reduced.removeEventListener('change', stop);
+    };
+  }, []);
 
   useEffect(() => {
     const restoration = history.scrollRestoration;
@@ -72,13 +105,12 @@ export function useNavigation(closeForm, mobile) {
       if (current.current === next) return;
       const position = history.state || {};
       const nextIndex = position.playerIndex ?? index.current + 1;
-      const motion = position.playerScroll
-        ? undefined
+      const motion = !mobile && position.playerScroll ? undefined
         : routeMotion(current.current.split('?')[0], next.split('?')[0], nextIndex < index.current);
       index.current = nextIndex;
       current.current = next;
       closeForm(null);
-      setView({ route: next, position, motion });
+      presentView({ route: next, position, motion });
     }
     if (
       location.hash !== '#' + current.current ||
@@ -96,10 +128,10 @@ export function useNavigation(closeForm, mobile) {
       window.removeEventListener('hashchange', syncLocation);
       window.removeEventListener('popstate', syncLocation);
     };
-  }, [closeForm]);
+  }, [closeForm, mobile, presentView]);
 
-  function go(nextPage, { module, replace = false, playerId, conversationId, originId, searchAccess, ...options } = {}) {
-    const next = pageRoute(nextPage, playerId, conversationId, options);
+  function go(nextPage, { module, replace = false, conversationId, originId, ...options } = {}) {
+    const next = pageRoute(nextPage, conversationId, options);
     closeForm(null);
     const previous = current.current;
     if (previous === next) {
@@ -108,7 +140,7 @@ export function useNavigation(closeForm, mobile) {
     }
     const sameTaskPage = nextPage === 'tasks' && previous.split('?')[0] === 'tasks';
     if (replace)
-      history.replaceState(sameTaskPage ? history.state : { playerIndex: index.current }, '', '#' + next);
+      history.replaceState(sameTaskPage || (page === 'chat' && nextPage === 'chat') ? history.state : { playerIndex: index.current }, '', '#' + next);
     else {
       history.replaceState(
         {
@@ -124,13 +156,13 @@ export function useNavigation(closeForm, mobile) {
       );
       index.current += 1;
       history.pushState(
-        { playerFrom: previous.split('?')[0], playerIndex: index.current, ...(searchAccess && { searchAccess }) },
+        { playerFrom: previous.split('?')[0], playerIndex: index.current },
         '',
         '#' + next,
       );
     }
     current.current = next;
-    setView({
+    presentView({
       route: next,
       motion: routeMotion(previous.split('?')[0], nextPage, replace),
       position: {},
@@ -139,7 +171,7 @@ export function useNavigation(closeForm, mobile) {
   }
 
   const from = history.state?.playerFrom;
-  const fallback = socialPlayerId ? page : parentOf[page];
+  const fallback = page === 'settings' ? 'today' : parentOf[page];
   const previous = Object.hasOwn(sections, from) ? from : fallback;
   function back() {
     if (from && previous === from) {
@@ -150,5 +182,5 @@ export function useNavigation(closeForm, mobile) {
       history.back();
     } else go(fallback || 'today', { replace: true });
   }
-  return { page, socialPlayerId, conversationId, taskRoute, motion: view.motion, mainRef, previous, go, back };
+  return { page, conversationId, skillId:params.get('skill'), taskRoute, motion: view.motion, mainRef, previous, go, back };
 }

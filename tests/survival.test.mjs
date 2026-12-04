@@ -48,11 +48,13 @@ test('按生活费覆盖天数和健康自评分级，跳级只发最高一张�
   assert.equal(three.basis, '来自最近的健康自评和生活费记录');
   assert.equal(pulse('peer-does-not-see', later, 'peer'), null);
   acknowledgeReward(db, 'me', three.id);
-  assert.equal(pulse('no-repeat', later + 100), null);
+  const achievements = pulse('no-repeat', later + 100);
+  if (achievements) { assert.equal(achievements.kind, 'achievement'); acknowledgeReward(db, 'me', achievements.id); }
+  assert.equal(pulse('no-repeat-again', later + 101), null);
   assert.equal(supplyReport(db, 'peer'), null);
 });
 
-test('从状态事件恢复后不触发成就', t => {
+test('从状态事件恢复后自动解锁隐藏成就，重复更新不重复通知', t => {
   const { db, base, funds, health, pulse } = fixture(t);
   health(12);
   funds(0, 36, 0);
@@ -61,8 +63,13 @@ test('从状态事件恢复后不触发成就', t => {
   acknowledgeReward(db, 'me', chapter.id);
   funds(361, 36, 1, base + 100);
   health(41, base + 300);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reward_unlocks').get().n, 0);
-  assert.equal(pulse('healthy', Date.now() + 1), null);
+  assert.ok(db.prepare("SELECT unlocked_at FROM reward_unlocks WHERE achievement_id='own-savior'").get());
+  const recovered = pulse('healthy', Date.now() + 1);
+  assert.equal(recovered.kind, 'achievement');
+  assert.ok(recovered.items.some(item => item.id === 'own-savior' && item.hidden));
+  acknowledgeReward(db, 'me', recovered.id);
+  health(70, base + 400);
+  assert.equal(pulse('still-healthy', Date.now() + 2), null);
 });
 
 test('未来和过期的资料、缺值不触发；精确到分，拒绝旧版本覆盖及无效金额', (t) => {

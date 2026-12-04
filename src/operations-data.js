@@ -1,3 +1,4 @@
+import { calendarText } from './calendar-labels';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playerPath, request } from './api';
 
@@ -6,8 +7,8 @@ export const opsRequest = (path, owner, body, signal, key) => request(playerPath
 
 export const opsDate = (value, short = false) => {
   if (!value || !Number.isFinite(Date.parse(value))) return '—';
-  return new Intl.DateTimeFormat('zh-CN',{...(short ? {} : {year:'numeric'}),month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',
-    ...(short ? {} : {second:'2-digit'}),hour12:false}).format(new Date(value));
+  return calendarText(new Intl.DateTimeFormat('zh-CN',{...(short ? {} : {year:'numeric'}),month:'long',day:'2-digit',hour:'2-digit',minute:'2-digit',
+    ...(short ? {} : {second:'2-digit'}),hour12:false}).format(new Date(value)));
 };
 export const formatNumber = (n, precision = 1) => Number.isFinite(n)
   ? n.toLocaleString('zh-CN',{maximumFractionDigits:precision}) : '—';

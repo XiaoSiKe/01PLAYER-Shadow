@@ -7,17 +7,22 @@ import { approvedProjects, rowsByEvent, rowsById } from './community-indexes.mjs
 export function reconcileEventArchives(state, now = new Date().toISOString()) {
   state.albums ??= [];
   state.photos ??= [];
-  const existing = new Set(state.albums.map(album => album.eventId));
+  const existing = new Set();
+  const unique = state.albums.filter(album => {
+    if (existing.has(album.eventId)) return false;
+    existing.add(album.eventId);
+    return true;
+  });
   const additions = [];
   const time = Date.parse(now);
   for (const event of state.events) {
-    if (eventAllowsAlbum(event, time) && !existing.has(event.id)) {
+    if (eventAllowsAlbum(event) && !existing.has(event.id)) {
       const scheduled = event.status === 'open' && [event.startsAt, event.endsAt].find(date => Date.parse(date) <= time);
       additions.push({ id: event.id, eventId: event.id, createdAt: scheduled || now });
       existing.add(event.id);
     }
   }
-  if (additions.length) state.albums = state.albums.concat(additions);
+  if (additions.length || unique.length !== state.albums.length) state.albums = unique.concat(additions);
   return state;
 }
 export function publicEventProjects(state, eventId) {
@@ -33,6 +38,7 @@ export function eventAlbums(state) {
     const event = events.get(album.eventId);
     if (!event || !isPublished(event)) continue;
     albums.push({ ...album, name: event.name, description: event.description, date: event.date, status: eventPhase(event), type: eventType(event), category: eventCategory(event), example: event.example,
+      series: event.series, reportUrl: event.reportUrl || '',
       photos: photos.get(event.id) ?? [], projectCount: projects.get(event.id)?.length ?? 0 });
   }
   return albums;
