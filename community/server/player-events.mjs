@@ -89,7 +89,7 @@ function eventRevision(event) {
   return digest(JSON.stringify([eventSnapshot(event), event.draft || null]));
 }
 // The home feed needs only card and deadline data. Detail and form callers keep the full event.
-const cardFields = ['id', 'name', 'type', 'category', 'date', 'location', 'subtitle', 'coverUrl', 'example',
+const cardFields = ['id', 'name', 'type', 'category', 'date', 'location', 'subtitle', 'coverUrl', 'coverPosition', 'coverPreview', 'example',
   'status', 'schedule', 'startsAt', 'endsAt', 'registrationClosesAt', 'registrationOpen', 'registrationMode', 'registrationDestination', 'registrationUrl'];
 export function eventCard(event, db) {
   const view = eventView(event, db);
@@ -137,6 +137,21 @@ function eventContent(input, previous) {
   value.rules = list(merged.rules ?? [], '参与规则', 50, 1500);
   value.formFields = survey(merged.formFields ?? []);
   value.coverUrl = mediaUrl(merged.coverUrl);
+  const sameCover = value.coverUrl && previous?.coverUrl === value.coverUrl;
+  const position = input.coverPosition === undefined && sameCover ? previous.coverPosition : input.coverPosition;
+  const preview = input.coverPreview === undefined && sameCover ? previous.coverPreview : input.coverPreview;
+  value.coverPosition = null;
+  value.coverPreview = '';
+  if (value.coverUrl && position != null) {
+    if (![position.x, position.y].every(n => Number.isInteger(n) && n >= 0 && n <= 100)) fail(400, '海报展示位置无效。');
+    const zoom = position.zoom ?? 1;
+    if (!Number.isFinite(zoom) || zoom < 1 || zoom > 3) fail(400, '海报放大倍数无效。');
+    value.coverPosition = { x: position.x, y: position.y, zoom };
+  }
+  if (value.coverUrl && preview) {
+    if (typeof preview !== 'string' || preview.length > 2800 || !/^data:image\/webp;base64,UklGR[A-Za-z0-9+/]+=*$/.test(preview)) fail(400, '海报预览图无效。');
+    value.coverPreview = preview;
+  }
   value.ticketGroupQrUrl = mediaUrl(merged.ticketGroupQrUrl);
   if (merged.submissionsOpen !== undefined && typeof merged.submissionsOpen !== 'boolean') fail(400, '提交开关格式错误。');
   value.submissionsOpen = merged.submissionsOpen === true;
