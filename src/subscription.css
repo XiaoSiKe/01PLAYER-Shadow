@@ -1,0 +1,98 @@
+.subscription-page { padding-top: 0; }
+.pricing-section { padding: 24px 0; }
+.pricing-membership { margin:0 auto 20px; text-align:center; }
+.pricing-toggle {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 208px);
+  margin-inline: auto;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--fill-strong);
+}
+.pricing-toggle-pill {
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  transition: transform 350ms cubic-bezier(.2, .85, .25, 1.1);
+}
+.pricing-toggle-pill[data-annual='true'] { transform: translateX(100%); }
+.pricing-toggle button {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--secondary);
+  cursor: pointer;
+  transition: color var(--dur-fast) ease-out;
+}
+.pricing-toggle button[aria-pressed='true'] { color: var(--paper); }
+.pricing-toggle button:focus-visible { outline: 2px solid var(--ink); outline-offset: 6px; }
+.pricing-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; margin-top: 32px; }
+.pricing-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  text-align: center;
+}
+.pricing-card-popular { border: 2px solid var(--ink); }
+.pricing-popular {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 24px);
+  padding: 6px 16px;
+  border-radius: var(--radius-full);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.pricing-card h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.4; }
+.pricing-description { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; text-wrap: balance; }
+.pricing-price { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px; margin-top: 24px; }
+.pricing-amount { font-size: 48px; font-weight: 700; line-height: 1.15; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.pricing-price-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pricing-price > span:last-child { color: var(--muted); font-size: 14px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.pricing-billing { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
+.pricing-features { display: grid; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; text-align: left; }
+.pricing-features li { display: flex; align-items: flex-start; gap: 12px; color: var(--muted); font-size: 14px; line-height: 24px; }
+.pricing-features svg { margin-top: 2px; color: var(--ink); }
+.pricing-action.button { margin-top: 24px; min-height: 44px; border-radius: 6px; font-size: 14px; }
+.pricing-action.button:not(.primary) { background: var(--paper); }
+.pricing-preview-note { margin: 32px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; text-align: center; }
+.pricing-dialog p { line-height: 1.6; }
+@media (min-width: 700px) {
+  .app.community-page[data-page='subscription'] main { max-width: none; }
+  .pricing-section { padding-block: 32px; }
+  .pricing-card { width: 100%; max-width: 520px; margin-inline: auto; padding: 32px; }
+  .pricing-features { gap: 12px; margin-top: 32px; }
+  .pricing-action.button { margin-top: 32px; }
+  .pricing-grid { margin-top: 48px; }
+}
+@media (min-width: 1024px) {
+  .pricing-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+  .pricing-card-popular { transform: translateY(-20px); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .pricing-toggle button:not([aria-pressed='true']):hover { color: var(--ink); }
+  .pricing-action.button:not(.primary):hover { background: var(--fill); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pricing-toggle-pill, .pricing-toggle button { transition: none; }
+}

@@ -1,23 +1,16 @@
-import { settingsTitles } from './shadow-settings-nav';
+import { settingsTitles, serviceSettings } from './shadow-settings-nav';
+import { profileVitals } from '../shared/profile-vitals';
 
 export const nav = [
+  ['inspiration', '灵感'],
   ['today', '今天'],
-  ['growth', '生活'],
-  ['social', '广场'],
   ['me', '我的'],
 ];
 
-const sectionNames = { ...Object.fromEntries(nav), interconnect: '零一互联', goals: '主线' };
-const mobileNames = { ...sectionNames, 'interconnect-mcp': 'MCP 连接' };
-
-export function mobilePageName(page) {
-  return mobileNames[page] || sections[page];
-}
-
-export function mobileSection(page) {
-  let id = page;
-  while (parentOf[id] && !sectionNames[id] && parentOf[id] !== 'today') id = parentOf[id];
-  return { title: mobilePageName(id), isLanding: page !== 'today' && Object.hasOwn(sectionNames, page) };
+const vitalNames = Object.fromEntries(Object.entries(profileVitals).map(([id, {label}]) => [id, label]));
+const sectionNames = { ...Object.fromEntries(nav), ...vitalNames, focus:'专注闹钟', tasks:'计划', growth: '生活', interconnect: '零一互联', goals: '主线', settings: '设置', subscription:'订阅', 'settings-skills':settingsTitles['settings-skills'] };
+export function pageTitle(page) {
+  return sectionNames[page] || sections[page];
 }
 
 export const moduleGroups = [
@@ -28,14 +21,11 @@ export const moduleGroups = [
         id: 'health',
         icon: 'heart',
         label: '健康记录',
-        hint: '查看状态依据、训练与生活记录',
       },
       { id: 'ledger', icon: 'chest', label: '生活费账本' },
-      { id: 'lamp', icon: 'clock', label: '作息与台灯', hint: '安排今晚的收尾时间，预演台灯场景' },
       { id: 'schedule', icon: 'calendar', label: '校园课表' },
       { id: 'reflection', icon: 'leaf', label: '每日思考' },
       { id: 'journal', icon: 'write', label: '私人日记' },
-      { id: 'garage', icon: 'bike', label: '我的车库' },
     ],
   },
   {
@@ -45,7 +35,6 @@ export const moduleGroups = [
         id: 'goals',
         icon: 'flag',
         label: '人生主线',
-        hint: '查看主线与人生方向',
       },
       { id: 'books', icon: 'book', label: '书架与摘录' },
       { id: 'skills', icon: 'growth', label: '学习与复习' },
@@ -56,13 +45,6 @@ export const moduleGroups = [
   {
     title: '个人档案',
     items: [
-      {
-        id: 'timeline',
-        icon: 'clock',
-        label: '私人时间线',
-        hint: '按日期查看、核对和更正记录',
-      },
-      { id: 'wardrobe', icon: 'wardrobe', label: '我的衣橱' },
       { id: 'knowledge', icon: 'book', label: '个人知识库' },
       { id: 'connections', icon: 'disk', label: '数据连接' },
     ],
@@ -75,6 +57,11 @@ export const sections = Object.fromEntries([
   ...modules.map(({ id, label }) => [id, label]),
 ]);
 export const parentOf = Object.fromEntries(modules.map(({ id }) => [id, 'growth']));
+Object.assign(sections, vitalNames, { lamp: '作息与台灯', timeline: '私人时间线' });
+Object.assign(parentOf, { lamp: 'growth', timeline: 'growth' });
+for (const id of Object.keys(vitalNames)) parentOf[id] = 'me';
+sections.badges = '成就图鉴';
+parentOf.badges = 'today';
 sections.running = '户外跑步';
 parentOf.running = 'health';
 
@@ -84,26 +71,28 @@ for (const id of Object.keys(settingsTitles)) parentOf[id] = 'settings';
 
 sections.operations = '运营后台';
 parentOf.operations = 'me';
+sections.subscription = sectionNames.subscription;
+parentOf.subscription = 'settings';
+parentOf['settings-chat'] = 'settings-appearance';
+for (const [id] of serviceSettings) parentOf[id] = 'settings-services';
+parentOf['settings-skill-detail'] = 'settings-skills';
+parentOf['settings-skill-community'] = 'settings-skills';
 sections.me = '个人档案馆';
-sections.growth = '个人数据库';
+sections.growth = sectionNames.growth;
+parentOf.growth = 'me';
 sections.goals = sectionNames.goals;
 sections.chat = 'Shadow 对话';
 parentOf.chat = 'today';
 sections.overview = '今日概览';
 parentOf.overview = 'today';
-sections.tasks = '待办';
+sections.focus = sectionNames.focus;
+parentOf.focus = 'me';
+sections.tasks = '计划';
 parentOf.tasks = 'today';
-export const taskViews = { timeline: '时间线', today: '今天', pending: '待处理', completed: '已完成', search: '搜索', deleted: '回收站' };
-export const socialChannels = { circle: '朋友圈', square: '玩家广场' };
-Object.assign(sections, socialChannels, { friends: '好友' });
-for (const id of [...Object.keys(socialChannels), 'friends']) parentOf[id] = 'social';
-
+export const taskViews = { timeline: '时间线', pending: '待处理', completed: '已完成', timetable: '课表' };
 Object.assign(sections, {
-  interconnect: '零一互联', 'interconnect-mcp': '自定义 MCP', 'interconnect-whoop': 'WHOOP',
-  'interconnect-feishu': '飞书个人知识库',
+  interconnect: '零一互联', 'interconnect-mcp': 'MCP 连接', 'interconnect-whoop': 'WHOOP',
+  'interconnect-feishu': '飞书',
 });
-parentOf.interconnect = 'today';
+parentOf.interconnect = 'growth';
 for (const id of ['interconnect-mcp','interconnect-whoop','interconnect-feishu']) parentOf[id] = 'interconnect';
-
-sections['friend-invite'] = '好友邀请';
-parentOf['friend-invite'] = 'social';

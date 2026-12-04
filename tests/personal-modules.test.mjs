@@ -17,9 +17,10 @@ test('每日打卡按档案时区，跨午夜和重试保留唯一记录，回�
     () => personalAction(db, 'a', 'checkin', { day }, stamp));
   const morning = '2026-11-21T08:00:00Z';
   assert.equal(personalSummary(db, 'a', 'Pacific/Honolulu', morning).today, '2026-11-20');
-  assert.equal(act('2026-11-20', morning).created, 1);
+  const personal = { today: '2026-11-20', checkedIn: true, streak: 1 };
+  assert.deepEqual(act('2026-11-20', morning), { created: 1, personal });
   assert.equal(act('2026-11-20', morning).replayed, true);
-  assert.equal(act('2026-11-20', morning, 'other-device').created, 0);
+  assert.deepEqual(act('2026-11-20', morning, 'other-device'), { created: 0, personal });
   assert.throws(() => act('2026-11-21', morning), (e) => e.status === 409);
   const on22 = '2026-11-22T19:00:00Z';
   assert.equal(act('2026-11-22', on22).created, 1);

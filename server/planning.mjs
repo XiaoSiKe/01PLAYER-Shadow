@@ -1,6 +1,7 @@
-import { normalPriority, validPriority } from '../shared/task-priority.js';
+import { coursesInRange } from './domain-calendar.mjs';
+import { currentPriority, normalPriority, validPriority } from '../shared/task-priority.js';
 import { createHash } from 'node:crypto';
-import { adjacentDay, camel, choice, date, localDay, nextStamp, owned, problem, save, string } from './domain-common.mjs';
+import { adjacentDay, camel, choice, date, localDay, localDayBounds, nextStamp, owned, problem, save, string } from './domain-common.mjs';
 
 const practiceDone = `EXISTS (SELECT 1 FROM practice_reviews r JOIN activities a ON a.id=r.activity_id
   WHERE r.owner_id=t.owner_id AND r.practice_id=t.practice_id AND a.deleted_at IS NULL AND a.merged_into IS NULL)`;
@@ -20,7 +21,7 @@ function presentTask(row) {
     completionSource: practiceDone ? (manual ? 'both' : 'practice') : (manual ? 'manual' : null),
     canComplete: !task.deletedAt && !manual && !practiceDone,
     canRestore: !task.deletedAt && manual && !practiceDone,
-    dueLabel: task.dueDate ? task.dueDate + ' 到期' : '未定日期',
+    dueLabel: task.dueDate ? task.dueDate + '之前' : '未定日期',
   };
 }
 
@@ -73,7 +74,7 @@ export function taskSave(db, owner, body) {
       taskConflict('task_version_conflict', '这条待办已更新，请核对最新状态。');
     }
   }
-  const priority = Object.hasOwn(body, 'priority') ? body.priority : old?.priority ?? normalPriority;
+  const priority = currentPriority(Object.hasOwn(body, 'priority') ? body.priority : old?.priority ?? normalPriority);
   if (!validPriority(priority)) problem(400, '请选择有效的待办优先级。');
   const result = save(db, owner, 'tasks', old, {
     priority,
@@ -120,13 +121,26 @@ const groups = {
   completed: { where: '1', completed: true, dateSort: true },
 };
 
-function taskCounts(db, owner, today, goalId, throughToday = false) {
+// A read-only projection for the Plan workspace. Source IDs and edit revisions
+// continue to belong to their original task or calendar occurrence.
+const planRows = `(
+  SELECT id,owner_id,title,status,due_date,priority,created_at,updated_at,deleted_at,
+    goal_id,course_id,practice_id,project_id,NULL AS starts_at,NULL AS ends_at,
+    NULL AS location,NULL AS important,NULL AS expected_travel_minutes
+  FROM active_tasks WHERE owner_id=$owner
+  UNION ALL
+  SELECT id,owner_id,title,plan_status,plan_local_day(starts_at,$zone),CASE WHEN important=1 THEN 0 ELSE 1 END,
+    created_at,updated_at,NULL,NULL,NULL,NULL,NULL,starts_at,ends_at,location,important,expected_travel_minutes
+  FROM courses WHERE owner_id=$owner AND cancelled=0)`;
+
+function taskCounts(db, owner, today, goalId, throughToday = false, planZone) {
   const counts = { today: 0, overdue: 0, upcoming: 0, undated: 0, todayDone: 0, completed: 0 };
-  const rows = db.prepare(`SELECT CASE WHEN t.due_date IS NULL THEN 'undated' WHEN t.due_date<? THEN 'overdue'
-    WHEN t.due_date=? THEN 'today' ELSE 'upcoming' END AS period, ${done} AS completed,
+  const params = {owner, today, ...(goalId && {goalId}), ...(planZone && {zone:planZone})};
+  const rows = db.prepare(`SELECT CASE WHEN t.due_date IS NULL THEN 'undated' WHEN t.due_date<$today THEN 'overdue'
+    WHEN t.due_date=$today THEN 'today' ELSE 'upcoming' END AS period, ${done} AS completed,
     count(*) AS n, count(*) FILTER (WHERE t.priority=0) AS important
-    FROM active_tasks t WHERE t.owner_id=? ${goalId ? 'AND t.goal_id=?' : ''} ${throughToday ? 'AND t.due_date<=?' : ''} GROUP BY 1,2`)
-    .all(today, today, owner, ...(goalId ? [goalId] : []), ...(throughToday ? [today] : []));
+    FROM ${planZone ? planRows : 'active_tasks'} t WHERE t.owner_id=$owner ${goalId ? 'AND t.goal_id=$goalId' : ''} ${throughToday ? 'AND t.due_date<=$today' : ''} GROUP BY 1,2`)
+    .all(params);
   for (const row of rows) {
     if (row.completed) {
       counts.completed += row.n;
@@ -139,7 +153,7 @@ function taskCounts(db, owner, today, goalId, throughToday = false) {
   return counts;
 }
 
-function pageRows(db, owner, today, goalId, group, limit, after) {
+function pageRows(db, owner, today, goalId, group, limit, after, planZone) {
   if (group === 'deleted') {
     if (after && typeof after.deletedAt !== 'string') problem(400, '回收站分页位置无效。');
     return db.prepare(`SELECT ${taskColumns} FROM tasks t WHERE t.owner_id=? AND t.deleted_at IS NOT NULL
@@ -148,24 +162,30 @@ function pageRows(db, owner, today, goalId, group, limit, after) {
       .all(owner, ...(goalId ? [goalId] : []), ...(after ? [after.deletedAt,after.deletedAt,after.id] : []), limit).map(presentTask);
   }
   const { where, dateSort, completed } = groups[group];
-  const params = { owner, limit };
+  const params = { owner, limit, ...(planZone && {zone:planZone}) };
   if (where.includes('$today')) params.today = today;
   if (goalId) params.goal = goalId;
   const keys = [];
-  if (dateSort) keys.push([completed ? "coalesce(t.due_date,'')" : 't.due_date', completed ? 'DESC' : 'ASC']);
-  if (!completed) keys.push(['t.priority', 'ASC']);
-  keys.push(['t.created_at', completed ? 'DESC' : 'ASC'], ['t.id', 'ASC']);
+  // Pending groups lead with timed plans. The archive keeps its date headings.
+  const timedRank = ['(t.starts_at IS NULL)', 'ASC', after?.startsAt == null ? 1 : 0];
+  if (planZone && !completed) keys.push(timedRank);
+  if (dateSort) keys.push([completed ? "coalesce(t.due_date,'')" : 't.due_date', completed ? 'DESC' : 'ASC', after?.dueDate ?? '']);
+  if (planZone) {
+    if (completed) keys.push(timedRank);
+    keys.push(["coalesce(t.starts_at,'')", 'ASC', after?.startsAt ?? '']);
+  }
+  if (!completed) keys.push(['t.priority', 'ASC', after?.priority]);
+  keys.push(['t.created_at', completed ? 'DESC' : 'ASC', after?.createdAt], ['t.id', 'ASC', after?.id]);
   let seek = '';
   if (after) {
-    const values = [...(dateSort ? [after.dueDate ?? ''] : []), ...(!completed ? [after.priority] : []), after.createdAt, after.id];
-    const clauses = keys.map(([col, order], i) => {
-      params['p' + i] = values[i];
+    const clauses = keys.map(([col, order, value], i) => {
+      params['p' + i] = value;
       return '(' + [...keys.slice(0, i).map(([prev], j) => prev + '=$p' + j),
         col + (order === 'ASC' ? '>' : '<') + '$p' + i].join(' AND ') + ')';
     });
     seek = 'AND (' + clauses.join(' OR ') + ')';
   }
-  return db.prepare(`SELECT ${taskColumns} FROM active_tasks t WHERE t.owner_id=$owner ${goalId ? 'AND t.goal_id=$goal' : ''}
+  return db.prepare(`SELECT ${taskColumns} FROM ${planZone ? planRows : 'active_tasks'} t WHERE t.owner_id=$owner ${goalId ? 'AND t.goal_id=$goal' : ''}
     AND ${where} AND ${completed ? '' : 'NOT '}${done} ${seek}
     ORDER BY ${keys.map(([col, order]) => col + ' ' + order).join(',')} LIMIT $limit`).all(params).map(presentTask);
 }
@@ -183,10 +203,16 @@ function readSnapshot(db, read) {
   }
 }
 
-export function taskSummary(db, owner, today, timezone, limit = 2) {
+export function taskSummary(db, owner, today, timezone, limit = 2, includeUndated = false) {
   return readSnapshot(db, () => {
     const counts = taskCounts(db, owner, today, null, true);
-    return { today, timezone, todayCount: counts.today, overdueCount: counts.overdue, importantOverdueCount: counts.importantOverdue || 0, todayDoneCount: counts.todayDone,
+    const [start,end] = localDayBounds(today,timezone,1);
+    const scheduled = db.prepare(`SELECT count(*) FILTER(WHERE starts_at<? AND plan_status='open') AS overdue,
+      count(*) FILTER(WHERE starts_at>=? AND plan_status='open') AS pending,
+      count(*) FILTER(WHERE starts_at>=? AND plan_status='done') AS completed
+      FROM courses WHERE owner_id=? AND cancelled=0 AND starts_at<?`).get(start,start,start,owner,end);
+    return { today, timezone, scheduled:{...scheduled}, todayCount: counts.today, overdueCount: counts.overdue, importantOverdueCount: counts.importantOverdue || 0, todayDoneCount: counts.todayDone,
+      ...(includeUndated && { undated:pageRows(db, owner, today, null, 'undated', limit) }),
       preview: counts.today ? pageRows(db, owner, today, null, 'today', limit) : [] };
   });
 }
@@ -232,6 +258,14 @@ export function taskTimeline(db, owner, { start, goalId } = {}, clock = {}) {
       day.count = total;
       day.items.push(presentTask(row));
     }
+    if (!goalId) {
+      for (const course of coursesInRange(db, owner, timezone, first, 7)) {
+        const endDay = localDay(Date.parse(course.endsAt) - 1, timezone);
+        for (const slot of days) {
+          if (slot.date >= course.localDate && slot.date <= endDay) (slot.schedules ??= []).push(course);
+        }
+      }
+    }
     return { today, timezone, start: first, days };
   });
 }
@@ -261,7 +295,9 @@ function orderedTaskPage(db, owner, kind, value, goalId, cursor, clock) {
 export function taskDay(db, owner, { date: selectedDate, goalId, cursor } = {}, clock = {}) {
   const day = date(selectedDate);
   if (!day) problem(400, '请选择待办日期。');
-  return { ...orderedTaskPage(db, owner, 'day', day, goalId, cursor, clock), date: day };
+  const page = orderedTaskPage(db, owner, 'day', day, goalId, cursor, clock);
+  const schedules = !goalId && !cursor ? coursesInRange(db, owner, page.timezone, day, 1) : [];
+  return { ...page, date: day, ...(schedules.length ? { schedules } : {}) };
 }
 
 export function taskSearch(db, owner, { q, goalId, cursor } = {}, clock = {}) {
@@ -269,21 +305,24 @@ export function taskSearch(db, owner, { q, goalId, cursor } = {}, clock = {}) {
   return { ...orderedTaskPage(db, owner, 'search', query, goalId, cursor, clock), query, goalId: goalId || null };
 }
 
-export function taskPage(db, owner, { view = 'today', group, goalId, cursor } = {}, { zone, stamp = Date.now() } = {}) {
+export function taskPage(db, owner, { view = 'today', group, goalId, cursor, includeScheduled } = {}, { zone, stamp = Date.now() } = {}) {
   if (!Object.hasOwn(views, view) || (group != null && !views[view].includes(group)) || (cursor && !group))
     problem(400, '待办视图或分组无效。');
   return readTaskView(db, owner, goalId, { zone, stamp }, (today, timezone) => {
+    const planZone = includeScheduled && !goalId && ['pending','completed'].includes(view) ? timezone : undefined;
     const counts = view === 'deleted' ? db.prepare(`SELECT count(*) AS deleted FROM tasks WHERE owner_id=? AND deleted_at IS NOT NULL
-      ${goalId ? 'AND goal_id=?' : ''}`).get(owner, ...(goalId ? [goalId] : [])) : taskCounts(db, owner, today, goalId);
+      ${goalId ? 'AND goal_id=?' : ''}`).get(owner, ...(goalId ? [goalId] : [])) : taskCounts(db, owner, today, goalId,false,planZone);
     const page = (group ? [group] : views[view]).map(key => {
-      const scope = createHash('sha256').update(JSON.stringify([owner, view, key, goalId || null, timezone, today])).digest('base64url');
+      const scope = createHash('sha256').update(JSON.stringify([owner, view, key, goalId || null, timezone, today, ...(planZone ? ['timed-plans-first'] : [])])).digest('base64url');
       const after = readCursor(cursor, scope);
-      const items = counts[key] && (group || key !== 'todayDone') ? pageRows(db, owner, today, goalId, key, 21, after) : [];
+      if (planZone && after && after.startsAt !== null && typeof after.startsAt !== 'string')
+        problem(400, '计划分页位置无效。');
+      const items = counts[key] && (group || key !== 'todayDone') ? pageRows(db, owner, today, goalId, key, 21, after,planZone) : [];
       let nextCursor = null;
       if (items.length > 20) {
         items.pop();
-        const { id, dueDate, priority, createdAt, deletedAt } = items.at(-1);
-        nextCursor = Buffer.from(JSON.stringify({ scope, id, dueDate, priority, createdAt, ...(key === 'deleted' && {deletedAt}) })).toString('base64url');
+        const { id, dueDate, priority, createdAt, deletedAt, startsAt } = items.at(-1);
+        nextCursor = Buffer.from(JSON.stringify({ scope, id, dueDate, priority, createdAt, ...(planZone && {startsAt}), ...(key === 'deleted' && {deletedAt}) })).toString('base64url');
       }
       return { key, count: counts[key], items, nextCursor };
     });

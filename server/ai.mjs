@@ -12,7 +12,6 @@ const categories = {
   growth: '主线任务',
   reading: '阅读',
   learning: '学习',
-  social: '共同目标',
   journal: '日记',
   reflection: '思考与决定',
 };
@@ -171,7 +170,6 @@ const referenceTables = [
   ['growth', 'tasks', '任务', 'updated_at', 'title', 'status'],
   ['reading', 'excerpts', '摘录', 'created_at', 'quote', 'note'],
   ['learning', 'practices', '练习', 'updated_at', 'title', 'evidence'],
-  ['social', 'shared_items', '共同记录', 'updated_at', 'title', 'kind'],
   ['campus', 'courses', '课程安排', 'starts_at', 'title', "location || ' · ' || starts_at"],
   ['reading', 'books', '书籍', 'updated_at', 'title', "status || ' · ' || progress"],
 ];
@@ -180,10 +178,9 @@ function domainReferences(db, owner, filter, { from, to, id, decisionMode = fals
   const rows = [];
   for (const [category, table, prefix, stamp, title, detail] of referenceTables) {
     if (!filter.includes(category) || (id && !id.startsWith(table + ':'))) continue;
-    const shared = table === 'shared_items';
     const decision = table === 'decisions';
-    let where = shared ? "status='accepted' AND (requester=? OR recipient=?)" : 'owner_id=?';
-    const params = shared ? [owner, owner] : [owner];
+    let where = 'owner_id=?';
+    const params = [owner];
     if (table === 'tasks') where += ' AND deleted_at IS NULL';
     if (table === 'courses') where += ' AND cancelled=0';
     if (decision) {
@@ -207,11 +204,6 @@ function domainReferences(db, owner, filter, { from, to, id, decisionMode = fals
         new Date(Date.parse(to) + 2 * day).toISOString().slice(0, 10),
       );
     }
-    const extra = shared
-      ? ', (SELECT ai_grant_version FROM shared_ai_authorized g WHERE g.id=shared_items.id) AS grant_version, (SELECT progress FROM accepted_goal_progress p WHERE p.id=shared_items.id) AS progress'
-      : decision
-        ? ',choice,reason,result,next_step'
-        : '';
     const query =
       'SELECT id,' +
       stamp +
@@ -220,7 +212,7 @@ function domainReferences(db, owner, filter, { from, to, id, decisionMode = fals
       ' AS title,' +
       detail +
       ' AS detail' +
-      extra +
+      (decision ? ',choice,reason,result,next_step' : '') +
       ' FROM ' +
       table +
       ' WHERE ' +
@@ -242,12 +234,9 @@ function domainReferences(db, owner, filter, { from, to, id, decisionMode = fals
             ]
               .filter(Boolean)
               .join('\n')
-          : row.progress != null
-            ? '已共同推进 ' + row.progress + ' 次'
-            : String(row.detail || '').slice(0, 360),
+          : String(row.detail || '').slice(0, 360),
         activity: false,
         ...(decision && row.result ? { reviewed: true } : {}),
-        ...(shared ? { grantVersion: row.grant_version } : {}),
       });
     }
   }
@@ -408,7 +397,7 @@ export async function analyze(db, key, owner, body, signal, authorize) {
       : null;
   let observed = changes?.get();
   const rows = refs(db, owner, body);
-  const { local } = summarize(rows, body);
+  const { local, coverage, evidence } = summarize(rows, body);
   if (!rows.length)
     return options
       ? { ...local, notice: '本次范围内还没有可核对的记录。可以调整日期或类别后再比较。' }
@@ -417,10 +406,6 @@ export async function analyze(db, key, owner, body, signal, authorize) {
     return options
       ? { ...local, notice: '当前使用本地统计。允许本次模型分析后，可以根据这些记录比较方案。' }
       : local;
-  const allowed = rows.filter((r) => r.category !== 'social' || r.grantVersion != null);
-  if (!allowed.length)
-    return { ...local, notice: '这项共享尚未获得双方的模型分析授权，已显示本地统计。' };
-  const { coverage, evidence } = summarize(allowed, body);
   // The SDK dispatches its fetch asynchronously. Check at dispatch as well as
   // on return. Reload the evidence only if a local or external writer ran.
   const verifyScope = () => {
@@ -429,7 +414,7 @@ export async function analyze(db, key, owner, body, signal, authorize) {
     const latest = changes.get();
     if (latest.local === observed.local && latest.external === observed.external) return;
     if (JSON.stringify(rows) !== JSON.stringify(refs(db, owner, body)))
-      problem(409, '分析期间记录或共享权限已变化，请重新分析。');
+      problem(409, '分析期间记录已变化，请重新分析。');
     observed = latest;
   };
   const service = provider(db, key, verifyScope, owner);
@@ -503,9 +488,6 @@ export async function analyze(db, key, owner, body, signal, authorize) {
       summary: output.summary,
       citations: evidence.filter((r) => ids.has(r.id)),
       ...(options ? { comparison, uncertainty: output.uncertainty } : {}),
-      ...(allowed.length < rows.length
-        ? { notice: '仅使用已授权的资料，其他共享事项保留在本地。' }
-        : {}),
     };
   } catch (e) {
     if (e.status === 409) throw e;

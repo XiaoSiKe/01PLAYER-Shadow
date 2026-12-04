@@ -1,4 +1,5 @@
 import { id, owned, problem } from './domain-common.mjs';
+import { defaultFocusTitle } from '../shared/focus-command.js';
 
 function current(db, owner, ms) {
   return (
@@ -64,7 +65,7 @@ export function focusAction(db, owner, action, body, ms) {
     // Older clients only sent the selected duration and an optional goal.
     const title =
       body.title === undefined
-        ? goal?.title?.slice(0, 120) || '自由专注'
+        ? goal?.title?.slice(0, 120) || defaultFocusTitle
         : body.title;
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 120)
       problem(400, '请填写 1 至 120 字的专注事项。');

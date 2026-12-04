@@ -1,0 +1,2 @@
+.life-overview { padding-block: var(--space-2); }
+.life-overview h2 { margin: 0 0 var(--space-4); font-size: var(--fs-headline); line-height: 1.5; font-weight: var(--fw-medium); }

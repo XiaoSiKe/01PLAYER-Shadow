@@ -86,13 +86,13 @@ test('手机逐份导入飞书文档，只将本人确认的摘录追加到已�
   assert.deepEqual(chatWrites, []);
   assert.equal(suite.db.prepare('SELECT count(*) AS n FROM shadow_turns').get().n, 0);
 
-  await draft.fill('联网搜索：合成词');
+  await draft.fill('微软文档：合成词');
   await openPanel(); await button('带入 Shadow 草稿').click();
   assert.ok(await dialog.getByRole('button',{name:'将摘录加入草稿'}).isDisabled());
   await dialog.getByText(/当前草稿是外部搜索指令/).waitFor();
   await dialog.getByRole('button', {name:'取消',exact:true}).click();
   await page.evaluate(() => { location.hash = 'chat'; });
-  assert.equal(await draft.inputValue(),'联网搜索：合成词');
+  assert.equal(await draft.inputValue(),'微软文档：合成词');
   await draft.fill(original);
   await openPanel();
   text = '长篇记录'.repeat(1100) + '只引用本段。';

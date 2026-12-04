@@ -136,7 +136,7 @@ html[data-theme='light'] { --raised: #ffffff; }
   flex: none;
   width: var(--control-h);
   height: var(--control-h);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   color: var(--ink);
   transition: background-color var(--dur-fast) ease-out, transform var(--dur-fast) var(--ease-standard);
 }
@@ -227,4 +227,23 @@ html[data-theme='light'] { --raised: #ffffff; }
 
 @media (prefers-reduced-motion: reduce) {
   .button:not(:disabled):active, .icon-button:not(:disabled):active { transform: none; }
+}
+
+/* Category and view navigation immediately below a page heading. */
+.page-tabs {
+  display:flex; align-items:stretch; gap:3px; padding:0 0 5px; margin:0 0 16px;
+  overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--line);
+}
+.page-tabs::-webkit-scrollbar { display:none; }
+.page-tabs > button {
+  flex:1 0 auto; min-width:44px; min-height:44px; padding:7px 9px; border:0; border-radius:8px;
+  color:var(--muted); background:transparent; white-space:nowrap; font:inherit; cursor:pointer;
+}
+.page-tabs > button:is([aria-current=page],[aria-pressed=true]) { background:var(--fill); font-weight:650; color:var(--ink); }
+.page-tabs > button:focus-visible { outline:2px solid var(--ink); outline-offset:-2px; }
+.page-tabs > button:active { background:var(--press-surface); }
+@media (max-width:759px) {
+  .page-tabs { gap:0; }
+  .page-tabs > button { flex:1 0 44px; padding-inline:0; font-size:14px; }
+  .app .page-body:has(> .page-tabs) { padding-top:3px; }
 }

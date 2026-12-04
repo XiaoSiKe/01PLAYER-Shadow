@@ -1,3 +1,4 @@
+import { calendarText } from './calendar-labels';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { playerPath, request, sessionVersion } from './api';
 import { Button, Empty, fmt, Heading, Panel } from './kit';
@@ -19,7 +20,7 @@ function ActivityFact({ id }) {
       {result?.fact ? (
         <>
           <strong>{result.fact.label}</strong>
-          <p>{result.fact.date} · {result.fact.text}</p>
+          <p>{calendarText(result.fact.date)} · {result.fact.text}</p>
         </>
       ) : result?.error ? (
         <>

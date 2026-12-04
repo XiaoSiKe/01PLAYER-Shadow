@@ -1,3 +1,4 @@
+import { openSettings } from './player-ui.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -54,8 +55,8 @@ test('手机预览后把一段反馈发给独立 A2A 服务，电脑审核并保
   };
   const player=await phone.newPage(),pc=await desktop.newPage();
   async function open(page) {
-    await page.locator('header').getByRole('button',{name:'设置',exact:true}).click();
-    await page.getByRole('button',{name:/^Agent 与记忆/}).click();
+    await openSettings(page);
+    await page.getByRole('button',{name:/^后台服务/}).click();
     await page.getByRole('button',{name:'空间设计教练',exact:true}).click();
     const panel=page.getByRole('dialog',{name:'委托空间设计教练'});
     await panel.getByLabel('将发送的原文').waitFor();
@@ -90,5 +91,5 @@ test('手机预览后把一段反馈发给独立 A2A 服务，电脑审核并保
   const [record]=await exported(desktop);
   assert.equal(record.source_text,'');assert.equal(record.draft,null);assert.ok(record.task_id);
   await panel.getByRole('button',{name:'打开已保存待办'}).click();
-  await pc.getByRole('dialog',{name:'修改待办'}).waitFor();
+  await pc.getByRole('dialog',{name:'修改计划'}).waitFor();
 });

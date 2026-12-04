@@ -1,5 +1,5 @@
 import ICAL from 'ical.js';
-import { camel, date, id, instant, localDay, localDayBounds, now, number, previous, problem, save, string, zoneOf } from './domain-common.mjs';
+import { camel, choice, date, id, instant, localDay, localDayBounds, now, number, previous, problem, save, string, zoneOf } from './domain-common.mjs';
 import { mondayOf } from '../shared/calendar-week.js';
 
 export function describeCourses(db, owner, zone, courses) {
@@ -23,12 +23,16 @@ export function weeklyCourses(db, owner, zone, selectedDate) {
   const anchor = selectedDate == null ? localDay(Date.now(), zone) : date(selectedDate);
   if (!anchor) problem(400, '请选择有效的课程日期。');
   const weekStart = mondayOf(anchor);
-  const [start, end] = localDayBounds(weekStart, zone, 7);
+  return { weekStart, courses:coursesInRange(db, owner, zone, weekStart, 7) };
+}
+
+export function coursesInRange(db, owner, zone, first, days) {
+  const [start, end] = localDayBounds(first, zone, days);
   const courses = db.prepare(`SELECT * FROM courses WHERE owner_id=? AND cancelled=0
     AND starts_at<? AND ends_at>? ORDER BY starts_at,important DESC,id`)
     .all(owner, end, start).map(camel);
   describeCourses(db, owner, zone, courses);
-  return { weekStart, courses };
+  return courses;
 }
 
 const formatters = new Map();
@@ -74,14 +78,14 @@ function toISO(time, property, zone) {
 }
 const cancelled = (c) =>
   String(c.getFirstPropertyValue('status') || '').toUpperCase() === 'CANCELLED';
-export function calendarPreview(ics, zone) {
+export function calendarPreview(ics, zone, allowEmpty = false) {
   if (typeof ics !== 'string' || !ics.trim() || Buffer.byteLength(ics) > 2_000_000)
     problem(400, '请选择小于 2 MB 的 ICS 课表。');
   try {
     const calendar = new ICAL.Component(ICAL.parse(ics));
     if (calendar.name !== 'vcalendar') problem(400, '文件缺少日历。');
     const components = calendar.getAllSubcomponents('vevent');
-    if (!components.length || components.length > 2500) problem(400, '课表事件数量无效。');
+    if ((!components.length && !allowEmpty) || components.length > 2500) problem(400, '课表事件数量无效。');
     const byUid = new Map(),
       rows = [],
       series = [];
@@ -200,11 +204,17 @@ function shifted(iso, weeks, zone) {
     zone,
   );
 }
-export function courseAction(db, owner, action, b) {
+export function courseAction(db, owner, action, b, { subscription = false } = {}) {
+  if (action === 'course.status') {
+    const row = previous(db,owner,'courses',b);
+    if (!row || row.cancelled) problem(404,'没有找到这项计划。');
+    return save(db,owner,'courses',row,{plan_status:choice(b.status,['open','done'],'计划状态')});
+  }
   const zone = action === 'course-preview' && b.previewZone ? b.previewZone : zoneOf(db, owner);
   if (action === 'course-preview' || action === 'course.import') {
-    const { series, rows, name } = calendarPreview(b.ics, zone);
+    const { series, rows, name } = calendarPreview(b.ics, zone, subscription);
     const calendarId = string(b.calendarId || name || '我的课表', '课表来源', 250, true);
+    if (!subscription && calendarId.startsWith('subscription:')) problem(400, '请更换课表来源名。');
     if (action === 'course-preview') {
       const offset = b.offset ?? 0;
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > rows.length)
@@ -233,6 +243,11 @@ export function courseAction(db, owner, action, b) {
       WHERE courses.cancelled=1 OR courses.title<>excluded.title OR courses.location<>excluded.location
       OR courses.starts_at<>excluded.starts_at OR courses.ends_at<>excluded.ends_at`);
     const stamp = now();
+    if (subscription) {
+      db.prepare(`UPDATE courses SET cancelled=1, updated_at=max(?,strftime('%Y-%m-%dT%H:%M:%fZ',updated_at,'+0.001 seconds'))
+        WHERE owner_id=? AND calendar_id=? AND cancelled=0 AND source_uid NOT IN (SELECT value FROM json_each(?))`)
+        .run(stamp, owner, calendarId, JSON.stringify(series.map(group => group.uid)));
+    }
     const activeKeys = new Map();
     for (const row of rows) {
       if (!activeKeys.has(row.uid)) activeKeys.set(row.uid, []);

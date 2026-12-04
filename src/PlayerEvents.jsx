@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { newKey, playerPath, request } from './api';
 import { PixelIcon } from './PixelIcon';
-import './player-events.css';
+import { HomeNoticeRow } from './TodaySignals';
+import { Icon } from './icons';
 
 function seenInTab(owner) {
   try {
@@ -28,15 +30,16 @@ function canDraw(usage, now) {
   );
 }
 
-export function PlayerEvents({ owner, health, fundsVersion, timezone, blocked, go }) {
+export function PlayerEvents({ owner, health, fundsVersion, timezone, blocked, go, achievements, noticeHost, reload }) {
   const [notice, setNotice] = useState(null);
+  const [achievementIndex, setAchievementIndex] = useState(0);
   const [answered, setAnswered] = useState(false);
   const [editing, setEditing] = useState(() =>
     isEditing(document.activeElement),
   );
-  const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(() => !document.hidden);
   const [wake, setWake] = useState(0);
+  const restoreNoticeFocus = useRef(null);
   const mounted = useRef(false);
   const seen = useRef(null);
   const pending = useRef(null);
@@ -109,10 +112,12 @@ export function PlayerEvents({ owner, health, fundsVersion, timezone, blocked, g
     }
   }
 
+  const hostElement = noticeHost?.element;
+  const hasHost = hostElement?.isConnected && hostElement.dataset.owner === owner;
   useEffect(() => {
-    if (blocked || editing || notice || !visible) return;
+    if (!hasHost || blocked || editing || notice || !visible) return;
     const timer = setTimeout(async () => {
-      if (document.hidden || document.querySelector('dialog[open]')) return;
+      if (!hostElement.isConnected || document.hidden || document.querySelector('dialog[open]')) return;
       if (inFlight.current) {
         again.current = true;
         return;
@@ -142,9 +147,9 @@ export function PlayerEvents({ owner, health, fundsVersion, timezone, blocked, g
           await acknowledge(item.id);
           return;
         }
-        if (item.kind !== 'event' && item.kind !== 'chapter') return;
+        if (!['achievement', 'event', 'chapter'].includes(item.kind)) return;
+        setAchievementIndex(0);
         setAnswered(false);
-        setPaused(false);
         setNotice(item);
       } catch (error) {
         if (error.status && error.status < 500) pending.current = null;
@@ -157,11 +162,11 @@ export function PlayerEvents({ owner, health, fundsVersion, timezone, blocked, g
       }
     }, 450);
     return () => clearTimeout(timer);
-  }, [health?.value, health?.at, fundsVersion, timezone, blocked, editing, visible, notice, wake]);
+  }, [health?.value, health?.at, fundsVersion, achievements, hostElement, hasHost, timezone, blocked, editing, visible, notice, wake]);
 
-  const shown = !!notice && visible && !blocked && !editing;
+  const shown = !!notice && hasHost && visible && !blocked && !editing;
   useEffect(() => {
-    if (!shown || seen.current.has(notice.id)) return;
+    if (!shown || !hostElement.isConnected || seen.current.has(notice.id)) return;
     seen.current.add(notice.id);
     try {
       sessionStorage.setItem(
@@ -170,77 +175,49 @@ export function PlayerEvents({ owner, health, fundsVersion, timezone, blocked, g
       );
     } catch {}
     acknowledge(notice.id);
-  }, [shown, notice, owner]);
+    if (notice.kind === 'achievement') reload?.().catch(() => {});
+  }, [shown, hostElement, notice, owner, reload]);
 
-  useEffect(() => {
-    if (!shown || paused) return;
-    const timer = setTimeout(
-      () => setNotice(null),
-      notice.kind === 'event' ? 9000 : 14000,
-    );
-    return () => clearTimeout(timer);
-  }, [shown, paused, notice, answered]);
+  useLayoutEffect(() => {
+    if (notice || !restoreNoticeFocus.current) return;
+    restoreNoticeFocus.current();
+    restoreNoticeFocus.current = null;
+  }, [notice]);
 
   if (!shown) return null;
+  function advance(event) {
+    noticeHost.resetSelection();
+    if (event.currentTarget === document.activeElement) restoreNoticeFocus.current = noticeHost.focusStandardRow;
+    setNotice(null);
+  }
+  if (notice.kind === 'achievement') {
+    const items = notice.items?.length ? notice.items : [notice];
+    const item = items[achievementIndex];
+    const next = event => {
+      if (achievementIndex + 1 < items.length) setAchievementIndex(achievementIndex + 1);
+      else advance(event);
+    };
+    return createPortal(<div data-notice-key={notice.id+'-'+achievementIndex} role="group" aria-label={item.hidden ? '获得隐藏成就' : '成就解锁'}>
+      <HomeNoticeRow eyebrow={item.hidden ? '隐藏成就' : '成就解锁'} title={item.title} onNext={next}/>
+    </div>, hostElement);
+  }
   const chapter = notice.kind === 'chapter';
   const label = chapter ? '状态事件' : '偶遇';
-  return (
-    <aside
-      className="reward-popup"
-      data-kind={notice.kind}
-      aria-label={label}
-      onFocus={() => setPaused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false);
-      }}
-      onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse') setPaused(true);
-      }}
-      onPointerLeave={(e) => {
-        if (
-          e.pointerType === 'mouse' &&
-          !e.currentTarget.contains(document.activeElement)
-        )
-          setPaused(false);
-      }}
-    >
-      <span className="reward-popup-icon">
-        <PixelIcon name={notice.icon} size={40} />
-      </span>
-      <div
-        className="reward-popup-copy"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        <small className="reward-eyebrow">
-          {chapter ? notice.eyebrow : label}
-        </small>
-        <strong>{notice.title}</strong>
-        <p>{answered ? notice.outcome : (notice.description ?? notice.message)}</p>
-        {chapter && <small className="reward-basis">{notice.basis}</small>}
-      </div>
-      <button
-        type="button"
-        className="reward-dismiss"
-        aria-label="收起提示"
-        onClick={() => setNotice(null)}
-      >
-        ×
-      </button>
-      {chapter && <div className="reward-popup-actions"><button className="community-text-button" type="button"
-        onClick={() => { setNotice(null); go('health'); }}>查看我的记录</button></div>}
-      {notice.actionLabel && (
-        <div className="reward-popup-actions">
-          <button
-            className="community-text-button"
-            type="button"
-            onClick={() => (answered ? setNotice(null) : setAnswered(true))}
-          >
-            {answered ? '收起' : notice.actionLabel}
-          </button>
-        </div>
-      )}
-    </aside>
-  );
+  const action = chapter ? '查看我的记录' : !answered && notice.actionLabel;
+  const title = <span className="home-event-title"><PixelIcon name={notice.icon} size={24}/><span>{notice.title}</span></span>;
+  const detail = <>{answered ? notice.outcome : (notice.description ?? notice.message)}
+    {chapter && notice.basis && <span className="home-event-basis">{notice.basis}</span>}</>;
+  function activate() {
+    if (chapter) {
+      setNotice(null);
+      go('health');
+    } else setAnswered(true);
+  }
+  return createPortal(<div data-notice-key={notice.id} className="home-event" role="group" aria-label={label}>
+    <HomeNoticeRow title={title} eyebrow={chapter ? notice.eyebrow : label} detail={detail}
+      actionLabel={action} onActivate={action ? activate : advance} onNext={action ? undefined : advance}/>
+    {action && <button className="home-event-next" type="button" aria-label="下一条提醒" title="下一条提醒" onClick={advance}>
+      <Icon name="refresh" size={18}/>
+    </button>}
+  </div>, hostElement);
 }

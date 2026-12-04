@@ -8,7 +8,7 @@ dialog.shadow-history-drawer[open] { display:flex; flex-direction:column; gap:8p
 .history-scroll .history-items li { border:0; }
 .history-scroll .history-items button { display:flex; min-height:44px; gap:10px; border-radius:8px; padding:8px; }
 .history-scroll .history-items button[aria-pressed=true] { background:var(--surface); }
-.history-check { width:20px; height:20px; flex:none; border:1px solid var(--line); border-radius:50%; text-align:center; line-height:18px; font-style:normal; }
+.history-check { width:20px; height:20px; flex:none; border:1px solid var(--line); border-radius:4px; text-align:center; line-height:18px; font-style:normal; }
 .history-footer { border-top:1px solid var(--line); display:flex; gap:12px; align-items:center; padding-top:8px; min-height:48px; }
 .history-footer span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .history-footer button { min-height:44px; min-width:44px; }
@@ -31,6 +31,9 @@ dialog.shadow-history-drawer { background:var(--paper); }
 
 
 @media (max-width: 699px) {
+  dialog.shadow-history-drawer[open] { width: min(333px, 82.8vw); }
+  .shadow-history-drawer { touch-action: pan-y pinch-zoom; }
+  .history-accessible-dismiss:not(:focus-visible) { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; padding:0; white-space:nowrap; }
   .history-mobile-header {
     display: flex;
     align-items: center;
@@ -59,7 +62,7 @@ dialog.shadow-history-drawer { background:var(--paper); }
     margin: 0;
     padding-inline: var(--space-2);
   }
-  .history-back, .history-mode-button {
+  .history-mode-button {
     flex: none;
     display: grid;
     place-items: center;
@@ -67,7 +70,8 @@ dialog.shadow-history-drawer { background:var(--paper); }
     min-height: var(--control-h);
     border-radius: var(--radius-md);
   }
-  .history-back { margin-inline-start: -8px; }
+  .history-management-entry { display: flex; justify-content: flex-end; }
+  .history-management-entry .history-manage { display: flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-2); }
   .history-mode-button {
     margin-inline-start: auto;
     color: var(--ink);
@@ -102,4 +106,12 @@ dialog.shadow-history-drawer { background:var(--paper); }
 }
 @keyframes history-actions-in {
   from { opacity: .4; transform: translateY(5px); }
+}
+
+.history-inspiration .button-label::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: url('../public/brand/icon.svg?inline') center / contain no-repeat;
 }

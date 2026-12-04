@@ -7,12 +7,10 @@ import {newKey} from './api';
 import './operations.css';
 
 const tabs={health:'运行概览',queue:'待处理',updates:'依赖更新',logs:'监控日志'};
-function SiteActivity({business,go}) {
+function SiteActivity({business}) {
   if (!business) return null;
-  const metrics=[['已建档玩家',business.players],['未完成待办',business.openTasks],['已发布动态',business.publishedPosts],
-    ['待审举报',business.pendingReports],['排队委托',business.queuedJobs],['执行中委托',business.runningJobs]];
+  const metrics=[['已建档玩家',business.players],['未完成待办',business.openTasks],['排队委托',business.queuedJobs],['执行中委托',business.runningJobs]];
   return <section className="ops-block"><div className="ops-section-head"><h2>站点业务</h2><div className="ops-links">
-    <button type="button" className="ops-link" onClick={()=>go('settings-social')}>内容审核</button>
     <a className="ops-link" href="/plaza?view=review&amp;from=%2Fplayer%2F%23operations">官网项目审核</a>
   </div></div><dl className="ops-business">{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{Number.isFinite(value)?value.toLocaleString('zh-CN'):'未采集'}</dd></div>)}</dl></section>;
 }
@@ -65,7 +63,7 @@ function Logs({scope,revision}) {
       <span data-level={item.level}>{levelNames[item.level]??item.level}</span><div><strong>{categoryNames[item.category]??item.category}</strong><p>{item.message}</p></div></li>)}</ol>}
     <More resource={logs} label="更早的日志"/></section>;
 }
-function Board({scope,go,tab,setTab,scanIntent,scanStorageKey}) {
+function Board({scope,tab,setTab,scanIntent,scanStorageKey}) {
   const running=useRef(false);
   const [revision,refresh]=useState(0);
   const [pulse,tick]=useState(0);
@@ -104,21 +102,21 @@ function Board({scope,go,tab,setTab,scanIntent,scanStorageKey}) {
     } finally {running.current=false;setBusy(false);}
   }
   return <>
-    <header className="ops-heading"><h1 className="page-title">运营后台</h1><button className="ops-button" type="button"
+    <header className="ops-heading"><button className="ops-button" type="button"
       disabled={overview.loading || busy} onClick={()=>{setFeedback('');refresh(n=>n+1);}}>刷新数据</button></header>
-    <nav className="ops-tabs" aria-label="运营栏目">{Object.entries(tabs).map(([id,label])=><button type="button" key={id}
+    <nav className="page-tabs ops-tabs" aria-label="运营栏目">{Object.entries(tabs).map(([id,label])=><button type="button" key={id}
       aria-current={id===tab?'page':undefined} onClick={()=>{setTab(id);setFeedback('');setFailure('');}}>{label}</button>)}</nav>
     <ReadNotice resource={overview}/>
     {feedback && <p role="status" className="ops-note">{feedback}</p>}{failure && <p role="alert" className="ops-notice">{failure}</p>}
-    {tab==='queue' ? <OperationsQueue scope={scope} go={go} revision={revision} business={overview.data?.business}/> : tab==='logs' ?
+    {tab==='queue' ? <OperationsQueue scope={scope} revision={revision}/> : tab==='logs' ?
       <Logs scope={scope} revision={revision}/> : overview.data && <>{tab==='health' ? <>
       <OperationsHealth overview={overview.data} scope={scope} busy={busy} act={act} revision={revision+'/'+pulse}/>
-      <SiteActivity business={overview.data.business} go={go}/>
+      <SiteActivity business={overview.data.business}/>
       <Alerts external={overview.data.external} scope={scope} revision={revision+'/'+pulse}/>
       </> : <OperationsUpdates overview={overview.data} scope={scope} revision={revision} busy={busy} act={act}/>}</>}
   </>;
 }
-function AdminScreen({owner,go}) {
+function AdminScreen({owner}) {
   const scanIntent=useRef(null);
   const [denied,setDenied]=useState(null);
   const [tab,setTab]=useState('health');
@@ -133,13 +131,13 @@ function AdminScreen({owner,go}) {
       window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',visibility);};
   },[]);
   if (!visible) return null;
-  if (denied) return <><h1 className="page-title">运营后台</h1><p role="alert">管理员权限已失效，请重新核对账号。</p>
+  if (denied) return <><p role="alert">管理员权限已失效，请重新核对账号。</p>
     <button type="button" className="ops-button" onClick={()=>setDenied(null)}>重新验证</button></>;
-  return <Board scope={{owner,deny}} go={go} tab={tab} setTab={setTab} scanIntent={scanIntent} scanStorageKey={'01player-ops-scan:'+owner}/>;
+  return <Board scope={{owner,deny}} tab={tab} setTab={setTab} scanIntent={scanIntent} scanStorageKey={'01player-ops-scan:'+owner}/>;
 }
-export default function Operations({session,sessionCheck,login,go,retryTaskRead}) {
+export default function Operations({session,sessionCheck,login,retryTaskRead}) {
   return <div className="page-body ops-page">{sessionCheck==='ready' && session?.role==='admin' ?
-    <AdminScreen key={session.id} owner={session.id} go={go}/> : <><h1 className="page-title">运营后台</h1>
+    <AdminScreen key={session.id} owner={session.id}/> : <>
     {sessionCheck==='checking' ? <p role="status">正在核对管理权限…</p> : sessionCheck==='unavailable' ?
       <><p role="alert">账号服务暂不可达。</p><button type="button" className="ops-button" onClick={retryTaskRead}>重新连接</button></> :
       session ? <p role="status">此账号没有站点管理权限。</p> :

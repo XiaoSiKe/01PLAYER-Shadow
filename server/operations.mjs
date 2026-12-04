@@ -27,8 +27,6 @@ export function createOperations(paths,env,db,options={}) {
     // Limit repeated scans of business tables during monitoring refreshes.
     if (business && Date.now()-lastRead<15000) return business;
     business=db.prepare(`SELECT (SELECT count(*) FROM players) AS players,
-      (SELECT count(*) FROM square_posts WHERE audience='square') AS publishedPosts,
-      (SELECT count(*) FROM social_reports WHERE reviewed_at IS NULL) AS pendingReports,
       (SELECT count(*) FROM shadow_jobs WHERE state='queued') AS queuedJobs,
       (SELECT count(*) FROM shadow_jobs WHERE state='running') AS runningJobs`).get();
     business.openTasks=countOpenTasks(db);
@@ -42,11 +40,10 @@ export function createOperations(paths,env,db,options={}) {
       if (method!=='POST') return;
       const project=/^\/api\/community\/(?:review\/[^/]+|staff\/projects\/[^/]+\/review)$/.test(path);
       const registration=/^\/api\/community\/staff\/registrations\/[^/]+\/review$/.test(path);
-      const report=path==='/api/player/v1/social/review';
-      if (project || registration || report) res.once('finish',()=>{
+      if (project || registration) res.once('finish',()=>{
         if (res.statusCode<200 || res.statusCode>=300) return;
         try {
-          monitor.log({category:'business',level:'info',message:project ? '完成了一次作品审核。' : registration ? '完成了一次报名审核。' : '完成了一次举报处理。'});
+          monitor.log({category:'business',level:'info',message:project ? '完成了一次作品审核。' : '完成了一次报名审核。'});
         } catch { /* The business receipt is already committed. */ }
       });
     },

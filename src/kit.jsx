@@ -1,6 +1,8 @@
+import { calendarText } from './calendar-labels';
 import { useEffect, useId, useRef, useState } from 'react';
 import ChoiceSelect from './ChoiceSelect';
 import { Icon } from './icons';
+import { PriorityChoices } from './TaskChoices';
 import { PixelIcon } from './PixelIcon';
 import ExerciseEditor from './ExerciseEditor';
 import { newKey, wallInstants, resolveWallTime, request, playerPath } from './api';
@@ -61,13 +63,13 @@ export function Empty({ children }) {
 const displayClocks = new Map();
 export function fmt(value, zone) {
   if (!value) return '';
-  if (/^\d{4}-\d\d-\d\d$/.test(value)) return value;
+  if (/^\d{4}-\d\d-\d\d$/.test(value)) return calendarText(value);
   const d = new Date(value);
   if (Number.isNaN(+d)) return String(value);
   // A timeline can render dozens of timestamps for the same profile zone.
   let clocks = displayClocks.get(zone);
   if (!clocks) {
-    const options = { timeZone: zone, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    const options = { timeZone: zone, month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' };
     clocks = {
       year: new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric' }),
       recent: new Intl.DateTimeFormat('zh-CN', options),
@@ -76,7 +78,7 @@ export function fmt(value, zone) {
     displayClocks.set(zone, clocks);
   }
   const sameYear = clocks.year.format(d) === clocks.year.format(Date.now());
-  return (sameYear ? clocks.recent : clocks.previous).format(d);
+  return calendarText((sameYear ? clocks.recent : clocks.previous).format(d));
 }
 export const choices = (rows) =>
   rows.map((x) => [x.id, x.title || x.name || x.playerName || x.id]);
@@ -92,13 +94,16 @@ export function Fields({ fields, values, set }) {
     const v = values[f.key] ?? '',
       id = 'field-' + f.key;
     const label = f.labelByKind?.[values.kind] ?? f.label;
+    if (f.type === 'importance')
+      return <PriorityChoices key={f.key} label={label} value={Number(v) === 1 ? 0 : 1}
+        onChange={rank=>set(f.key, rank === 0 ? '1' : '0')}/>;
     if (f.type === 'radio')
       return (
         <fieldset key={f.key} className="field ledger-choices">
           <legend>{label}</legend>
           <div>{f.options.map(([value, text]) => (
             <label key={value}>
-              <input type="radio" name={f.key} value={value} checked={v === value}
+              <input type="radio" name={f.key} value={value} checked={String(v) === value}
                 required={f.required} onChange={() => set(f.key, value)} />
               <span>{text}</span>
             </label>
@@ -165,7 +170,9 @@ export function Fields({ fields, values, set }) {
             ))}
           </ChoiceSelect>
         ) : f.type === 'textarea' ? (
-          <textarea {...props} rows={3} maxLength={f.maxLength || 4000} />
+          <textarea {...props} rows={3} maxLength={f.normalizeText ? undefined : f.maxLength || 4000}
+            onChange={e=>set(f.key, f.normalizeText && !e.nativeEvent.isComposing ? f.normalizeText(e.target.value) : e.target.value)}
+            onCompositionEnd={f.normalizeText ? e=>set(f.key,f.normalizeText(e.currentTarget.value)) : undefined}/>
         ) : f.type === 'check' ? (
           <input
             id={id}
@@ -245,7 +252,7 @@ export function makeBody(fields, values) {
   }
   return out;
 }
-export function Modal({ title, onClose, children, busy = false, className = '', initialFocus, returnFocusFallback, renderHeader }) {
+export function Modal({ title, onClose, children, busy = false, className = '', initialFocus, returnFocusFallback, renderHeader, onBackdropClose, ...dialogEvents }) {
   const dialog = useRef(null),
     titleId = useId();
   useEffect(() => {
@@ -281,10 +288,16 @@ export function Modal({ title, onClose, children, busy = false, className = '', 
   }
   return (
     <dialog
+      {...dialogEvents}
       className={'player-dialog ' + className}
       ref={dialog}
       aria-labelledby={titleId}
       onKeyDown={cycleTab}
+      onClick={event => {
+        if (!onBackdropClose || busy || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onBackdropClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
@@ -299,7 +312,7 @@ export function Modal({ title, onClose, children, busy = false, className = '', 
           disabled={busy}
           onClick={onClose}
         >
-          ×
+          <Icon name="close" size={20}/>
         </button>
       </div>}
       {children}
@@ -336,7 +349,7 @@ export function TaskSource({ id }) {
       setError('');
       setOpen(expanded);
     }}>
-      <summary>查看待办来源</summary>
+      <summary>查看计划来源</summary>
       {open && (error ? <p role="alert">{error}</p> : source === undefined ? <p role="status">正在读取…</p> :
         source ? <><small>{source.kind === 'job' ? '后台委托' : 'Shadow 对话'} · 原文第 {source.version} 版</small>
           {source.voiceSource && <small>此消息含录音输入 · {source.voiceSource.model}</small>}

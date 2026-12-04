@@ -37,7 +37,7 @@ function Review({project,onClose,submit,busy,error}) {
     </form>
   </Modal>;
 }
-export default function OperationsQueue({scope,go,revision,business}) {
+export default function OperationsQueue({scope,revision}) {
   const [data,setData]=useState(null),[error,setError]=useState(''),[attempt,reload]=useState(0);
   const [selected,select]=useState(null),[formError,setFormError]=useState(''),[feedback,setFeedback]=useState('');
   const [busy,setBusy]=useState(false),[limit,setLimit]=useState(20);
@@ -76,7 +76,6 @@ export default function OperationsQueue({scope,go,revision,business}) {
     {data && <><dl className="ops-business">
       <div><dt>待审作品</dt><dd>{data.queue.projects}</dd></div>
       <div><dt><a href="#ops-registration-title" onClick={event=>{event.preventDefault();document.getElementById('ops-registration-title')?.focus();}}>待审报名</a></dt><dd>{data.queue.registrations}</dd></div>
-      <div><dt><button className="ops-link" type="button" onClick={()=>go('settings-social')}>待审举报</button></dt><dd>{business?.pendingReports ?? '未采集'}</dd></div>
       </dl><div className="ops-section-head"><h3>待审作品</h3></div>
       {!data.projects.length && <p className="ops-note">目前没有待审核作品。</p>}
       <ul className="ops-records">{data.projects.slice(0,limit).map(project=><li key={project.id}><div><strong>{project.name}</strong>

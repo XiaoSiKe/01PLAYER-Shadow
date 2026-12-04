@@ -9,8 +9,10 @@ const noDeliveryClause = /(^|[，,。；;！!\n]\s*(?:但是|不过|但)?|但是
 const followingOperation = /(?:[，,；;。\n]\s*(?:再|另外|然后|同时|顺便|并且)?|然后|另外|同时|顺便|并且|再)(?:帮我|请)?(?:把[^，,。；;\n]{1,160}?(?:改到|标为|标记为|加入|加到)|(?:新建|新增|添加|创建|删除|完成)(?:一条|一个|这条|那条)?[^，,。；;\n]{0,12}待办|改到(?:今天|明天|后天))/u;
 const dateWord = `(?:${taskDatePattern.source})`;
 const leadingDate = new RegExp(`^(${dateWord})(?!的)`, 'u');
-const createForm = new RegExp(String.raw`^(?:请)?(?:帮我|给我)?(新建|添加|新增|创建|记|加)(一?[条个])?(${dateWord})?待办(?:事项)?(?:[：:，,\s]+|(?=${dateWord}))([\s\S]+)$`, 'u');
+const createForm = new RegExp(String.raw`^(?:请)?(?:帮我|给我)?(新建|添加|新增|创建|建|记下|记|加)(一?[条个项])?(?:(${dateWord})的?)?(?:[待代]办(?:事项)?|任务)(?:[：:，,\s]+|(?=${dateWord}|去|买|交|写|读|看|取|联系|整理|完成|准备|复习|检查|提交))([\s\S]+)$`, 'u');
 const rememberForm = new RegExp(`^(${dateWord})(?:记得|别忘了)(.+)$`,'u');
+const noteDatedAction = new RegExp(`^(?:请)?(?:帮我|给我)记(?:一下|下)[，,：:\\s]*(${dateWord})(?:记得|别忘了|要|得)?(.+)$`, 'u');
+const noteAfterAction = new RegExp(`^(?:我)?(${dateWord})(?:需要|要|得)?([^，,。；;\\n]+?)[，,\\s]*(?:请)?(?:帮我|给我)(?:记一下|记下来|记下|记到待办里)(?:吧)?[。！!]?$`, 'u');
 const addForm = new RegExp(`^(?:请)?(?:帮我)?把(.+?)(?:加入|加到|放到|放入|记到|记入)(${dateWord})?(?:的)?待办[。！!]?$`,'u');
 const previousDateForm = new RegExp(`^(?:请)?(?:帮我)?(?:把(?:这条|刚才的?)待办)?改到(${dateWord})[。！!]?$`,'u');
 const titledDateForm = new RegExp(`^(?:请)?(?:帮我)?把(.+?)改到(${dateWord})[。！!]?$`,'u');
@@ -18,7 +20,7 @@ const clockInTitle = /(?:凌晨|清晨|早上|上午|中午|下午|傍晚|晚上
 const unspecifiedDay = /^(?:大后天|昨[天晚]|[下这本](?:个)?[周星期月]|周[一二三四五六日天末]|星期[一二三四五六日天]|月底|下旬|改天|过几天|\d+\s*[-年月/]|[一二两三四五六七八九十\d]+(?:月|天[后内]))/u;
 const dateNeedsClarification = word => /^(?:周|星期)/u.test(word) || (/^\d/u.test(word) && !absoluteTaskDate(word));
 
-function createCommand(content, namedDay, { draft = false, followup = false, spokenEntry = false } = {}) {
+function createCommand(content, namedDay, { followup = false, spokenEntry = false } = {}) {
   const original = content.trim().replace(/[。！!]$/u, '').trim();
   if (!original) return null;
   // A date supplied outside the title wins, e.g. “新建今天待办：准备明天答辩”.
@@ -34,7 +36,7 @@ function createCommand(content, namedDay, { draft = false, followup = false, spo
   const dateText = uncertainDate ? null : word || '今天';
   return { kind:'create', title, dateText, days:relativeTaskDays[dateText] ?? null,
     ...(spokenEntry && {spokenEntry:true}),
-    ...((draft || uncertainDate) && {requiresConfirmation:true}), ...(followup && {hasFollowup:true}),
+    ...(uncertainDate && {requiresConfirmation:true}), ...(followup && {hasFollowup:true}),
     ...(clockInTitle.test(title) && {clockInTitle:true}) };
 }
 
@@ -56,9 +58,10 @@ export function parseTaskCommand(input) {
   const create = createForm.exec(firstClause);
   if (create && /(?:看|查|核对|根据|结合).{0,12}(?:课程|课表)|找.{0,8}(?:空档|空闲)/u.test(create[4]) && isScheduleTask(text)) return null;
   if (create) return createCommand(create[4], create[3], {followup:!!next, spokenEntry:create[1] === '记' && !!create[2]});
-  const remember = rememberForm.exec(firstClause);
-  if (remember && !tentativeTask(text) && !/[？?]/u.test(text))
-    return createCommand(remember[2], remember[1], {draft:true, followup:!!next});
+  const remember = noteAfterAction.exec(firstClause) || rememberForm.exec(firstClause) || noteDatedAction.exec(firstClause);
+  if (remember && !tentativeTask(text) && !/[？?]|[吗呢][。！!\s]*$/u.test(text) &&
+      !/^(?:要|该|需要)?(?:做|交|买|带|准备)(?:点|些)?(?:什么|啥|哪些)/u.test(remember[2]))
+    return createCommand(remember[2], remember[1], {spokenEntry:true, followup:!!next});
   const add = addForm.exec(firstClause);
   if (add && add[1].trim()) return createCommand(add[1], add[2], {followup:!!next});
   return null;
@@ -66,6 +69,7 @@ export function parseTaskCommand(input) {
 
 export function explicitTaskWrite(text, mode, command = parseTaskCommand(text)) {
   if (command?.kind !== 'create' || command.requiresConfirmation || command.hasFollowup) return false;
+  if (/不一定|再决定|[吗呢][。！!\s]*$/u.test(text) || /^(?:这件事|那件事|的事情|[要得])$/u.test(command.title)) return false;
   if (/请勿|其实不|还是不|算了|作废|取消(?:这[个条项])?(?:待办|任务|操作|记录)|取消(?:了|吧)?[。！!\s]*$/u.test(text)) return false;
   if (text.search(noSaveClause) !== -1 || tentativeTask(text) || /是否|能否|能不能|可不可以|举例|示例|例如|[？?]|提醒我|给我.{0,8}提醒|设.{0,3}闹钟|(?:先不|暂不|不想|不许)(?:直接|自动)?(?:保存|提交|记录|创建|添加|写入)/u.test(text)) return false;
   if (/[，,；;、。\n]|然后|另外|接着|顺便|并且|还要|同时(?:还|再)|(?:和|再)(?:买|交|发|写|去|联系|整理|提交)/u.test(command.title)) return false;

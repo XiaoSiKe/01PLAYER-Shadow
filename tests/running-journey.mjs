@@ -141,7 +141,7 @@ export async function runningJourney(browser, address, register) {
       run.distanceMeters >= 9 && run.distanceMeters <= 13,
       '暂停期间位移不可计入',
     );
-    await page.goto(address + '#garage');
+    await page.goto(address + '#running');
     await page
       .getByRole('region', { name: '跑步记录' })
       .getByRole('button', { name: /跑步/ })

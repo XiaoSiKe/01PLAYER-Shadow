@@ -37,7 +37,7 @@ test('桌面输入多项待办，手机勾选与改级，两端同时确认只�
   const preview=mobile.getByRole('form',{name:'核对待办清单'});
   await preview.getByLabel('保存第 3 项').uncheck();
   await preview.getByLabel('待办内容').first().fill('买一包绘图纸');
-  await choose(preview.getByRole('combobox',{name:'第 1 项优先级'}),'普通');
+  await preview.getByRole('group',{name:'第 1 项优先级'}).getByRole('button',{name:'普通',exact:true}).click();
   let peerStatus;
   await mobile.route('**/shadow/accept',async route=>{
     const [first,peer]=await Promise.all([route.fetch(),post(pc,'player/v1/shadow/accept',route.request().postDataJSON())]);

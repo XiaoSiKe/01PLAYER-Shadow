@@ -1,3 +1,5 @@
+import { calendarText } from './calendar-labels';
+import { DetailBack } from './PageTools';
 import { useEffect, useRef, useState } from 'react';
 import { request, playerPath } from './api';
 import { Button } from './kit';
@@ -26,6 +28,7 @@ function downloadDoc(doc) {
 
 export function FeishuKnowledge({ signedIn, onUseInShadow, initialOpen = false }) {
   const [state, setState] = useState(null), [notice, message] = useState(''), [busy, lock] = useState(false);
+  const [expanded,setExpanded] = useState(initialOpen);
   const [trail, setTrail] = useState([]), [page, showPage] = useState(null), [doc, showDoc] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [includeTasks, setIncludeTasks] = useState(false);
@@ -80,7 +83,7 @@ export function FeishuKnowledge({ signedIn, onUseInShadow, initialOpen = false }
       await request(endpoint + name, {}); resetBrowser(); await refresh(); message(text);
     };
   }
-  return <details className="panel feishu-knowledge" ref={panel} open={initialOpen || undefined}>
+  return <details className="panel feishu-knowledge" ref={panel} open={initialOpen || undefined} onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary><span className="row-icon"><Icon name="book" /></span><span><strong>飞书知识库与任务清单</strong>
       <small>{!signedIn ? '登录后连接' : state?.setup ? '等待配置' : labels[state?.state] || '连接状态'}</small></span><Icon name="down" size={15} /></summary>
     <div className="panel-content">
@@ -105,7 +108,7 @@ export function FeishuKnowledge({ signedIn, onUseInShadow, initialOpen = false }
           </>}
           {state.pending && act('取消本次授权', accountAction('cancel', '本次授权已取消。'))}
           {state.state === 'connected' && <>
-            <p>本次授权有效至 {new Date(state.expiresAt).toLocaleString('zh-CN')}。</p>
+            <p>本次授权有效至 {calendarText(new Date(state.expiresAt).toLocaleString('zh-CN'))}。</p>
             {!page && !state.setup && act('选择知识空间', () => browse([]))}
             {!state.setup && !state.writeAuthorized && <div><p>写入个人知识库需要另外授权创建节点和编辑文档。</p>
               {act('授权写入个人知识库', () => authorize({ includeWrite:true }))}</div>}
@@ -115,7 +118,8 @@ export function FeishuKnowledge({ signedIn, onUseInShadow, initialOpen = false }
             state={state} perform={perform} busy={busy} />}
           {page && state.state === 'connected' && <section aria-label="飞书目录" className="feishu-library">
             <p><strong>{trail.at(-1)?.title || '可访问的知识空间'}</strong></p>
-            {trail.length > 0 && act('返回上一级', () => browse(trail.slice(0,-1)))}
+            {expanded && trail.length > 0 && <DetailBack label="上一级" disabled={busy}
+              onClick={() => perform(() => browse(trail.slice(0,-1)))}/>}
             {page.rows.length === 0 && <p>当前目录没有可见条目。</p>}
             <ul>{page.rows.map((item, i) => <li key={i}><span>{item.title}</span><div className="actions">
               {item.folder && act(trail.length ? '查看子页面' : '打开空间', () => browse([...trail, item]))}

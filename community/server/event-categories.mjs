@@ -15,3 +15,8 @@ export function eventType(event) {
   return eventCategory(event) === 'activity' && /^(?:共创|共創)(?:活动|活動)?$/.test(event.type || '')
     ? eventCategories.activity : event.type;
 }
+
+// Archived team gatherings retain their own label within the public calendar.
+export function eventDisplayCategory(event) {
+  return event.type === '团建' || event.category === 'team-building' ? 'team-building' : eventCategory(event);
+}

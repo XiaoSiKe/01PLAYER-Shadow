@@ -1,3 +1,4 @@
+import { openSettings } from './player-ui.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdtempSync, rmSync} from 'node:fs';
@@ -44,7 +45,7 @@ async function deployment(t) {
   return {origin:'http://127.0.0.1:'+server.address().port, db:suite.db, prewarm:suite.prewarmVoice};
 }
 
-test('手机校对课表待办、编辑并确认，电脑查回；后台接单后关页、丢回执后查到同一条', {timeout:360_000}, async t => {
+test('手机发送课表待办、编辑并确认，电脑查回；后台接单后关页、丢回执后查到同一条', {timeout:360_000}, async t => {
   const {origin, db, prewarm, deployed} = await deployment(t);
   const wav = process.env.SHADOW_PLAN_WAV;
   const browser = await launchBrowser({trustedSpki:deployed && process.env.SHADOW_PLAN_TEST_SPKI});
@@ -79,38 +80,32 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
     assert.ok(cookies.some(c=>c.httpOnly && c.secure),'登录应使用安全会话 cookie');
   }
   const draft = page.getByLabel('给 Shadow 发消息');
+  const card = page.locator('.shadow-scheduled-result');
   if (wav) {
-    await button(page,'说话').click();
-    await page.getByText('正在听',{exact:true}).waitFor().catch(async e => {
-      throw new Error('录音启动未完成。' + await page.locator('body').innerText(),{cause:e});
+    await page.goto(origin+'/player/#chat');
+    await button(page,'对话设置').click();
+    const permissions = page.getByRole('dialog', { name:'对话设置' });
+    await permissions.getByLabel('主线、待办与课表', { exact:true }).check();
+    await button(permissions,'关闭').click();
+    await button(page,'录音').click();
+    await page.getByText('正在听',{exact:true}).waitFor().catch(async error => {
+      throw new Error('录音启动未完成。' + await page.locator('body').innerText(),{cause:error});
     });
     await page.evaluate(()=>window.playSpeech());
     await page.waitForFunction(()=>window.measurement.played,null,{timeout:25_000});
     assert.ok((await page.locator('.voice-transcript').innerText()).length >= 18);
-    await button(page,'完成').click();
-    await page.waitForFunction(()=>document.querySelector('[aria-label="给 Shadow 发消息"]')?.value.length >= 18);
-    t.diagnostic('真实 X-ASR 草稿（文件麦克风）：'+await draft.inputValue());
-    assert.equal(db.prepare('SELECT count(*) AS n FROM shadow_turns WHERE owner_id=?').get(owner).n,0);
-  }
-  if (wav) {
-    const suggestion = button(page,/^将「.+」改为「.*待办」$/);
-    if (await suggestion.count()) {
-      await suggestion.click();
-      assert.match(await draft.inputValue(),/待办/);
-      assert.equal(tasks().length,0);
-      assert.equal(db.prepare('SELECT count(*) AS n FROM shadow_turns WHERE owner_id=?').get(owner).n,0);
-      t.diagnostic('玩家点选同音词校对，未发送。');
+    await button(page.getByRole('dialog', { name:'语音输入' }),'发送').click();
+    const correction = button(page,/^将「.+」改为「.*待办」$/);
+    await card.or(correction).first().waitFor({timeout:deployed ? 130_000 : 12_000});
+    if (await correction.isVisible()) {
+      await correction.click();
+      await button(page,'发送').click();
     }
-    const raw = await draft.inputValue();
-    let shared = 0;
-    while (shared < raw.length && raw[shared] === instruction[shared]) shared++;
-    assert.ok(shared > 0);
-    await draft.evaluate((el,start)=>{el.focus();el.setSelectionRange(start,el.value.length);},shared);
-    await page.keyboard.insertText(instruction.slice(shared));
-  } else await draft.fill(instruction);
-  await button(page,'允许查阅主线、待办与课表').click();
-  await button(page,'发送').click();
-  const card = page.locator('.shadow-scheduled-result');
+  } else {
+    await draft.fill(instruction);
+    await button(page,'允许查阅主线、待办与课表').click();
+    await button(page,'发送').click();
+  }
   await card.getByText('查看课表依据').click({timeout:deployed ? 130_000 : 12_000});
   await card.getByText(/没有已登记的课程/).waitFor();
   assert.equal(tasks().length,0);
@@ -123,7 +118,7 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
   assert.equal(frontKeys.length,2);
   assert.ok(frontKeys[0] && frontKeys[0] === frontKeys[1]);
   const turn = db.prepare('SELECT prompt,attachments FROM shadow_turns WHERE owner_id=?').get(owner);
-  assert.equal(turn.prompt, instruction);
+  if (!wav) assert.equal(turn.prompt, instruction);
   const attachments = JSON.parse(turn.attachments);
   if (wav) assert.match(attachments.voiceSource.model,/^X-ASR-(160|480)/);
   assert.deepEqual(attachments.schedule.runs.map(run=>run.role),['schedule','planning']);
@@ -132,7 +127,7 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
   assert.equal(first.title,'画一层动线图');
   await pc.goto(page.url());
   await button(pc,'查看 / 修改').click();
-  assert.equal(await pc.getByLabel('待办内容').inputValue(),first.title);
+  assert.equal(await pc.getByLabel('计划内容').inputValue(),first.title);
   await button(pc.getByRole('dialog'),'关闭').click();
 
   // Change the timetable through the same account on the second device, after the first proposal.
@@ -142,17 +137,18 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
   });
   assert.ok(course.ok(),await course.text());
   await button(page,'返回首页').click();
+  await page.locator('.app[data-page="today"]').waitFor();
   await draft.fill(instruction);
   assert.equal(await button(page,'交给后台拟待办').count(), 0);
-  await button(page.locator('header'),'设置').click();
-  await page.getByRole('button',{name:/^Agent 与记忆/}).click();
+  await openSettings(page);
+  await page.getByRole('button',{name:/^后台服务/}).click();
   await button(page,'后台委托').click();
   await button(page,'确认委托').click();
   await page.locator('.shadow-job strong').filter({hasText:/已接单|正在核对|待确认/}).first().waitFor();
   await page.close();
   await button(pc,'返回首页').click();
-  await button(pc.locator('header'),'设置').click();
-  await pc.getByRole('button',{name:/^Agent 与记忆/}).click();
+  await openSettings(pc);
+  await pc.getByRole('button',{name:/^后台服务/}).click();
   await button(pc,'后台委托').click();
   const dialog = pc.getByRole('dialog',{name:'后台委托'});
   await dialog.getByText('待确认',{exact:true}).waitFor({timeout:deployed ? 130_000 : 12_000});
@@ -178,6 +174,6 @@ test('手机校对课表待办、编辑并确认，电脑查回；后台接单�
     slots:[attachments.schedule.slot,jobs[0].proposal.slot], rowCounts:[0,1,tasks().length],
     confirmedRuns:jobs[0].proposal.runs, browser:browser.version()}));
   await button(dialog,'查看已保存待办').click();
-  assert.equal(await pc.getByLabel('待办内容').inputValue(),'核对二层动线图');
+  assert.equal(await pc.getByLabel('计划内容').inputValue(),'核对二层动线图');
   assert.deepEqual(errors,[]);
 });

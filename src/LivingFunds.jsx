@@ -1,3 +1,4 @@
+import { dateLabel, monthName } from './calendar-labels';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { day, playerPath, request, sessionVersion } from './api';
 import { Icon } from './icons';
@@ -126,7 +127,7 @@ function MonthStatement({ month, open, initial, cached, balanceVersion, reconcil
     <div className="ledger-list-title"><h2>收支流水</h2><span>{data.count} 笔收支</span></div>
     {!data.count && <p className="ledger-empty">这个月还没有收支记录。</p>}
     {Array.from(groups, ([date, entries]) => <section className="ledger-day" key={date} aria-label={date + ' 流水'}>
-      <h3><time dateTime={date}>{Number(date.slice(5, 7))}月{Number(date.slice(8))}日</time></h3>
+      <h3><time dateTime={date}>{dateLabel(date)}</time></h3>
       <ul>{entries.map(entry => <LedgerRow key={entry.id} entry={entry} open={open} />)}</ul>
     </section>)}
     {retryRead}
@@ -205,7 +206,7 @@ export function FundsLedger({ state, open, login, applyFunds, openingLedger }) {
           <Icon name="plus" size={16} />记一笔</Button></div>
     </section>
     <section aria-label="月度账单">
-      <div className="ledger-month"><h2><time dateTime={month}>{month.slice(0, 4)} 年 {Number(month.slice(5))} 月</time></h2>
+      <div className="ledger-month"><h2><time dateTime={month}>{month.slice(0,4)}年 {monthName(month)}</time></h2>
         <div><button type="button" aria-label="上个月" disabled={month <= '0001-01'} onClick={() => changeMonth(-1)}><Icon name="chevron" size={16} /></button>
           <button type="button" aria-label="下个月" disabled={month >= currentMonth} onClick={() => changeMonth(1)}><Icon name="chevron" size={16} /></button></div>
       </div>

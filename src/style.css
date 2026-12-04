@@ -263,6 +263,7 @@ main {
   margin: 0;
   padding: 0;
 }
+.module-list.inspiration-list { grid-template-columns: minmax(0, 1fr); }
 .module-link {
   width: 100%;
   min-width: 0;
@@ -297,38 +298,6 @@ main {
   font-size: 15px;
   font-weight: 610;
   line-height: 1.4;
-}
-.module-hint {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.45;
-  margin-top: 2px;
-}
-.module-link--lead {
-  grid-column: 1 / -1;
-  gap: 12px;
-  padding: 12px 0;
-  min-height: 60px;
-}
-.module-link--lead .module-copy {
-  flex: 1;
-  min-width: 0;
-}
-.module-link--lead .module-name {
-  font-size: 16px;
-  font-weight: 640;
-}
-.module-link--lead .module-icon {
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: var(--surface);
-}
-.module-link--lead > svg:last-child {
-  width: 15px;
-  height: 15px;
 }
 .feature {
   color: var(--ink);
@@ -501,7 +470,7 @@ main {
   background: var(--sheet);
   border-top: 1px solid var(--line);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) 52px repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
   padding: 4px 10px calc(4px + env(safe-area-inset-bottom, 0px));
 }
@@ -517,33 +486,36 @@ main {
   color: var(--ink);
   font-size: var(--fs-headline);
 }
-.bottom-voice-slot {
-  display: grid;
-  justify-items: center;
-  position: relative;
-}
-.bottom-voice {
+.bottom-tab.bottom-tab--today {
   display: grid;
   place-items: center;
+  justify-self: center;
+  position: relative;
+  inset-block-start: -3px;
   width: 52px;
   height: 52px;
-  align-content: center;
-  gap: 2px;
-  font-size: 10px;
-  line-height: 1.1;
-  border: 1px solid var(--ink);
-  border-radius: 9px;
-  background: var(--ink);
-  color: var(--paper);
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-touch-callout: none;
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid #e3e3e3;
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 14%);
+  color: #666;
+  font-size: var(--fs-subhead);
+  font-weight: var(--fw-medium);
+  line-height: 1.3;
+  transition: color var(--dur-fast) ease-out;
 }
+.bottom-tab--today[aria-current='page'] {
+  color: #171717;
+  font-size: var(--fs-body);
+  font-weight: 850;
+}
+.bottom-tab--today:active { background: #f3f3f3; }
 @media (max-width: 699px) {
   .app .topbar { min-height: calc(54px + env(safe-area-inset-top, 0px)); }
   .app .bottom { padding-block: 2px calc(2px + env(safe-area-inset-bottom, 0px)); }
   .app .bottom-tab { min-height: 46px; }
-  .app .bottom-voice { width: 48px; height: 48px; border-radius: 11px; }
+  .app .bottom-tab--today { inset-block-start: -2px; width: 48px; height: 48px; border-radius: 14px; }
 }
 .toast {
   position: fixed;
@@ -646,12 +618,68 @@ dialog::backdrop {
 .login-dialog .login-account-hint {
   margin: 0 0 23px;
 }
-.login-dialog .button {
+/* Match the community website's static account buttons. */
+.login-dialog .login-action {
+  --login-action-rim: 45%;
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 14px 30px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #525252 var(--login-action-rim), transparent),
+    0 8px 24px rgb(0 0 0 / 25%);
+  color: var(--site-ink);
+  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 1rem;
+  font-synthesis: none;
+  font-weight: var(--fw-medium);
+  letter-spacing: .01em;
+  line-height: 1.4;
   white-space: normal;
   text-wrap: balance;
+  transition: transform 240ms cubic-bezier(.16, 1, .3, 1);
 }
-.login-dialog .button .button-label > svg {
-  flex: none;
+html[data-theme='light'] .login-dialog .login-action {
+  box-shadow: inset 0 0 0 1px #20202440;
+}
+.login-dialog .login-switch { margin-top: 12px; }
+.login-dialog .login-action .button-label { display: flex; gap: 12px; }
+.login-dialog .login-action .button-label > svg { flex: none; }
+.login-dialog .login-action:focus-visible {
+  outline: 2px solid var(--site-ink);
+  outline-offset: 5px;
+}
+.login-dialog .login-action:disabled { opacity: .55; }
+.login-dialog .login-action:not(:disabled):active {
+  background: transparent;
+  transform: scale(.97);
+  transition-duration: 90ms;
+}
+@media (hover: hover) {
+  .login-dialog .login-action:not(:disabled):hover {
+    --login-action-rim: 85%;
+    background: transparent;
+  }
+}
+@media (max-width: 760px) {
+  .login-dialog .login-action[type='submit'] {
+    padding-inline: 12px;
+    font-size: clamp(13px, 4.1vw, 16px);
+    white-space: nowrap;
+    text-wrap: nowrap;
+  }
+  .login-dialog .login-action[type='submit'] .button-label { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-dialog .login-action { transition: background-color 120ms ease, opacity 120ms ease; }
+  .login-dialog .login-action:not(:disabled):active {
+    transform: none;
+    background-color: rgb(255 255 255 / 8%);
+  }
 }
 .field {
   display: grid;
@@ -913,11 +941,11 @@ button.row > svg:last-child,
   caret-color: var(--ink);
 }
 .field :is(input, textarea):read-write:focus { border-color: var(--ink); }
-.app :is(.shadow-form, .square-compose, .settings-search) {
+.app :is(.shadow-form, .settings-search) {
   position: relative;
   --writing-focus-rule: none;
 }
-.app :is(.square-compose, .settings-search):has(:is(input, textarea):focus)::after {
+.app .settings-search:has(:is(input, textarea):focus)::after {
   content: '';
   position: absolute;
   inset-inline-start: 14px;
@@ -928,7 +956,7 @@ button.row > svg:last-child,
 }
 @media (max-width: 699px) {
   .app input[type='search'] { --writing-focus-rule: none; }
-  .app :is(.connect-search, .history-search, .settings-search, .friend-search label):focus-within {
+  .app :is(.connect-search, .history-search, .settings-search):focus-within {
     border-color: var(--strong-line);
   }
   .app input[type='search']:focus { caret-color: var(--ink); }
@@ -938,7 +966,7 @@ button.row > svg:last-child,
     outline: 2px solid Highlight;
     outline-offset: 0;
   }
-  .app :is(.shadow-form, .square-compose, .settings-search)::after { display: none; }
+  .app :is(.shadow-form, .settings-search)::after { display: none; }
 }
 @media (hover: hover) and (pointer: fine) {
   .page-back:hover:not(:active),
@@ -992,7 +1020,7 @@ button.row > svg:last-child,
 
 /* Keep touch targets stationary from their first painted frame. Desktop route
    transitions still distinguish forward navigation from history restoration. */
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+@media (min-width: 700px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   main[data-motion='forward'] {
     --entry-offset: 6px;
   }
@@ -1025,7 +1053,7 @@ button.row > svg:last-child,
   .module-list {
     column-gap: 12px;
   }
-  .module-link:not(.module-link--lead) .module-icon {
+  .module-link .module-icon {
     width: 20px;
   }
   .module-link {
@@ -1059,7 +1087,7 @@ button.row > svg:last-child,
   height: var(--control-h-lg);
   flex-basis: var(--control-h-lg);
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   background: transparent;
 }
 .top-settings svg { width: 26px; height: 26px; }
@@ -1075,7 +1103,7 @@ button.row > svg:last-child,
   min-height: var(--control-h);
   background: var(--fill);
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   color: var(--secondary);
   font-size: 22px;
   line-height: 1;
@@ -1085,9 +1113,7 @@ button.row > svg:last-child,
   outline: 2px solid var(--ink);
   outline-offset: -3px;
 }
-html[data-theme='dark'] .garage-sprite {
-  background: var(--hover-surface);
-}
+.app.community-page .bottom .bottom-tab--today:focus-visible { outline-color: currentColor; }
 
 .decision-comparison {
   display: grid;
@@ -1105,7 +1131,7 @@ html[data-theme='dark'] .garage-sprite {
 .home-dashboard .home-agenda { margin: 0 0 18px; }
 .home-agenda .row { margin: 0; }
 .agenda-empty { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--secondary); }
-.home-character-checkin { margin: 0 0 18px; }
+.overview-content > .home-character { margin: 0 0 18px; }
 .home-agenda details { margin-top: .35rem; font-size: .85rem; }
 .home-agenda summary { cursor: pointer; padding: .45rem 0; color: var(--secondary); }
 .app :is(.advanced, .focus-records, .home-agenda details, .mcp-custom details, .panel) > summary:not(:has(> svg)) {
@@ -1146,6 +1172,77 @@ html[data-theme='dark'] .garage-sprite {
   .home-intro h1 { font-size: 28px; }
   .home-dashboard .home-agenda { margin-bottom: 12px; }
 
-  .home-character-checkin .home-character, .home-character-checkin .home-checkin { padding: 7px 0; }
-  .home-character-checkin .avatar-personal { width: 38px; height: 38px; }
+  .overview-content > .home-character { padding: 7px 0; }
+  .overview-content > .home-character .avatar-personal { width: 38px; height: 38px; }
+}
+
+@media (max-width: 699px) {
+  .mobile-page-tools {
+    position: sticky;
+    top: calc(54px + env(safe-area-inset-top, 0px));
+    z-index: 3;
+    background: var(--paper);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    flex: none;
+    min-height: 50px;
+    padding: 3px max(var(--gutter), env(safe-area-inset-right)) 3px max(var(--gutter), env(safe-area-inset-left));
+  }
+  .mobile-page-tools > :not(.page-back) { grid-area: 1 / 2; }
+  .mobile-page-tools + main > .page-body { padding-top: 3px; }
+}
+
+.app.community-page[data-detail]:not([data-page="chat"]) { padding-bottom:calc(68px + env(safe-area-inset-bottom, 0px)); }
+.app[data-detail]:not([data-page='chat']) :is(.toast,.player-notices) { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+
+.app .community-icon-button.close, .set-line button[aria-label^="移除"], .history-mode-button, .voice-actions .voice-action-icon {
+  padding: 0; display: inline-grid; place-items: center; line-height: 1;
+}
+.app .community-icon-button.close svg, .voice-actions .voice-action-icon svg { display:block; }
+.task-choice-group { padding:0; margin:12px 0; border:0; min-width:0; }
+.task-choice-group legend { font-weight:600; margin-bottom:6px; }
+.task-choice-buttons { display:flex; gap:5px; margin:0; }
+.task-choice-buttons button { min-height:44px; flex:1; border:1px solid var(--line); border-radius:8px; color:var(--secondary); }
+.task-choice-buttons button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+.task-custom-date { margin-top:8px; padding:6px 12px; min-height:44px; }
+
+.app input:is([type="date"], [type="datetime-local"])::-webkit-calendar-picker-indicator {
+  width: 18px;
+  height: 18px;
+  background: var(--ink);
+  mask: url('../public/brand/calendar-41.svg?inline') center / contain no-repeat;
+  cursor: pointer;
+}
+
+.page-dock {
+  position: fixed;
+  z-index: 4;
+  inset: auto 0 0;
+  margin: 0 auto;
+  max-width: var(--width);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px max(var(--gutter),env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(var(--gutter),env(safe-area-inset-left));
+  pointer-events: none;
+  background: linear-gradient(to top, var(--paper), transparent);
+}
+.page-dock > * { pointer-events:auto; }
+.dock-back { margin-right:auto; }
+.dock-back:has(.detail-back) > .page-back:not(.detail-back) { display:none; }
+.dock-back .page-back, .page-action {
+  display:inline-grid; place-items:center; justify-content:center; padding:0; margin:0;
+  min-width:44px; height:44px; border:1px solid var(--line); border-radius:8px;
+  color:var(--ink); background:var(--sheet);
+}
+.dock-back .page-back span { display:none; }
+.app .mobile-page-tools:empty { display:none; }
+.shadow-chat-body .shadow-form { grid-template-columns:44px 44px minmax(0,1fr) 44px; }
+
+/* Use the directory's protocol mark in the same foreground color as other controls. */
+.mcp-symbol {
+  display:inline-block; flex:none; background:currentColor;
+  mask:url('../public/brand/integrations/mcp.png') center / contain no-repeat;
+  mask-mode:luminance;
 }

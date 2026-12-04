@@ -63,7 +63,7 @@ export class FlipList extends React.Component {
         focus = {
           node, list: node.parentElement, next: neighbour(node, 'nextElementSibling'), previous: neighbour(node, 'previousElementSibling'),
           control: active.matches('[data-swipe-action]') ? '[data-swipe-action]' : ':is(.task-open, .home-task-detail)',
-          heading: node.closest('section')?.querySelector('h2[tabindex], .home-task-all'),
+          heading: node.closest('section')?.querySelector('h2[tabindex], .home-tabs-add'),
         };
       }
     }

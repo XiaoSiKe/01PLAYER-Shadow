@@ -112,6 +112,13 @@ export function normalizeActivityInput(b, tz) {
   )
     problem(400, '记录明细无效。');
   const details = { ...suppliedDetails };
+  if (b.kind === 'heart_rate' || b.kind === 'steps') {
+    const heart = b.kind === 'heart_rate';
+    const key = heart ? 'bpm' : 'steps';
+    const value = numeric(details[key], Number.MAX_SAFE_INTEGER, heart ? '心率' : '步数', true);
+    if (value === null || (heart && value === 0)) problem(400, heart ? '请填写正整数心率。' : '请填写非负整数步数。');
+    details[key] = value;
+  }
   for (const metric of healthMetrics)
     if (details[metric] != null) details[metric] = numeric(details[metric], 100, '状态数值');
   for (const key of ['energyCost', 'satietyGain', 'recoveryGain', 'energyGain'])

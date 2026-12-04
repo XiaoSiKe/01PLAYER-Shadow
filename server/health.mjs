@@ -1,6 +1,7 @@
+import { markRewards, flushRewards } from './rewards.mjs';
+import { checkSurvivalRecovery } from './survival.mjs';
 import { healthStates } from './health-evidence.mjs';
 import { randomUUID } from 'node:crypto';
-import { linkSharedActivity } from './domain-social.mjs';
 import { instant, problem, zoneOf } from './domain-common.mjs';
 import {
   healthMetrics,
@@ -683,7 +684,6 @@ function action(db, owner, op, b) {
     }
     const id = createActivity(db, owner, b.kind || 'other', i);
     if (manualExercises != null) writeExercises(db, owner, id, normalizeExercises(manualExercises));
-    if (b.sharedGoalId) linkSharedActivity(db, owner, b.sharedGoalId, id);
     return viewRow(db, owner, activity(db, owner, id));
   }
   if (op === 'update') {
@@ -722,7 +722,7 @@ function action(db, owner, op, b) {
         instant(patch.startedAt),
         patch.timezone || original.timezone,
       ).slice(0, 10);
-    const checked = normalizeActivityInput({ ...original, ...patch }, tz);
+    const checked = normalizeActivityInput({ ...original, ...patch, kind:r.kind }, tz);
     if (r.kind === 'run' && db.prepare('SELECT 1 FROM run_sessions WHERE owner_id=? AND activity_id=?').get(owner, r.id)) {
       const measured = ['timezone', 'localDate', 'startedAt', 'endedAt', 'durationMinutes'];
       if (measured.some(key => checked[key] !== original[key]) || checked.details.distanceMeters !== original.details.distanceMeters)
@@ -852,10 +852,24 @@ function action(db, owner, op, b) {
   problem(404, '健康操作不存在。');
 }
 export function healthAction(db, owner, op, body = {}) {
-  if (op === 'preview' || db.isTransaction) return action(db, owner, op, body);
+  if (op === 'preview') return action(db, owner, op, body);
+  const write = () => {
+    const result = action(db, owner, op, body);
+    const imported = op === 'import' || op === 'sync-import';
+    if (
+      op !== 'keep-separate' &&
+      (!imported || result.created || result.updated || result.merged || result.deleted)
+    ) {
+      markRewards(db, owner);
+      checkSurvivalRecovery(db, owner, Date.now());
+    }
+    return result;
+  };
+  if (db.isTransaction) return write();
   db.exec('BEGIN IMMEDIATE');
   try {
-    const result = action(db, owner, op, body);
+    const result = write();
+    flushRewards(db);
     db.exec('COMMIT');
     return result;
   } catch (error) {
@@ -948,6 +962,20 @@ export function timelinePage(db, owner, { cursor, limit = 40 } = {}) {
   };
 }
 
+function profileReadings(db, owner, today) {
+  const visible = 'a.owner_id=? AND a.deleted_at IS NULL AND a.merged_into IS NULL AND a.local_date<=?';
+  const recent = 'ORDER BY a.local_date DESC,a.sort_time DESC,a.created_at DESC,a.id DESC LIMIT 7';
+  const fields = 'a.id, a.local_date AS day';
+  const sleep = db.prepare(`SELECT ${fields},a.duration_minutes AS value FROM activities a
+    WHERE ${visible} AND a.kind='sleep' AND a.duration_minutes IS NOT NULL ${recent}`).all(owner,today);
+  const mood = db.prepare(`SELECT ${fields},a.title AS value FROM activities a JOIN journals j
+    ON j.owner_id=a.owner_id AND j.activity_id=a.id WHERE ${visible} AND a.kind='journal' AND j.kind IN ('mood','心情','情绪') ${recent}`).all(owner,today);
+  const measure = db.prepare(`SELECT ${fields}, json_extract(coalesce(json_extract(i.corrections,'$.details'),i.details),?) AS value
+    FROM activities a JOIN activity_inputs i ON i.owner_id=a.owner_id AND i.activity_id=a.id
+    WHERE ${visible} AND a.kind=? AND i.withdrawn_at IS NULL AND typeof(value) IN ('integer','real') ${recent}`);
+  return { sleep, mood, heart:measure.all('$.bpm',owner,today,'heart_rate'), steps:measure.all('$.steps',owner,today,'steps') };
+}
+
 export function healthView(
   db,
   owner,
@@ -998,6 +1026,7 @@ export function healthView(
     trash,
     nextCursor,
     states: healthStates(db, owner, { summary }),
+    profileReadings: profileReadings(db, owner, localTimestamp(stamp, zone).slice(0,10)),
     weekly: weeklyView(db, owner, zone, stamp),
     candidates,
     imports,

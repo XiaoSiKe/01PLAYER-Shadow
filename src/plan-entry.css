@@ -1,0 +1,12 @@
+/* Calendar and list share one set of plan marks in both themes. */
+.task-page, .plan-menu, .home-tabs, .course-week { --plan-red:#be3e56; --plan-blue:#286cc1; --plan-purple:#8451b4; }
+html[data-theme=dark] :is(.task-page,.plan-menu,.home-tabs,.course-week) { --plan-red:#fa7790; --plan-blue:#78adff; --plan-purple:#bf96ed; }
+[data-color=red] { --plan-color:var(--plan-red); }
+[data-color=blue] { --plan-color:var(--plan-blue); }
+[data-color=purple] { --plan-color:var(--plan-purple); }
+.plan-entry { position:relative; display:grid; align-content:center; min-width:0; gap:3px; padding-inline:13px 3px; text-align:start; }
+.plan-entry::before { content:""; position:absolute; inset:1px auto 1px 0; width:5px; border-radius:3px; background:var(--plan-color); }
+.plan-entry-title { color:var(--ink); line-height:1.3; font-size:15px; font-weight:630; overflow-wrap:anywhere; }
+.plan-entry small { margin:0; color:var(--secondary); line-height:1.25; font-size:12px; font-variant-numeric:tabular-nums; }
+.plan-entry[data-done] .plan-entry-title { text-decoration:line-through; color:var(--muted); }
+.plan-entry[data-done]::before { opacity:.5; }

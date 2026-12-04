@@ -83,8 +83,7 @@ test('慢授权与静音不结束录音，较慢的分段应答可追上采集�
   const button = name => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog', { name: '语音输入' });
   const input = page.getByRole('textbox', { name: '给 Shadow 发消息' });
-  await input.fill('手写原文');
-  await button('说话').tap();
+  await button('录音').tap();
   await dialog.getByText('正在打开麦克风', { exact: true }).waitFor();
   await page.evaluate(() => { window.changeVisibility(true); window.grantPermission(); });
   await page.waitForFunction(() => window.testTracks[0]?.readyState === 'ended');
@@ -104,18 +103,38 @@ test('慢授权与静音不结束录音，较慢的分段应答可追上采集�
   await page.evaluate(() => window.changeVisibility(false));
   await button('重试').tap();
   await dialog.getByText('正在听', { exact: true }).waitFor();
-  await button('完成').tap();
+  await button('发送').tap();
   await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await input.inputValue(), '手写原文\n第一段\n第二段');
+  assert.equal(await input.inputValue(), '第一段\n第二段');
   assert.equal(finishes, 1);
 
+  await input.fill('改写这段录音');
+  assert.equal(await input.inputValue(), '改写这段录音');
+  await page.reload();
   await page.evaluate(() => window.holdPermission());
-  await button('再说一句').tap();
+  await button('录音').tap();
   await dialog.getByText('正在打开麦克风', { exact: true }).waitFor();
   const trackCount = await page.evaluate(() => window.testTracks.length);
-  await button('取消').tap();
+  const cancel = button('取消');
+  assert.equal(await cancel.innerText(), '');
+  assert.equal(await cancel.locator('svg').count(), 1);
+  for (const key of [cancel, button('发送')]) {
+    assert.equal(await key.evaluate(node=>getComputedStyle(node).borderRadius), '8px');
+    const box = await key.boundingBox();
+    assert.ok(box.width === box.height && box.width >= 44);
+  }
+  await cancel.tap();
   await page.evaluate(() => window.grantPermission());
   await page.waitForFunction(n => window.testTracks.length > n && window.testTracks.at(-1).readyState === 'ended', trackCount);
   assert.equal(starts, 2, '已取消的迟到授权不会另建识别会话');
-  assert.equal(await input.inputValue(), '手写原文\n第一段\n第二段');
+  assert.equal(await input.inputValue(), '');
+
+  await button('日历').click();
+  await button('录音').tap();
+  await dialog.getByText('正在听', {exact:true}).waitFor();
+  await button('发送').tap();
+  await page.waitForURL('**/#chat');
+  await page.waitForFunction(() => document.querySelector('.shadow-compose textarea')?.value === '第二段');
+  await button('返回计划').click();
+  await page.waitForURL('**/#tasks');
 });

@@ -34,7 +34,17 @@ export async function shadowProvider(t) {
       return send(422, { error: 'Tool reasoning history is incomplete' });
     let call, text;
     const names = (b.tools || []).map(t => t.name ?? t.function?.name);
-    if (names.includes('prepare_task_list')) {
+    const prompt = msgs.findLast(m => m.role === 'user')?.content;
+    if ((typeof prompt === 'string' && prompt.endsWith('Node.js 最新 LTS 是什么？')) || prompt === '请查浏览器最新 TLS 标准') {
+      if (!output.length && names.includes('web_search')) call = ['web_search', {
+        query: prompt.endsWith('Node.js 最新 LTS 是什么？') ? 'Node.js 最新 LTS' : '未授权的历史查询词',
+      }];
+      else {
+        const result = output.length ? JSON.parse(output.at(-1).content || output.at(-1).output) : null;
+        text = result?.sources?.[0]?.excerpt || '未核验到公开来源。';
+      }
+    } else if (prompt === '用一句话说明光的折射' || prompt === '我的飞书参考资料需要查找') text = '普通回答。';
+    else if (names.includes('prepare_task_list')) {
       if (!output.length) call = ['prepare_task_list', {items:[
         {source:'先查出图尺寸',title:'查出图尺寸',priority:0,reason:'后一步要用尺寸',dueDate:''},
         {source:'再去打印',title:'去打印',priority:1,reason:'等待尺寸',dueDate:''},
@@ -59,7 +69,7 @@ export async function shadowProvider(t) {
     } else if (msgs.findLast(m => m.role === 'user')?.content === '查找本聊天中的约定') {
       if (!output.length) call = ['search_history', { query: '分组暗号' }];
       else text = JSON.parse(output.at(-1).content || output.at(-1).output).map(turn => turn.prompt).join('、');
-    } else if (!b.tools?.length || b.tools.every(t => ['search_history', 'load_skill'].includes(t.name ?? t.function?.name))) text = 'OK';
+    } else if (!b.tools?.length || b.tools.every(t => ['search_history', 'load_skill', 'web_search'].includes(t.name ?? t.function?.name))) text = 'OK';
     else if (
       b.tools.some((x) => (x.name || x.function?.name) === 'read_sample')
     ) {

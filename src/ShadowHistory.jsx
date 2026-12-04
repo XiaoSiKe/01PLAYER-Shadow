@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { day, newKey, playerPath, request } from './api';
-import { Modal } from './kit';
+import { Button, Modal } from './kit';
 import Avatar from './Avatar';
 import { groupConversations } from './shadow-history-groups';
 import { Icon } from './icons';
@@ -15,12 +15,7 @@ function subscribeToDate(notify) {
   };
 }
 
-function accountName(account) {
-  const name = account?.email || account?.username || account?.name || '已登录玩家';
-  return name.includes('@') ? name.replace(/^(.{1,3})[^@]*(@.*)$/, '$1****$2') : name;
-}
-
-export default function ShadowHistory({ mobile, owner, account, appearance, close, login, select, zone, desk, currentId, write, onSettings, onDeleted }) {
+export default function ShadowHistory({ mobile, owner, displayName, appearance, close, login, select, zone, desk, currentId, write, onSettings, onInspiration, onDeleted }) {
   const [items, setItems] = useState([]);
   const [before, setBefore] = useState(null);
   const [busy, setBusy] = useState(Boolean(owner));
@@ -32,6 +27,7 @@ export default function ShadowHistory({ mobile, owner, account, appearance, clos
   const [saving, setSaving] = useState(false);
   const controller = useRef(null);
   const attempt = useRef(null);
+  const touch = useRef(null);
   const [inFlight] = useState(() => new Set([...desk.all()].filter(([, c]) => c.newConversation).map(([id]) => id)));
   const local = useSyncExternalStore(desk.subscribe, desk.all);
 
@@ -69,6 +65,7 @@ export default function ShadowHistory({ mobile, owner, account, appearance, clos
   const visible = [...unlisted.reverse().map(([id, c]) => ({ id, title:c.title, updatedAt:c.updatedAt, pending:c.newConversation })), ...items];
   const today = useSyncExternalStore(subscribeToDate, () => day(zone));
   const populated = groupConversations(visible, today, zone);
+  const canManage = visible.some(item => !item.pending);
   const allPinned = selection.length > 0 && selection.every(id => items.find(row => row.id === id)?.pinned);
   async function apply(action) {
     if (saving || !selection.length) return;
@@ -104,33 +101,57 @@ export default function ShadowHistory({ mobile, owner, account, appearance, clos
     setConfirmDelete(false);
   }
 
+  function startSwipe(event) {
+    touch.current = event.touches.length === 1 && !event.target.closest('input,textarea,[contenteditable=true]')
+      ? event.touches[0] : null;
+  }
+  function trackSwipe(event) {
+    const start = touch.current, point = event.touches[0];
+    if (!start || !point) return;
+    const dy = Math.abs(point.clientY - start.clientY);
+    if (event.touches.length !== 1 || (dy > 12 && dy > Math.abs(point.clientX - start.clientX))) touch.current = null;
+  }
+  function finishSwipe(event) {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || saving || event.touches.length) return;
+    const point = event.changedTouches[0];
+    const left = start.clientX - point.clientX;
+    if (point.identifier === start.identifier && left >= 48 && left > Math.abs(start.clientY - point.clientY) * 1.5) {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  const playerName = [appearance?.nickname, displayName].find(name =>
+    typeof name === 'string' && name.trim() && !/^[^\s@]+@[^\s@]+$/.test(name.trim())) || '已登录玩家';
   const title = manage ? '选择对话' : '聊天记录';
-  const searchField = owner && !manage && <div className="history-search"><Icon name="search" size={18}/>
+  const searchField = !manage && <div className="history-search"><Icon name="search" size={18}/>
     <input type="search" aria-label="搜索对话内容" placeholder="搜索对话内容…" maxLength={200}
-      value={query} disabled={saving} onChange={e => setQuery(e.target.value)}/></div>;
+      value={query} disabled={!owner || saving} onChange={e => setQuery(e.target.value)}/></div>;
 
   function mobileHeader(titleId) {
     return <header className="history-mobile-header">
-      {!manage && <button type="button" className="history-back" aria-label="收起聊天记录" onClick={close}>
-        <Icon name="back" size={20}/>
-      </button>}
-      <h2 id={titleId} className={searchField ? 'history-accessible-title' : undefined}>{title}</h2>
+      <h2 id={titleId} tabIndex={-1} className={searchField ? 'history-accessible-title' : undefined}>{title}</h2>
       {searchField}
-      <button type="button" className="history-mode-button"
-        aria-label={manage ? '退出管理' : '管理'}
-        disabled={saving || (!manage && !visible.some(item => !item.pending))}
-        onClick={() => manage ? exitManage() : setManage(true)}>
-        <Icon name={manage ? 'close' : 'manage-list'} size={20}/>
-      </button>
+      <button type="button" className="history-accessible-dismiss" onClick={close} disabled={saving}>关闭聊天记录</button>
+      {manage && <button type="button" className="history-mode-button" aria-label="退出管理"
+        disabled={saving} onClick={exitManage}><Icon name="close" size={20}/></button>}
     </header>;
   }
 
   return <Modal title={title} className={'shadow-history-drawer' + (manage ? ' is-managing' : '')}
-    onClose={manage ? exitManage : close} busy={saving} renderHeader={mobile ? mobileHeader : undefined}>
+    onClose={manage ? exitManage : close} busy={saving} onBackdropClose={close}
+    {...(mobile && {onTouchStart:startSwipe, onTouchMove:trackSwipe, onTouchEnd:finishSwipe, onTouchCancel:()=>{touch.current=null;}})}
+    initialFocus={mobile ? 'h2' : undefined} renderHeader={mobile ? mobileHeader : undefined}>
     {!mobile && searchField}
+    {mobile && !manage && canManage && <div className="history-management-entry">
+      <button type="button" className="history-manage" onClick={() => setManage(true)}><Icon name="manage-list" size={18}/>管理</button>
+    </div>}
     <div className="history-scroll">
       {!owner && <p>登录后可以查看自己的对话。</p>}
-      {owner && !busy && !error && !visible.length && <p>{query ? '没有匹配的对话。' : '发送第一条消息后，对话会出现在这里。'}</p>}
+      {!busy && !error && !visible.length && (query.trim() ? <p>没有匹配的对话。</p> :
+        <Button kind="wide" className="history-inspiration" onClick={onInspiration}>暂无记录，尝试灵感！</Button>)}
       {populated.map(([label, rows], index) => (
         <section key={label}>
           <div className="history-group-heading">
@@ -158,8 +179,9 @@ export default function ShadowHistory({ mobile, owner, account, appearance, clos
         <button disabled={saving} onClick={() => apply('delete')}>确认删除</button></> :
       <><button disabled={!selection.length || saving} onClick={() => apply(allPinned ? 'unpin' : 'pin')}><Icon name="pin" size={18}/>{allPinned ? '取消置顶' : '置顶'}</button>
         <button disabled={!selection.length || saving} onClick={() => setConfirmDelete(true)}><Icon name="trash" size={18}/>删除</button></>}</footer> :
-      <footer className="history-footer history-account">{owner ? <Avatar appearance={appearance}/> : <Icon name="me"/>}{owner ? <span>{accountName(account)}</span> :
+      <footer className="history-footer history-account">{owner ? <Avatar appearance={appearance}/> : <Icon name="me"/>}{owner ? <span>{playerName}</span> :
         <button onClick={() => { close(); login(); }}>登录玩家档案</button>}
-        <button className="history-settings" aria-label="设置" onClick={onSettings}><Icon name="gear"/></button></footer>}
+        <button className="history-settings" aria-label="设置" onClick={onSettings}><Icon name="gear"/></button>
+      </footer>}
   </Modal>;
 }

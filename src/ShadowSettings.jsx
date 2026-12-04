@@ -1,32 +1,61 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ThemeSwitch } from '@official/ThemeControl';
 import ChoiceSelect from './ChoiceSelect';
 import McpReader from './McpReader';
-import SocialPrivacySettings from './SocialPrivacySettings';
 import { Icon } from './icons';
 import { playerPath, request } from './api';
-import { availableSkills, builtinSkills, shadowDefaults } from '../shared/shadow-preferences';
+import { builtinSkills, shadowDefaults } from '../shared/shadow-preferences';
+import { HeaderSearchButton } from './PageTools';
+import SkillLibrary from './SkillLibrary';
+import Membership from './Membership';
+import { version } from '../package.json';
+import { Button } from './OfficialUi';
 import { noticeModules, resolveNoticeFocus } from '../shared/home-notice-preferences';
 import { ImportDocuments } from './Knowledge';
 import './shadow-settings.css';
 
-import { settingsGroups, settingsTitles } from './shadow-settings-nav';
+import { settingsGroups, settingsTitles, serviceSettings, chatSetting } from './shadow-settings-nav';
 
-function SettingsList({ s, go, session }) {
+function SettingsRows({rows, go, status = {}}) {
+  return <div className="settings-group">{rows.map(([id,title,icon]) => (
+    <button type="button" key={id} onClick={() => go(id)}>
+      <Icon name={icon} size={20}/><span>{title}</span><small>{status[id]}</small><Icon name="chevron" size={15}/>
+    </button>
+  ))}</div>;
+}
+
+function BackgroundActions({activate}) {
+  return <div className="settings-group">
+    <button type="button" onClick={()=>activate('jobs')}><Icon name="clock"/><span>后台委托</span><Icon name="chevron" size={15}/></button>
+    <button type="button" onClick={()=>activate('coach')}><Icon name="branch"/><span>空间设计教练</span><Icon name="chevron" size={15}/></button>
+  </div>;
+}
+
+function SettingsList({ s, go, session, open, login }) {
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchButton = useRef(null);
+  function closeSearch() {
+    setSearch('');
+    setSearchOpen(false);
+    searchButton.current?.focus();
+  }
   const prefs = s.shadow || shadowDefaults,
     config = s.config || {};
   const keyword = search.trim().toLowerCase();
+  const showLogout = session && '退出登录退出当前账号'.includes(keyword);
+  const primary = [['settings-account','me'], ['settings-invite','invite']].filter(([id]) =>
+    settingsTitles[id].includes(keyword) || (id === 'settings-invite' && '邀请好友'.includes(keyword)));
   const groups = settingsGroups.map(([group, rows]) => [
     group,
-    rows.filter(([, title, , detail]) =>
+    [...rows, ...(keyword && group === '通用' ? [...serviceSettings, chatSetting] : [])].filter(([, title, , detail]) =>
       (group + title + detail).toLowerCase().includes(keyword),
     ),
   ]);
   const status = {
     'settings-notices': s.player && noticeModules[resolveNoticeFocus(s.player.preferences?.noticeFocus)],
+    subscription:session && <Membership membership={s.membership} zone={s.player?.timezone}/>,
     providers: config.providerSource === 'personal' ? config.defaultModel : config.aiConfigured ? '站点默认' : '按需接入',
-    'settings-web': prefs.web ? '已开启' : '未开启',
     'settings-mcp':
       prefs.mcpServers.length || prefs.docsMcp
         ? prefs.mcpServers.length + Number(prefs.docsMcp) + ' 个服务'
@@ -39,43 +68,36 @@ function SettingsList({ s, go, session }) {
   };
   return (
     <section className="page-body shadow-settings">
-      <h1 className="page-title">设置</h1>
-      <label className="settings-search">
-        <Icon name="search" size={18} />
-        <input
-          type="search"
-          aria-label="搜索设置"
-          placeholder="搜索设置"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </label>
+      <HeaderSearchButton label="搜索设置" expanded={searchOpen} buttonRef={searchButton}
+        onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}/>
+      {searchOpen && <label className="settings-search">
+        <input type="search" aria-label="搜索设置" placeholder="搜索设置" autoFocus value={search}
+          onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); closeSearch(); } }}
+          onChange={e => setSearch(e.target.value)} />
+      </label>}
+      {!!primary.length && <div className="settings-primary-links">{primary.map(([id,icon])=>
+        <button key={id} type="button" onClick={()=>id==='settings-account' && !session ? login() : go(id)}>
+          <Icon name={icon} size={22}/><strong>{settingsTitles[id]}</strong><Icon name="chevron" size={14}/>
+        </button>)}</div>}
       {groups.map(
         ([group, rows]) =>
           rows.length > 0 && (
             <section key={group} aria-label={group}>
               <h2>{group}</h2>
-              <div className="settings-group">
-                {rows.map(([id, title, icon]) => (
-                  <button key={id} onClick={() => go(id)}>
-                    <Icon name={icon} size={20} />
-                    <span>{title}</span>
-                    <small>{session ? status[id] : ''}</small>
-                    <Icon name="chevron" size={15} />
-                  </button>
-                ))}
-              </div>
+              <SettingsRows rows={rows} go={go} status={session ? status : undefined}/>
             </section>
           ),
       )}
-      {groups.every(([, rows]) => !rows.length) && (
+      {showLogout && <button className="settings-logout" onClick={()=>open('logout')}>退出登录</button>}
+      {!keyword && <p className="settings-version">Shadow v{version}</p>}
+      {!primary.length && !showLogout && groups.every(([, rows]) => !rows.length) && (
         <p role="status">没有找到匹配的设置。</p>
       )}
     </section>
   );
 }
 
-function InterfaceSettings({ page, s, session, write, reload, login }) {
+function InterfaceSettings({ page, s, session, write, reload, login, go }) {
   const [saving, setSaving] = useState('');
   const [message, setMessage] = useState('');
   const notices = page === 'settings-notices';
@@ -116,11 +138,12 @@ function InterfaceSettings({ page, s, session, write, reload, login }) {
       {[['right', '右手'], ['left', '左手']].map(([value, label]) =>
         <label key={value}><input type="radio" name="handedness" checked={(saving || current) === value} onChange={() => save(value)} />{label}</label>)}
     </fieldset> : <button className="settings-primary" onClick={login}>登录后设置惯用手</button>}
+    <SettingsRows rows={[chatSetting]} go={go}/>
     {message && <p role="status">{message}</p>}
   </div>;
 }
 
-function NetworkTest({ service, enabled }) {
+function NetworkTest({ enabled }) {
   const [query, setQuery] = useState(''),
     [results, setResults] = useState([]),
     [info, message] = useState(''),
@@ -131,7 +154,7 @@ function NetworkTest({ service, enabled }) {
     setResults([]);
     try {
       const result = await request(playerPath + 'shadow/network', {
-        service,
+        service: 'docsMcp',
         ...(!probe && { query: query.trim() }),
       });
       if (probe) message(result.name + ' 已连接，可调用 ' + result.tool + '。');
@@ -166,11 +189,7 @@ function NetworkTest({ service, enabled }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             maxLength={300}
-            placeholder={
-              service === 'web'
-                ? '输入要搜索的公开信息'
-                : '例如 OneNote 使用方法'
-            }
+            placeholder="例如 OneNote 使用方法"
           />
         </label>
         <button
@@ -193,151 +212,8 @@ function NetworkTest({ service, enabled }) {
   );
 }
 
-function SkillEditor({ skills, saved, change, use }) {
-  const [name, setName] = useState(''),
-    [prompt, setPrompt] = useState(''),
-    [editing, setEditing] = useState(null),
-    [error, setError] = useState('');
-  const catalog = availableSkills(skills);
-  const savedCatalog = availableSkills(saved);
-  function add() {
-    const title = name.trim(),
-      text = prompt.trim();
-    if (
-      !title ||
-      !text ||
-      catalog.some((s, i) => (editing === null || i !== builtinSkills.length + editing) &&
-        s.name.toLowerCase() === title.toLowerCase())
-    ) {
-      setError('请填写不重复的技能名和指令。');
-      return;
-    }
-    change(
-      editing === null
-        ? [...skills, { name: title, prompt: text }]
-        : skills.map((s, i) =>
-            i === editing ? { name: title, prompt: text } : s,
-          ),
-    );
-    setEditing(null);
-    setName('');
-    setPrompt('');
-    setError('');
-  }
-  async function importSkill(file) {
-    if (!file) return;
-    try {
-      if (file.size > 20000) throw Error('技能文件最大 20 KiB。');
-      const data = (await file.text()).replace(/\r\n/g, '\n').trim();
-      const front = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(data);
-      const text = data.slice(front?.[0].length || 0).trim();
-      const title = (
-        front?.[1].match(/^name:\s*(.+)$/m)?.[1] ||
-        text.match(/^#\s+(.+)$/m)?.[1] ||
-        file.name.replace(/\.md$/i, '')
-      ).replace(/^["']|["']$/g, '');
-      if (!text || text.length > 2400 || title.length > 48)
-        throw Error('需要 1 至 2400 字的指令与不超过 48 字的名称。');
-      setName(title);
-      setPrompt(text);
-      setEditing(null);
-      setError('');
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-  return (
-    <>
-      <p>
-        聊天时输入「/技能名 任务」即可使用。自定义指令中的{' '}
-        {'{{输入}}'} 会替换成任务内容。
-      </p>
-      {catalog.map((s, i) => (
-        <div key={s.name} className="skill-row">
-          <div className="shadow-skill-name"><strong>{s.name}</strong>{s.description && <small>{s.description}</small>}</div>
-          <button
-            type="button"
-            disabled={
-              i < builtinSkills.length ? savedCatalog[i].name !== s.name :
-                !saved.some((v) => v.name === s.name && v.prompt === s.prompt)
-            }
-            onClick={() =>
-              use(i < builtinSkills.length && !s.method ? s.prompt : '/' + s.name + ' ')
-            }
-          >
-            使用
-          </button>
-          {i >= builtinSkills.length && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(i - builtinSkills.length);
-                  setName(s.name);
-                  setPrompt(s.prompt);
-                }}
-              >
-                编辑
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  change(skills.filter((k) => k.name !== s.name));
-                  setEditing(null);
-                  setName('');
-                  setPrompt('');
-                }}
-              >
-                移除
-              </button>
-            </>
-          )}
-        </div>
-      ))}
-      <label>
-        导入 SKILL.md
-        <input
-          type="file"
-          accept=".md,.markdown"
-          onChange={(e) => {
-            importSkill(e.target.files[0]);
-            e.target.value = '';
-          }}
-        />
-      </label>
-      <label>
-        技能名称
-        <input
-          maxLength={48}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      <label>
-        技能指令
-        <textarea
-          maxLength={2400}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-        />
-      </label>
-      <button
-        className="settings-secondary"
-        type="button"
-        disabled={editing === null && skills.length >= 16}
-        onClick={add}
-      >
-        {editing === null ? '加入技能列表' : '更新技能'}
-      </button>
-      {error && <p role="alert">{error}</p>}
-    </>
-  );
-}
-
 const sectionFields = {
-  'settings-web': ['web'],
   'settings-mcp': ['docsMcp', 'mcpServers'],
-  'settings-skills': ['skills'],
   'settings-agent': ['agent', 'memoryEnabled', 'memory', 'history'],
   'settings-chat': ['sendKey'],
   'settings-context': ['contextChars', 'compression', 'threshold'],
@@ -356,21 +232,19 @@ function Preferences({ page, s, reload, write, askShadow, enterChat }) {
     setForm((prev) => ({ ...prev, [key]: value }));
     message('');
   };
-  async function save() {
+  async function saveValues(values, draft, success) {
     lock(true);
     message('');
     try {
-      const values = Object.fromEntries(fields.map((k) => [k, form[k]]));
       const result = await write('shadow/preferences', {
         revision: base.revision,
         patch: values,
       });
-      const saved = { ...form, revision: result.revision };
-      setBase(saved);
-      setForm(saved);
+      setBase({ ...base, ...values, revision: result.revision });
+      setForm({ ...draft, revision: result.revision });
       setConflict(false);
       await reload();
-      message('设置已保存。');
+      message(success);
     } catch (e) {
       message(e.message);
       if (e.status === 409) setConflict(true);
@@ -378,6 +252,21 @@ function Preferences({ page, s, reload, write, askShadow, enterChat }) {
       lock(false);
     }
   }
+  const save = () => saveValues(Object.fromEntries(fields.map(key => [key, form[key]])), form, '设置已保存。');
+  const feedback = <>
+    {info && <p role="status">{info}</p>}
+    {conflict && <button className="settings-link" onClick={async () => {
+      try {
+        const fresh = (await reload()).shadow;
+        setBase(fresh);
+        setForm(fresh);
+        setConflict(false);
+        message('已载入最新设置。');
+      } catch (e) {
+        message(e.message);
+      }
+    }}>载入最新设置</button>}
+  </>;
   const toggle = (key, label) => (
     <label className="settings-toggle">
       <input
@@ -388,46 +277,23 @@ function Preferences({ page, s, reload, write, askShadow, enterChat }) {
       {label}
     </label>
   );
-  const service =
-    page === 'settings-web'
-      ? 'web'
-      : page === 'settings-mcp'
-        ? 'docsMcp'
-        : null;
   return (
     <>
       <fieldset disabled={busy} className="settings-fields">
-        {service && (
+        {page === 'settings-mcp' && (
           <>
-            {toggle(
-              service,
-              service === 'web'
-                ? '启用 Exa 联网搜索'
-                : '启用 Microsoft Learn MCP',
-            )}
+            {toggle('docsMcp', '启用 Microsoft Learn MCP')}
             <p>
-              {service === 'web'
-                ? '在聊天输入「联网搜索：关键词」可查公开网页。'
-                : '在聊天输入「微软文档：关键词」可查微软官方文档。此连接使用 Streamable HTTP。'}
+              在聊天输入「微软文档：关键词」可查微软官方文档。此连接使用 Streamable HTTP。
               只将冒号后面的搜索词发给检索服务。
             </p>
+            <McpReader
+              write={write}
+              askShadow={askShadow}
+              servers={form.mcpServers}
+              change={(v) => patch('mcpServers', v)}
+            />
           </>
-        )}
-        {page === 'settings-mcp' && (
-          <McpReader
-            write={write}
-            askShadow={askShadow}
-            servers={form.mcpServers}
-            change={(v) => patch('mcpServers', v)}
-          />
-        )}
-        {page === 'settings-skills' && (
-          <SkillEditor
-            skills={form.skills}
-            saved={base.skills}
-            change={(v) => patch('skills', v)}
-            use={(text) => askShadow({ text })}
-          />
         )}
         {page === 'settings-agent' && (
           <>
@@ -452,7 +318,7 @@ function Preferences({ page, s, reload, write, askShadow, enterChat }) {
               />
             </label>
             <p>
-              开启时，记忆会随模型请求发送。清空并保存即可删除当前记忆。档案模式下输入「我的记忆」可查看。
+              开启时，记忆会随模型请求发送。清空并保存即可删除当前记忆。
             </p>
           </>
         )}
@@ -518,30 +384,9 @@ function Preferences({ page, s, reload, write, askShadow, enterChat }) {
           保存设置
         </button>
       </fieldset>
-      {info && <p role="status">{info}</p>}
-      {conflict && (
-        <button
-          className="settings-link"
-          onClick={async () => {
-            try {
-              const fresh = (await reload()).shadow;
-              setBase(fresh);
-              setForm(fresh);
-              setConflict(false);
-              message('已载入最新设置。');
-            } catch (e) {
-              message(e.message);
-            }
-          }}
-        >
-          载入最新设置
-        </button>
-      )}
-      {page === 'settings-agent' && <div className="settings-group">
-        <button type="button" onClick={() => enterChat('jobs')}>后台委托<Icon name="chevron" size={15} /></button>
-        <button type="button" onClick={() => enterChat('coach')}>空间设计教练<Icon name="chevron" size={15} /></button>
-      </div>}
-      {service && <NetworkTest service={service} enabled={base[service]} />}
+      {feedback}
+      {page === 'settings-agent' && <BackgroundActions activate={enterChat}/>}
+      {page === 'settings-mcp' && <NetworkTest enabled={base.docsMcp} />}
     </>
   );
 }
@@ -549,17 +394,21 @@ function Preferences({ page, s, reload, write, askShadow, enterChat }) {
 export default function ShadowSettings(props) {
   const { page, s, session, go, login, write } = props;
   const [info, message] = useState('');
+  if (['settings-skills','settings-skill-detail','settings-skill-community'].includes(page))
+    return <SkillLibrary key={JSON.stringify([session?.id,page,props.skillId])} {...props} />;
+  if (['settings-account','settings-invite','settings-about','settings-support'].includes(page))
+    return <SettingsInfo key={page} {...props} />;
+  if (page === 'settings-services') return <section className="page-body settings-detail">
+    <BackgroundActions activate={session ? props.enterChat : () => login()}/>
+    <SettingsRows rows={serviceSettings} go={go}/>
+    {session?.role === 'admin' && <SettingsRows rows={[['operations','运营后台','settings']]} go={go}/>}
+  </section>;
   if (page === 'settings') return <SettingsList {...props} />;
   return (
     <section className="page-body settings-detail">
-      <h1 className="page-title">{settingsTitles[page]}</h1>
       {page === 'settings-appearance' || page === 'settings-notices' ? <InterfaceSettings key={page} {...props} /> : !session ? (
-        <button className="settings-primary" onClick={login}>
-          登录玩家档案
-        </button>
-      ) : page === 'settings-social' && s.player ? (
-        <SocialPrivacySettings {...props} />
-      ) : !s.shadow || (page === 'settings-social' && !s.player) ? (
+        <button className="settings-primary" onClick={login}>登录玩家档案</button>
+      ) : !s.shadow ? (
         <p role="status">正在读取设置…</p>
       ) : page === 'settings-parser' ? (
         <>
@@ -578,4 +427,31 @@ export default function ShadowSettings(props) {
       )}
     </section>
   );
+}
+
+function SettingsInfo({page,session,s,go,login}) {
+  const [notice,setNotice] = useState('');
+  const link = 'https://shadow.01aiedu.com/player/';
+  const address = useRef(null);
+  async function copyInvite() {
+    try { await navigator.clipboard.writeText(link); setNotice('邀请链接已复制。'); }
+    catch { address.current.focus();address.current.select();setNotice('已选中邀请链接，可复制给好友。'); }
+  }
+  return <section className="page-body settings-detail settings-info">
+    {page==='settings-account' && (session ? <>
+      <dl className="skill-properties"><div><dt>昵称</dt><dd>{s.player?.avatar?.nickname || session.name}</dd></div>
+        {session.email && <div><dt>账号邮箱</dt><dd>{session.email}</dd></div>}</dl>
+      <div className="actions"><Button onClick={()=>go('me')}>查看我的资料</Button>
+        <Button onClick={()=>go('settings-invite')}>{settingsTitles['settings-invite']}</Button></div></> : <Button onClick={login}>登录账号</Button>)}
+    {page==='settings-invite' && <><label>邀请链接<input readOnly value={link} ref={address}/></label>
+      <div className="actions"><Button onClick={copyInvite}>复制链接</Button>
+      {typeof navigator.share==='function' && <Button onClick={async()=>{
+        try { await navigator.share({title:'零一玩家 Shadow',text:'邀请你加入零一玩家 Shadow',url:link}); }
+        catch(error){ if(error.name!=='AbortError') await copyInvite(); }
+      }}>分享邀请</Button>}</div>{notice && <p role="status">{notice}</p>}</>}
+    {page==='settings-about' && <><p>零一玩家 Shadow 是围绕个人目标、日常行动与记录的 AI 助理。</p>
+      <p>当前版本 v{version}</p><a href="https://club.01aiedu.com/" target="_blank" rel="noreferrer">零一玩家社区官网 ↗</a></>}
+    {page==='settings-support' && <><p>遇到使用问题或想提出建议，可以在 Shadow 项目反馈区联系维护者。</p>
+      <a href="https://github.com/XiaoSiKe/01PLAYER-Shadow/issues" target="_blank" rel="noreferrer">打开问题反馈 ↗</a></>}
+  </section>;
 }

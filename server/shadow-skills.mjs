@@ -1,4 +1,6 @@
-import { builtinSkills } from '../shared/shadow-preferences.js';
+import { readFileSync } from 'node:fs';
+import { librarySkills } from '../shared/shadow-preferences.js';
+import { parseSkillFile, recommendedSkills } from '../shared/shadow-skill-library.js';
 import { shadowJsonTool } from './shadow-tool-definition.mjs';
 
 const methods = {
@@ -40,7 +42,7 @@ const methods = {
   },
 };
 
-const catalog = builtinSkills.filter(skill => skill.method);
+const recommendations = new Map(recommendedSkills.map(skill => [skill.name, { ...skill }]));
 
 export function methodInstructions(skill) {
   const { steps, guidance, question } = methods[skill.method];
@@ -49,18 +51,37 @@ export function methodInstructions(skill) {
   ].join('\n');
 }
 
-export function methodWorksheet(skill, input) {
-  const { steps, question } = methods[skill.method];
-  if (!input) return question + '\n\n在「/' + skill.name + '」后写下你的情况，即可展开练习单。';
-  return ['「' + skill.name + '」练习单', '本次题目：' + input,
-    ...steps.map((step, i) => (i + 1) + '. ' + step),
-  ].join('\n\n');
+function skillDescription(skill) {
+  if (skill.description) return skill.description;
+  const recommended = recommendations.get(skill.name);
+  if (recommended) {
+    if (!recommended.prompt) {
+      const markdown = readFileSync(new URL('../shared/skills/' + recommended.id + '/SKILL.md', import.meta.url), 'utf8');
+      recommended.prompt = parseSkillFile(markdown, 'SKILL.md').prompt;
+    }
+    if (recommended.prompt === skill.prompt) return recommended.description;
+  }
+  return skill.prompt?.match(/^#[ \t]+([^\r\n]{1,80})[ \t]*(?:\r?\n|$)/u)?.[1];
 }
 
-export const loadMethodTool = shadowJsonTool('load_skill',
-  '遇到相应的个人学习或工作问题时，先加载合适的方法，再用它回答。' +
-  catalog.map(s => s.name + '：' + s.description).join(' '),
-  { type: 'object', properties: { name: { type: 'string', enum: catalog.map(s => s.name) } },
-    required: ['name'], additionalProperties: false },
-  ({ name }) => ({ instructions: methodInstructions(catalog.find(s => s.name === name)) }),
-);
+const skillOptOut = /(?:^|[，,。；;\n])\s*(?:本轮|这轮|这次)?\s*(?:请\s*)?(?:不要|别|不用|不必|不需要)\s*(?:自动\s*)?(?:使用|调用|加载|应用|套用|用)?\s*(?:任何|任何一个|自定义|已安装的)?\s*(?:技能|skills?)(?=$|[，,。！？.!?；;\s])/iu;
+
+export function loadSkillTool({ installed, disabled = [], text, check, record }) {
+  if (skillOptOut.test(text)) return null;
+  const catalog = librarySkills(installed, disabled).filter(skill => skill.enabled && (skill.method || !skill.builtin));
+  if (!catalog.length) return null;
+  const byName = new Map(catalog.map(skill => [skill.name, skill]));
+  const descriptions = catalog.map(skill => ({ name: skill.name, installed: !skill.method, description: skillDescription(skill) }));
+  return shadowJsonTool('load_skill',
+    '当前问题符合某个技能的用途时，用准确名称加载指令。优先匹配玩家已添加的技能，普通问题可以直接回答。可用技能：' + JSON.stringify(descriptions),
+    { type: 'object', properties: { name: { type: 'string', enum: [...byName.keys()] } },
+      required: ['name'], additionalProperties: false },
+    ({ name }) => {
+      check();
+      const skill = byName.get(name);
+      const instructions = skill.method ? methodInstructions(skill) : skill.prompt.replaceAll('{{输入}}', () => text);
+      record(name);
+      return { name, instructions };
+    },
+  );
+}

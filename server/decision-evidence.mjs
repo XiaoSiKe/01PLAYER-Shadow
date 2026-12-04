@@ -15,7 +15,7 @@ export function replaceDecisionEvidence(db, owner, decisionId, ids) {
       citation(db, owner, id);
     } catch (error) {
       if (error.status !== 404) throw error;
-      problem(409, '有依据已删除或不再共享，请重新核对后保存。');
+      problem(409, '有依据已删除或不可用，请重新核对后保存。');
     }
   }
   db.prepare('DELETE FROM decision_evidence WHERE owner_id=? AND decision_id=?').run(owner, decisionId);

@@ -5,7 +5,7 @@
 /* Set from TaskSwipeRow by pointer handlers, never by a React render. */
 .task-swipe-row[data-swipe] { overflow: clip; user-select: none; -webkit-user-select: none; }
 .task-swipe-row[data-swipe] > :not(.task-swipe-indicator) {
-  translate: var(--task-shift, 0px) 0;
+  translate: calc(0px - var(--task-shift, 0px)) 0;
   will-change: translate;
 }
 .task-swipe-row[data-swipe="settle"] > :not(.task-swipe-indicator) {
@@ -16,9 +16,10 @@
   inset: 0;
   display: flex;
   align-items: center;
-  padding-inline-start: 12px;
+  justify-content:flex-end;
+  padding-inline-end:12px;
   visibility: hidden;
-  clip-path: inset(0 calc(100% - var(--task-shift, 0px)) 0 0);
+  clip-path: inset(0 0 0 calc(100% - var(--task-shift, 0px)));
   color: var(--secondary);
   background: var(--press-surface);
   font-size: 12.5px;
@@ -33,18 +34,3 @@
   transition: clip-path 220ms cubic-bezier(.3, 1.25, .5, 1), background-color 120ms ease-out, color 120ms ease-out;
 }
 .task-swipe-row[data-ready] > .task-swipe-indicator { color: var(--paper); background: var(--ink); }
-.task-swipe-label[data-phase="ready"],
-.task-swipe-row[data-ready] .task-swipe-label[data-phase="hint"] { display: none; }
-.task-swipe-row[data-ready] .task-swipe-label[data-phase="ready"] { display: inline; }
-.app[data-hand='left'] .task-swipe-row[data-swipe] > :not(.task-swipe-indicator) {
-  translate: calc(0px - var(--task-shift, 0px)) 0;
-}
-.app[data-hand='left'] .task-swipe-indicator {
-  justify-content: flex-end;
-  padding-inline: 0 12px;
-  clip-path: inset(0 0 0 calc(100% - var(--task-shift, 0px)));
-}
-.task-swipe-hint { display: none; margin: 0; }
-@media (any-pointer: coarse) {
-  .task-swipe-hint { display: inline; color: var(--muted); font-size: 12px; }
-}

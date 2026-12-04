@@ -11,6 +11,9 @@ const costlyWrites = new Set([
   'health/preview',
   'health/import',
   'domains/course-preview',
+  'course-feeds/preview',
+  'course-feeds/refresh',
+  'course-feeds/subscribe',
   'domains/course.import',
   'feishu/spaces',
   'feishu/nodes',
@@ -71,7 +74,7 @@ export function createTrafficControl(env) {
     heavy = 0,
     reservedBytes = 0;
   const idleWaiters = new Set();
-  const socialQueue = new Set();
+  const shortRequestQueue = new Set();
   const counts = { admitted: 0, rateLimited: 0, overloaded: 0 };
 
   function refuse(status, seconds) {
@@ -112,7 +115,7 @@ export function createTrafficControl(env) {
       else activePeers.delete(peer);
       active--;
       // Serve the oldest eligible peer without letting a saturated campus IP block another.
-      for (const entry of socialQueue) {
+      for (const entry of shortRequestQueue) {
         if (active >= maxActive) break;
         if (!capacityStatus(entry.peer)) entry.admit();
       }
@@ -131,12 +134,12 @@ export function createTrafficControl(env) {
       if (status) refuse(status, 1);
       return take(peer);
     },
-    enterSocial(peer, owner, response) {
+    enterShortRequest(peer, owner, response) {
       if (!capacityStatus(peer)) return take(peer);
-      if (socialQueue.size >= 256) refuse(503, 1);
+      if (shortRequestQueue.size >= 256) refuse(503, 1);
       // A single signed-in account can occupy at most two waiting slots across devices.
       let byOwner = 0, byPeer = 0;
-      for (const entry of socialQueue) {
+      for (const entry of shortRequestQueue) {
         if (entry.owner === owner && ++byOwner >= 2) refuse(429, 1);
         if (entry.peer === peer && ++byPeer >= 200) refuse(429, 1);
       }
@@ -145,7 +148,7 @@ export function createTrafficControl(env) {
         const timeout = setTimeout(() => {
           cleanup();
           counts.overloaded++;
-          reject(Object.assign(Error('社交请求排队超时，请稍后重试。'), { status: 503, retryAfter: 1 }));
+          reject(Object.assign(Error('请求排队超时，请稍后重试。'), { status: 503, retryAfter: 1 }));
         }, 4000).unref();
         const closed = () => {
           cleanup();
@@ -154,9 +157,9 @@ export function createTrafficControl(env) {
         function cleanup() {
           clearTimeout(timeout);
           response.off('close', closed);
-          socialQueue.delete(entry);
+          shortRequestQueue.delete(entry);
         }
-        socialQueue.add(entry);
+        shortRequestQueue.add(entry);
         response.once('close', closed);
         if (response.destroyed) closed();
       });
@@ -177,8 +180,9 @@ export function createTrafficControl(env) {
         releaseHeavy?.();
       };
     },
-    enterShadowUpstream({ mode, text }) {
-      if (mode === 'local' && typeof text === 'string' && !externalCommand(text)) return;
+    enterShadowUpstream({ mode, text, providerRevision }) {
+      if (typeof text === 'string' && !externalCommand(text) &&
+          (mode === 'local' || (mode === undefined && providerRevision === undefined))) return;
       return takeHeavy();
     },
     reserveBody(contentLength) {
@@ -193,7 +197,7 @@ export function createTrafficControl(env) {
       };
     },
     snapshot() {
-      return { active, queued: socialQueue.size, heavy, reservedBytes, ...counts };
+      return { active, queued: shortRequestQueue.size, heavy, reservedBytes, ...counts };
     },
     whenIdle() {
       return active === 0 ? Promise.resolve() : new Promise((resolve) => idleWaiters.add(resolve));

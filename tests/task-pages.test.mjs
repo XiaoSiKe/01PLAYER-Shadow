@@ -126,7 +126,8 @@ test('按当地日一次读取首页摘要，包含完整数量；日期、账�
   assert.equal(today.todayDone.count, 1);
   assert.deepEqual(today.todayDone.items, []);
   assert.deepEqual(ids(page({ view:'today', group:'todayDone' }).groups[0].items), ['done']);
-  assert.deepEqual(summary(), { today:day, timezone:zone, todayCount:64, overdueCount:1, importantOverdueCount:0, todayDoneCount:1,
+  assert.deepEqual(summary(), { today:day, timezone:zone, scheduled:{pending:0,completed:0,overdue:0}, todayCount:64, overdueCount:1, importantOverdueCount:0, todayDoneCount:1,
+    undated:byGroup(page({view:'pending'})).undated.items,
     preview:today.today.items.slice(0,2), upNext:today.today.items.slice(2,4) });
   db.prepare("UPDATE tasks SET priority=0 WHERE owner_id='a' AND id='overdue'").run();
   assert.equal(summary().importantOverdueCount, 1);
@@ -257,4 +258,43 @@ test('计数后另一连接完成任务，当前清单仍从同一快照出行�
   const second = query();
   assert.equal(second.today.count,0);
   assert.equal(second.todayDone.count,1);
+});
+
+test('定时计划按玩家时区纳入清单，完成与恢复只修改对应场次', t => {
+  const {db,act,save,page}=setup(t);
+  const note=save({title:'会前准备',dueDate:day});
+  const meeting=act('course.save',{title:'晚间讨论',startsAt:'2026-12-01T06:30Z',endsAt:'2026-12-01T07:00Z'});
+  const query={view:'pending',includeScheduled:true};
+  const pending=byGroup(page(query)).today.items;
+  assert.deepEqual(new Set(ids(pending)),new Set([note.id,meeting.id]));
+  const original=pending.find(row=>row.id===meeting.id);
+  assert.equal(original.dueDate,day);
+  assert.throws(()=>domainAction(db,'b','course.status',{id:meeting.id,status:'done',expectedUpdatedAt:original.updatedAt}),{status:404});
+  act('course.status',{id:meeting.id,status:'done',expectedUpdatedAt:original.updatedAt});
+  assert.throws(()=>act('course.status',{id:meeting.id,status:'open',expectedUpdatedAt:original.updatedAt}),{status:409});
+  assert.deepEqual(ids(byGroup(page(query)).today.items),[note.id]);
+  const [archived]=byGroup(page({...query,view:'completed'})).completed.items;
+  assert.equal(archived.id,meeting.id);
+  assert.equal(archived.canRestore,true);
+  assert.equal(taskDay(db,'a',{date:day}).schedules[0].planStatus,'done');
+  act('course.status',{id:meeting.id,status:'open',expectedUpdatedAt:archived.updatedAt});
+  assert.equal(taskDay(db,'a',{date:day}).schedules[0].planStatus,'open');
+});
+
+test('计划分页先按开始时间，再列仅有日期的事项，未定日期独立收尾', t => {
+  const {act, save, page} = setup(t);
+  const untimed = save({title:'优先但未定时间',dueDate:day,priority:0});
+  const undated = save({title:'尚未安排日期'});
+  const ordered = [];
+  for (let i=22; i>=0; i--) {
+    const start = Date.parse(day+'T09:00:00Z') + i*60000;
+    ordered.unshift(act('course.save',{title:'已定时 '+i,startsAt:new Date(start).toISOString(),
+      endsAt:new Date(start+60000).toISOString(),important:Number(i%2===1)}).id);
+  }
+  const query = {view:'pending',includeScheduled:true};
+  const first=byGroup(page(query));
+  const last=byGroup(page({...query,group:'today',cursor:first.today.nextCursor})).today;
+  assert.deepEqual(ids([...first.today.items,...last.items]),[...ordered,untimed.id]);
+  assert.equal(last.nextCursor,null);
+  assert.deepEqual(ids(first.undated.items),[undated.id]);
 });

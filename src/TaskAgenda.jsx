@@ -1,85 +1,25 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { PlanHours } from './PlanHours';
+import AgendaDayPager from './AgendaDayPager';
+import { PinnedFocus } from './Focus';
+import { TodayArrow } from './PlanCalendar';
+import AgendaTimeline from './AgendaTimeline';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { adjacentDay } from '../shared/calendar-week.js';
 import { day, playerPath, request } from './api';
-import { normalPriority, priorityLabels } from '../shared/task-priority.js';
-import { Icon } from './icons';
-import TaskSwipeRow, { SwipeHint } from './TaskSwipeRow';
+import { DetailBack } from './PageTools';
+import { dateLabel, weekday, relativeDay } from './calendar-labels';
+import { PlanEntry, entriesForDay } from './PlanEntry';
+import TaskRow from './TaskRow';
 import { FlipList } from './TaskMotion';
-import { completionLabel, PracticeLink } from './TaskPractice';
-
-const checkIcon = <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 12.5 4 4 8-9" /></svg>;
-
-export function TaskRow({ row, open, changeTaskStatus, groupId, association }) {
-  const [submitting, setSubmitting] = useState(false);
-  const [acknowledged, setAcknowledged] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const lock = useRef(false);
-  const failure = useRef(0);
-  const restore = Boolean(association && row.canRestore);
-  const waitingForRead = !!acknowledged && acknowledged.updatedAt === row.updatedAt && acknowledged.status === row.status;
-  const busy = submitting || waitingForRead;
-  // Mirror the intended state at once. The row only leaves after the server read confirms it.
-  const checked = row.status === 'done' ? !(restore && busy) : busy;
-  useEffect(() => () => clearTimeout(failure.current), []);
-  async function finish(event) {
-    if (lock.current || waitingForRead) return;
-    const origin = event.currentTarget;
-    lock.current = true;
-    clearTimeout(failure.current);
-    setFailed(false);
-    setSubmitting(true);
-    try {
-      if (await changeTaskStatus(row, restore ? 'open' : 'done')) {
-        setAcknowledged({ updatedAt: row.updatedAt, status: row.status });
-        requestAnimationFrame(() => {
-          if ((!origin.isConnected || origin.closest('[inert]')) && document.activeElement === document.body)
-            document.getElementById(groupId)?.focus({ preventScroll: true });
-        });
-      } else {
-        setFailed(true);
-        failure.current = setTimeout(() => setFailed(false), 450);
-      }
-    } finally {
-      lock.current = false;
-      setSubmitting(false);
-    }
-  }
-  const priority = row.priority != null && row.priority !== normalPriority && priorityLabels[row.priority];
-  const meta = [priority && <span className="task-priority" data-priority={row.priority}>{priority}优先级</span>,
-    row.dueLabel, completionLabel(row)].filter(Boolean);
-  const status = submitting ? '正在提交…' : waitingForRead ? '已提交，正在核对…' : '';
-  return <TaskSwipeRow action={restore ? '恢复' : row.canComplete ? '完成' : null} id={'task-list-item-' + row.id} className={'task-list-row' + (row.status === 'done' ? ' is-done' : '')}
-    style={association && { '--agenda-accent': association.color }} aria-busy={busy} data-flip-key={row.id}
-    data-checked={checked || undefined} data-state={submitting ? 'pending' : waitingForRead ? 'saved' : undefined}
-    data-failed={failed || undefined}>
-    {row.canComplete || restore ? <button type="button" className="task-mark" aria-label={(restore ? '恢复' : '完成') + row.title}
-      aria-disabled={busy || undefined} data-swipe-action onClick={finish}><span className="task-check" aria-hidden="true">{checkIcon}</span></button>
-      : <span className="task-done-mark" aria-hidden="true"><span className="task-check">{checkIcon}</span></span>}
-    <div className="task-row-content">
-      <button type="button" className="task-open" disabled={submitting} onClick={() => open('task', row)}>
-        <span className="task-row-text"><strong className="task-title"><span>{row.title}</span></strong>
-          <small className="task-meta">{meta.map((part, index) => <React.Fragment key={index}>{index > 0 && ' · '}{part}</React.Fragment>)}</small>
-          {association?.label && <small className="task-association">{association.label}</small>}
-          {status && <span className="task-sr"> · {status}</span>}</span>
-        <Icon name="chevron" size={15} />
-      </button>
-      {row.practiceId && !row.canRestore && row.status === 'done' && <PracticeLink task={row} open={open} />}
-    </div>
-  </TaskSwipeRow>;
-}
 
 const mobileScreen = '(max-width: 759px)';
-const months = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
-const weekday = date => '星期' + '日一二三四五六'[new Date(date).getUTCDay()];
-const month = date => months[Number(date.slice(5, 7)) - 1];
-const fullDate = date => Number(date.slice(5, 7)) + ' 月 ' + Number(date.slice(8)) + ' 日';
 const dayId = date => 'agenda-day-' + date;
 
 const links = [
-  { field: 'course', rows: 'courses', label: '课程', color: '#2457a5' },
-  { field: 'goal', rows: 'goals', label: '主线', color: '#008869' },
-  { field: 'practice', rows: 'practices', label: '练习', color: '#8957ca' },
-  { field: 'project', label: '社区项目', color: '#696768' },
+  { field: 'course', rows: 'courses', label: '课程' },
+  { field: 'goal', rows: 'goals', label: '主线' },
+  { field: 'practice', rows: 'practices', label: '练习' },
+  { field: 'project', label: '社区项目' },
 ];
 
 function associationFor(task, domains) {
@@ -87,10 +27,10 @@ function associationFor(task, domains) {
     const id = task[link.field + 'Id'];
     if (id) {
       const title = task[link.field + 'Title'] || domains?.[link.rows]?.find(item => item.id === id)?.title;
-      return { color: link.color, label: title ? link.label + ' · ' + title : link.label };
+      return { label: title ? link.label + ' · ' + title : link.label };
     }
   }
-  return { color: task.status === 'done' ? '#696768' : '#164d9e', label: '' };
+  return { label: '' };
 }
 
 function read(url, signal, cursor) {
@@ -151,7 +91,7 @@ export function useTaskListQuery(url, version) {
       if (!controller.signal.aborted) setStatus({ ...requestStatus, busy: false });
     }, e => {
       if (!controller.signal.aborted && !e.sessionChanged)
-        setStatus({ ...requestStatus, busy: false, error: '暂时无法读取待办' });
+        setStatus({ ...requestStatus, busy: false, error: '暂时无法读取计划' });
     }).finally(() => {
       if (active.current === controller) active.current = null;
     });
@@ -175,7 +115,7 @@ export function useTaskListQuery(url, version) {
       if (e.status === 409) {
         cache.current.set(url, { ...entry, pages: entry.pages + 1 });
         setRetry(n => n + 1);
-      } else setStatus({ ...requestStatus, busy: false, error: '暂时无法读取待办' });
+      } else setStatus({ ...requestStatus, busy: false, error: '暂时无法读取计划' });
     } finally {
       if (active.current === controller) active.current = null;
     }
@@ -189,36 +129,51 @@ function appendDayPage(first, next) {
   const items = [...first.items, ...next.items];
   if (first.count !== next.count || next.items.some(task => seen.has(task.id)) || (!next.nextCursor && items.length !== next.count)) {
     // Another client may have moved a task across this cursor between reads.
-    throw Object.assign(new Error('待办顺序已变化'), { status: 409, reason: 'task_cursor_expired' });
+    throw Object.assign(new Error('计划顺序已变化'), { status: 409, reason: 'task_cursor_expired' });
   }
-  return { ...next, items };
+  return { ...first, ...next, items };
 }
 
 export function ReadFeedback({ query }) {
   if (query.error) return <div className="task-feedback" role="alert">{query.error}{query.data && ' · 暂未更新'}
     <button type="button" onClick={query.retry}>重试</button></div>;
-  if (!query.data) return <p className="hint" role="status">正在读取待办…</p>;
+  if (!query.data) return <p className="hint" role="status">正在读取计划…</p>;
   return null;
 }
 
-function DateRow({ row, selected, today, domains, choose }) {
-  return <li><button className="agenda-day" id={dayId(row.date)} type="button"
-    aria-label={fullDate(row.date) + '，' + weekday(row.date) + '，' + row.count + ' 件待办'}
-    aria-current={row.date === today ? 'date' : undefined} aria-pressed={selected === row.date}
-    onClick={() => choose(row.date)}>
+function DateRow({ row, selected, today, choose, zone, loaded, cursor }) {
+  const entries=entriesForDay(row);
+  const total=row.count+(row.schedules?.length || 0);
+  const more=Math.max(0,total-2);
+  return <li><button type="button" className="agenda-day" data-alternate={Date.parse(row.date) / dayLength % 2 !== 0 || undefined} id={dayId(row.date)} tabIndex={cursor===row.date ? 0 : -1}
+    aria-label={dateLabel(row.date)+'，'+weekday(row.date)+(loaded ? '，'+total+' 项计划' : '')}
+    aria-current={row.date===today ? 'date' : undefined} aria-pressed={selected===row.date} onClick={()=>choose(row.date)}>
     <span className="agenda-date-cell"><span className="agenda-date-badge">
-      <small>{weekday(row.date)}</small><strong>{Number(row.date.slice(8))}</strong>
+      <small>{row.date===today?'今天':weekday(row.date)}</small><strong>{Number(row.date.slice(8))}</strong>
     </span></span>
-    <span className="agenda-day-entries">{row.items.map(task => {
-      const association = associationFor(task, domains);
-      return <span className={'agenda-preview' + (task.status === 'done' ? ' is-done' : '')} key={task.id}
-        style={{ '--agenda-accent': association.color }}><strong>{task.title}</strong>
-        <small>{completionLabel(task) || association.label || '待完成'}</small></span>;
-    })}
-      {row.count > row.items.length && <span className="agenda-overflow"><i aria-hidden="true">{'•'.repeat(Math.min(4, row.count - row.items.length))}</i> +{row.count - row.items.length} 更多</span>}
-      {!row.count && <span className="agenda-date-empty">没有待办</span>}
+    <span className="agenda-day-entries">
+      {entries.slice(0,2).map(item=><PlanEntry key={item.id} item={item} zone={zone}/>)}
+      {more>0 && <span className="agenda-overflow" aria-label={'还有'+more+'项计划'}><i/><i/><i/></span>}
+
     </span>
   </button></li>;
+}
+
+export function TimelineWeek({week, length, primary, version, goalId, renderDay, ...rowProps}) {
+  const requestStart=week>lastWindow ? lastWindow : week;
+  const offset=(Date.parse(week)-Date.parse(requestStart))/dayLength;
+  const params=new URLSearchParams({start:requestStart});
+  if(goalId) params.set('goalId',goalId);
+  const query=useTaskListQuery(primary ? null : playerPath+'tasks/timeline?'+params,version);
+  const active=primary || query;
+  const days = Array.from({length}, (_, i) => {
+    const data = active.data?.days[i + offset];
+    const row = data || {date:adjacentDay(week,i), items:[], count:0};
+    return renderDay ? renderDay(row, Boolean(data)) :
+      <DateRow key={row.date} row={row} loaded={Boolean(data)} {...rowProps}/>;
+  });
+  return <>{active.error && <div className="agenda-week-error" role="alert">{active.error} <button onClick={active.retry}>重试</button></div>}
+    {renderDay ? days : <ul className="agenda-date-list">{days}</ul>}</>;
 }
 
 const dayLength = 86400000;
@@ -235,9 +190,58 @@ function weekStartFor(date, today) {
   return windowStart(today, weeks * 7);
 }
 
-export default function TaskAgenda({ state, goalId, date, go, onDayBack, taskRevision, open, changeTaskStatus }) {
+// A date keeps its component and data when it moves from a neighbouring sheet
+// to the centre. Both positions render the same cards, controls and hour layout.
+function AgendaDaySheet({date, active, today, zone, preview, waitForWeek, version, goalId, domains,
+  hourView, setHourView, titleRef, focus, open, changeTaskStatus}) {
+  const previous = useRef(null);
+  useLayoutEffect(() => {
+    if (preview) previous.current = {preview,version};
+  }, [preview,version]);
+  const row = preview || (previous.current?.version === version ? previous.current.preview : null);
+  const needsFullDay = row ? row.items.length < row.count : !waitForWeek;
+  const requestedVersion = useRef(null);
+  useLayoutEffect(() => {
+    if (needsFullDay) requestedVersion.current = version;
+  }, [needsFullDay,version]);
+  const needDay = needsFullDay || requestedVersion.current === version;
+  const params = new URLSearchParams({date,...(goalId && {goalId})});
+  const query = useTaskListQuery(needDay ? playerPath+'tasks/day?'+params : null,version);
+  const data = query.data || row;
+  const schedules = data?.schedules || [];
+  const groupId = active ? 'agenda-detail-title' : 'agenda-title-'+date;
+  function timedRow(course,style) {
+    return <TaskRow key={course.id} row={course} style={style} zone={zone} open={open}
+      sheetDate={date} changeTaskStatus={changeTaskStatus} groupId={groupId}/>;
+  }
+  const dateText = <time dateTime={date}>{dateLabel(date)}</time>;
+  return <>
+    <div className="agenda-day-head"><h2 id={groupId} ref={active ? titleRef : undefined} tabIndex={-1}>
+      {relativeDay(date,today)}</h2>
+      <p>{schedules.length ? <button type="button" className="day-date-toggle"
+        aria-label={hourView ? '按列表查看' : '按时间查看'} aria-pressed={hourView} onClick={()=>setHourView(value=>!value)}>
+        {dateText}</button> : dateText}</p>
+    </div>
+    {date === today && focus && <PinnedFocus focus={focus}/>}
+    <ReadFeedback query={{...query,data}}/>
+    {hourView && <PlanHours plans={schedules} date={date} zone={zone} renderRow={timedRow}/>}
+    {data && <FlipList layerClassName="task-rows agenda-cards">
+      <ul className="task-rows agenda-cards">
+        {!hourView && schedules.map(course=>timedRow(course))}
+        {data.items.map(task=><TaskRow key={task.id} row={task} sheetDate={date} groupId={groupId} zone={zone}
+          association={associationFor(task,domains)} open={open} changeTaskStatus={changeTaskStatus}/>)}
+      </ul>
+      {row && needDay && !query.data && !query.error && <p role="status" className="hint">正在读取其余计划…</p>}
+      {data.nextCursor && <button type="button" className="task-more" disabled={query.busy || !!query.error}
+        onClick={query.loadMore}>继续加载当天计划</button>}
+    </FlipList>}
+  </>;
+}
+
+export default function TaskAgenda({ state, goalId, date, browseDateRef, jumpToDateRef, go, onDayBack, taskRevision, open, changeTaskStatus }) {
   const zone = state.player?.timezone || state.taskSummary?.timezone;
   const today = day(zone);
+  const [hourView, setHourView] = useState(false);
   const [mobile, setMobile] = useState(() => matchMedia(mobileScreen).matches);
   const [refresh, setRefresh] = useState(0);
   const [browseStart, setBrowseStart] = useState(() => date ? weekStartFor(date, today) : null);
@@ -246,23 +250,10 @@ export default function TaskAgenda({ state, goalId, date, go, onDayBack, taskRev
   const start = browsingDate ? browseStart : date ? weekStartFor(date, today) : today;
   const selected = date || start;
   const params = goalId ? { goalId } : {};
-  const last = adjacentDay(start, 6);
-  const crossesMonth = start.slice(0, 7) !== last.slice(0, 7);
-  const monthTitle = crossesMonth ? Number(start.slice(5, 7)) + '–' + Number(last.slice(5, 7)) + ' 月' : month(start);
-  const rail = start.slice(0, 4) === last.slice(0, 4) ? start.slice(0, 4) + '年　' + monthTitle :
-    start.slice(0, 7).replace('-', '.') + '–' + last.slice(0, 7).replace('-', '.');
   const version = useMemo(() => ({}), [taskRevision, state.taskSummary, zone, refresh]);
   const timeline = useTaskListQuery(playerPath + 'tasks/timeline?' + new URLSearchParams({ start, ...params }), version);
   const showDetails = !mobile || Boolean(date);
-  const preview = timeline.data?.days.find(row => row.date === selected);
-  const completePreview = preview && preview.items.length === preview.count;
-  // The server returns the same rows and ordering in both reads. Only ask for
-  // a day when its preview is incomplete, or when the week could not be read.
-  const needDay = showDetails && ((preview && !completePreview) || timeline.error);
-  const dayQuery = useTaskListQuery(needDay ? playerPath + 'tasks/day?' + new URLSearchParams({ date: selected, ...params }) : null, version);
-  const details = { ...dayQuery, data: dayQuery.data || preview };
-  const loadingRemainder = showDetails && preview && !completePreview && !dayQuery.data && !dayQuery.error;
-  const localToday = timeline.data?.today || details.data?.today || today;
+  const localToday = timeline.data?.today || today;
 
   useEffect(() => {
     const screen = matchMedia(mobileScreen);
@@ -303,11 +294,11 @@ export default function TaskAgenda({ state, goalId, date, go, onDayBack, taskRev
 
   function openDate(next) {
     if (!timeline.busy && (timeline.error || Date.now() - timeline.readAt > 30_000)) timeline.retry();
-    setBrowseStart(start);
+    setBrowseStart(weekStartFor(next,start));
     go('tasks', { goalId, taskDate: next, replace: !mobile, originId: dayId(next) });
   }
   function moveWindow(next) {
-    setBrowseStart(next);
+    setBrowseStart(next>lastWindow ? lastWindow : next);
     if (date || !mobile) go('tasks', { goalId, taskDate: next, replace: true });
   }
   function returnToTimeline() {
@@ -316,43 +307,25 @@ export default function TaskAgenda({ state, goalId, date, go, onDayBack, taskRev
     else go('tasks', { goalId, replace: true });
   }
 
-  const title = selected === localToday ? '今天' : selected === adjacentDay(localToday, 1) ? '明天' :
-    selected === adjacentDay(localToday, -1) ? '昨天' : weekday(selected);
-
+  function turnTo(next) {
+    setBrowseStart(weekStartFor(next,start));
+    go('tasks', { goalId, taskDate:next, replace:true });
+  }
   return <div className={'task-agenda' + (date ? ' is-detail' : '')}>
-    <section className="agenda-timeline" aria-label="待办时间线">
-      <div className="agenda-calendar-head">
-        <div><h2>{monthTitle}</h2>
-          <p>{start.replaceAll('-', '.')} 至 {(start.slice(0, 4) === last.slice(0, 4) ? last.slice(5) : last).replaceAll('-', '.')}</p></div>
-        <div className="agenda-week-actions">
-          <button type="button" aria-label="上七天" disabled={start === firstWindow} onClick={() => moveWindow(windowStart(start, -7))}><Icon name="back" size={16} /></button>
-          <button type="button" onClick={() => moveWindow(today)}>回到今天</button>
-          <button type="button" aria-label="下七天" disabled={start === lastWindow} onClick={() => moveWindow(windowStart(start, 7))}><Icon name="chevron" size={16} /></button>
-        </div>
-      </div>
-      <ReadFeedback query={timeline} />
-      {timeline.data && <div className="agenda-days">
-        <span className="agenda-month-rail" aria-hidden="true">{rail}</span>
-        <ul className="agenda-date-list">{timeline.data.days.map(row => <DateRow key={row.date} row={row} selected={selected}
-          today={localToday} domains={state.domains} choose={openDate} />)}</ul>
-      </div>}
-    </section>
+    <AgendaTimeline jumpToDateRef={jumpToDateRef} browseDateRef={browseDateRef} alignDate={mobile ? null : date} start={start} today={localToday} visible={!mobile || !date} onJump={moveWindow} onChoose={openDate}
+      renderWeek={(week,length,cursor,renderDay)=><TimelineWeek renderDay={renderDay} week={week} length={length} cursor={cursor} primary={week===start ? timeline : null}
+        version={version} goalId={goalId} selected={selected} today={localToday}
+        zone={zone} choose={openDate}/>}/>
     {showDetails && <section className="agenda-detail task-group" aria-labelledby="agenda-detail-title">
-      <div className="agenda-day-head"><h2 id="agenda-detail-title" ref={titleRef} tabIndex={-1}>{title}</h2>
-        <p>{fullDate(selected)}，{weekday(selected)}</p>
-        {details.data && <small>待办 · {details.data.count} 件{details.data.items.some(row => row.canComplete || row.canRestore) &&
-          <SwipeHint prefix=" · ">完成或恢复</SwipeHint>}</small>}</div>
-      <ReadFeedback query={details} />
-      {details.data && <FlipList swapKey={selected} layerClassName="task-rows agenda-cards">
-        {!details.data.count && <p className="task-empty" data-flip-key="empty">这天没有待办。</p>}
-        <ul className="task-rows agenda-cards">{details.data.items.map(row => <TaskRow key={row.id}
-          row={row} association={associationFor(row, state.domains)} open={open} changeTaskStatus={changeTaskStatus}
-          groupId="agenda-detail-title" />)}</ul>
-        {loadingRemainder && <p role="status" className="hint" data-flip-key="remainder">正在读取其余待办…</p>}
-        {details.data.nextCursor && <button type="button" className="task-more" data-flip-key="more" disabled={details.busy || !!details.error} onClick={details.loadMore}>继续加载当天待办</button>}
-      </FlipList>}
-      <button type="button" className="agenda-back" onClick={returnToTimeline} aria-label="返回时间线">
-        <Icon name="back" size={17} /><span>返回时间线</span></button>
+      <AgendaDayPager date={selected} onPick={turnTo}>
+        {(sheetDate,active)=><AgendaDaySheet date={sheetDate} active={active} today={localToday} zone={zone}
+          preview={timeline.data?.days.find(row=>row.date===sheetDate)}
+          waitForWeek={!timeline.data && !timeline.error && sheetDate>=start && sheetDate<=adjacentDay(start,6)}
+          version={version} goalId={goalId} domains={state.domains} hourView={hourView} setHourView={setHourView}
+          titleRef={titleRef} focus={date && !goalId ? state.focus : null} open={open} changeTaskStatus={changeTaskStatus}/>}
+      </AgendaDayPager>
+      {mobile && date !== localToday && <TodayArrow direction={date < localToday ? 1 : -1} onClick={() => turnTo(localToday)}/>}
+      {mobile && <DetailBack className="agenda-back" label="时间线" onClick={returnToTimeline}/>}
     </section>}
   </div>;
 }

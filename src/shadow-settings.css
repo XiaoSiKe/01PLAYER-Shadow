@@ -6,6 +6,7 @@
 .shadow-settings section {
   margin-top: 24px;
 }
+.page-body.shadow-settings { padding-top: 7px; }
 .shadow-settings h2 {
   font-size: 14px;
   color: var(--secondary);
@@ -13,7 +14,6 @@
 }
 .settings-search,
 .settings-group button,
-.skill-row,
 .settings-shortcuts {
   display: flex;
   align-items: center;
@@ -106,218 +106,16 @@
   height: 18px;
   accent-color: var(--ink);
 }
-.social-settings-site {
-  margin-top: 32px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-}
-.social-settings-site h2 { font-size: 18px; }
-.settings-primary,
-.settings-secondary,
-.settings-link,
-.skill-row button,
-.settings-shortcuts button {
-  min-height: 44px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-weight: 600;
-}
-.settings-primary {
-  background: var(--ink);
-  color: var(--paper);
-}
-.settings-secondary,
-.settings-shortcuts button {
-  border: 1px solid var(--line);
-}
-.settings-link,
-.skill-row button,
-.shadow-sources a {
-  color: var(--secondary);
-  text-decoration: underline;
-}
-.settings-tool {
-  border-top: 1px solid var(--line);
-  margin-top: 22px;
-  padding-top: 12px;
-}
-.settings-tool article {
-  border-bottom: 1px solid var(--line);
-  padding: 12px 0;
-  overflow-wrap: anywhere;
-}
-.mcp-custom {
-  margin: 20px 0;
-}
-.mcp-custom h2 {
-  font-size: 18px;
-}
-.mcp-custom pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  max-height: 42vh;
-  overflow: auto;
-}
-.settings-tool article a {
-  text-decoration: underline;
-}
-.skill-row {
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.skill-row strong {
-  margin-right: auto;
-  overflow-wrap: anywhere;
-}
-.shadow-skill-name {
-  flex: 1 1 160px;
-  min-width: 0;
-  padding-block: 8px;
-}
-.shadow-skill-name small {
-  display: block;
-  color: var(--secondary);
-  line-height: 1.5;
-}
-.settings-shortcuts {
-  flex-wrap: wrap;
-  margin-top: 0;
-  gap: 6px;
-}
-.settings-shortcuts button {
-  background: var(--hover-surface);
-  border-color: transparent;
-  font-size: 0.88rem;
-  font-weight: 540;
-}
-@media (hover: hover) and (pointer: fine) {
-  .settings-shortcuts button:hover { background: var(--press-surface); }
-}
-.shadow-sources a {
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
 
-@media (max-width: 600px) {
-  .shadow-settings .page-title {
-    margin-bottom: 12px;
-    font-size: 28px;
-  }
-  .shadow-settings section {
-    margin-top: 14px;
-  }
-  .shadow-settings h2 {
-    margin-bottom: 5px;
-  }
-  .settings-group button {
-    min-height: 44px;
-  }
-}
-.provider-scope {
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--hover-surface);
-}
-.provider-scope button, .provider-advanced summary {
-  min-height: 44px;
-  cursor: pointer;
-}
-.provider-scope button { padding: 0 16px; border-radius: 8px; color: var(--secondary); }
-.provider-scope button[aria-pressed='true'] { background: var(--paper); color: var(--ink); font-weight: 650; }
-.provider-hint { margin: 10px 0; line-height: 1.6; color: var(--secondary); font-size: 14px; }
-.provider-advanced { margin: 0 0 12px; border-bottom: 1px solid var(--line); }
-.provider-advanced summary { padding: 11px 0; font-size: 14px; color: var(--secondary); }
-.provider-advanced[open] summary { margin-bottom: 5px; }
-.provider-editor code { overflow-wrap: anywhere; }
-.appearance-theme, .hand-options label {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 8px;
-  color: var(--ink);
-}
-.appearance-theme { align-self: start; font-weight: 600; }
-.hand-options { border: 0; padding: 0; margin: 12px 0; }
-.hand-options legend { font-weight: 600; }
-.settings-detail .hand-options label { display: inline-flex; margin: 0 20px 0 0; }
-.settings-fields .hand-options input { width: 18px; height: 18px; accent-color: var(--ink); }
+.skill-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; min-height:48px; padding-block:8px; }
+.skill-row + .skill-row { border-top:1px solid var(--line); }
+.settings-primary-links { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; margin-block:12px 16px; }
+.settings-primary-links button { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; min-height:58px; padding:10px; text-align:start; background:var(--fill); border-radius:var(--radius-lg); }
+.settings-group .membership-status { display:inline-flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:3px; }
+.membership-status svg { vertical-align:middle; color:#b88538; margin-inline-end:3px; }
+.settings-group small:has(.membership-status) { max-width:64%; white-space:normal; text-align:end; }
+.settings-logout { display:block; width:100%; padding:12px; min-height:46px; margin-block:24px 0; border-radius:var(--radius-md); background:var(--fill); color:var(--error,#b54545); }
+.settings-version { font-size:var(--fs-footnote); color:var(--muted); text-align:center; margin:12px 0; }
 
-@media (max-width: 699px) {
-  main h1[tabindex='-1']:focus { outline: none; }
-  .mcp-custom { min-width: 0; }
-  .mcp-custom > p:first-of-type {
-    margin: 0 0 var(--space-5);
-    color: var(--secondary);
-    font-size: var(--fs-subhead);
-    line-height: 1.65;
-  }
-  .mcp-custom .skill-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    padding-block: var(--space-1);
-  }
-  .mcp-custom .skill-row strong { overflow-wrap: anywhere; }
-  .mcp-custom .skill-row button { text-decoration: none; }
-  .mcp-editor { display: grid; gap: var(--space-4); min-width: 0; }
-  .skill-row + .mcp-editor { margin-top: var(--space-5); }
-  .mcp-editor .mcp-method {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px;
-    margin: 0 0 var(--space-1);
-    padding: 3px;
-    border-radius: var(--radius-md);
-    background: var(--fill);
-  }
-  .mcp-method button {
-    min-height: var(--control-h);
-    color: var(--secondary);
-    font-size: var(--fs-subhead);
-    font-weight: var(--fw-medium);
-    border-radius: 9px;
-  }
-  .mcp-method button[aria-pressed='true'] { background: var(--raised); color: var(--ink); }
-  .mcp-custom .mcp-editor label, .mcp-custom > label {
-    display: grid;
-    gap: var(--space-2);
-    margin: 0;
-    font-size: var(--fs-subhead);
-    font-weight: var(--fw-semibold);
-  }
-  .mcp-custom .mcp-editor :is(input, textarea), .mcp-custom > label textarea {
-    width: 100%;
-    min-width: 0;
-    min-height: var(--control-h-lg);
-    margin: 0;
-    padding: 10px var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--sheet);
-    color: var(--ink);
-    font-size: var(--fs-body);
-    font-weight: var(--fw-regular);
-    --writing-focus-rule: none;
-  }
-  .mcp-custom .mcp-editor :is(input, textarea):focus { border-color: var(--strong-line); }
-  .mcp-custom .mcp-editor textarea, .mcp-custom > label textarea {
-    min-height: 9rem;
-    line-height: 1.55;
-    font-family: ui-monospace, monospace;
-  }
-  .mcp-editor > .settings-secondary {
-    width: 100%;
-    min-height: var(--control-h-lg);
-    border-radius: var(--radius-md);
-    background: var(--ink);
-    color: var(--paper);
-  }
-  .mcp-editor > .settings-secondary:disabled { opacity: .45; }
-  .mcp-editor ul { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
-  .mcp-custom > :is(pre, details, label, button) { margin-block-start: var(--space-3); }
-  .mcp-custom > button { min-height: var(--control-h); }
-}
+.settings-detail .settings-group + .settings-group { margin-top:14px; }
+.settings-detail .settings-group > button > svg:last-child { margin-inline-start:auto; }

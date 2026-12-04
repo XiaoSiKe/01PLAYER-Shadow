@@ -29,7 +29,7 @@ export function retainTaskOwner(owner) {
 }
 export function beginTaskWrite(owner, route, body, key, traceId) {
   if (!taskReceiptRoutes.includes(route)) return null;
-  if (route === 'shadow/send' && !body.taskId && !/待办|改到|完成了/.test(body.text)) return null;
+  if (route === 'shadow/send' && !body.allowWrite && !body.taskId && !/待办|改到|完成了/.test(body.text)) return null;
   key ||= newKey();
   const rows = pendingTaskWrites(owner);
   const prior = rows.find(row => row.key === key && row.route === route);

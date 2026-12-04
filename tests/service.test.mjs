@@ -8,8 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createSuite } from '../server/api.mjs';
+import { command } from '../server/db.mjs';
 import { restore, snapshot } from '../server/storage.mjs';
 import { noticeFocusDefault, noticeModules, resolveNoticeFocus } from '../shared/home-notice-preferences.js';
+import { parseSkillFile } from '../shared/shadow-skill-library.js';
 
 const csv = readFileSync(new URL('../examples/hevy-workouts.csv', import.meta.url), 'utf8');
 const envFor = (dir) => ({
@@ -98,6 +100,20 @@ test('旧格式昵称不会进入首页，保存时校验类型和长度并保�
   assert.deepEqual(updated.avatar, { color: '#879975', nickname: '新昵称' });
 });
 
+test('个人简介按可见字符限 30 字，更新其他资料时保留旧长简介', async t => {
+  const {origin, suite} = await setup(t);
+  const client = browser(origin);
+  const {user} = await client('community/register',credentials);
+  const bio = '读'.repeat(29) + '👩‍💻';
+  const saved = await client(p + 'profile/save',{preferences:{bio}});
+  assert.equal(saved.preferences.bio,bio);
+  await client(p + 'profile/save',{preferences:{bio:bio+'书'}},{status:400});
+  const old = '旧'.repeat(40);
+  suite.db.prepare("UPDATE player_settings SET preferences=json_set(preferences,'$.bio',?) WHERE owner_id=?").run(old,user.id);
+  const updated = await client(p + 'profile/save',{avatar:{nickname:'小林'}});
+  assert.equal(updated.preferences.bio,old);
+});
+
 test('旧档案的首页通知默认均衡，修改关注模块时保留其他偏好并校验版本', async t => {
   const { origin } = await setup(t);
   const client = browser(origin);
@@ -120,48 +136,21 @@ test('旧档案的首页通知默认均衡，修改关注模块时保留其他�
   assert.equal(reloaded.version, profile.version);
 });
 
-test('学校和专业按当前关系投影，个人和全站均能关闭广场邀请，搜索授权只属于当前玩家', async t => {
-  const { origin } = await setup(t);
-  const admin = browser(origin), author = browser(origin), reader = browser(origin), third = browser(origin);
-  await admin('community/login', { email: 'admin@01player.test', password: 'example-admin-testing-only' });
-  async function enroll(client, name) {
-    const { user } = await client('community/register', { name, email: name + '@privacy.test', password: 'privacy-case-example' });
-    await client(p + 'profile/save', {});
-    return user.id;
-  }
-  const authorId = await enroll(author, 'author');
-  await enroll(reader, 'reader');
-  await enroll(third, 'other');
-  const profile = p + 'social/profile?id=' + authorId;
-  const search = p + 'social/search?q=' + authorId;
-  const invite = p + 'domains/relationship.request';
-  await author(p + 'profile/save', { preferences: { school: '江城大学', major: '城市设计' } });
-  assert.equal((await author(profile)).profile.major, '城市设计');
-  assert.equal((await reader(profile)).profile.school, '');
-  assert.equal((await reader(search)).rows[0].major, '');
-  await author(p + 'profile/save', { preferences: { schoolVisibility: 'players', majorVisibility: 'friends', allowSquareRequests: false } });
-  await author(p + 'profile/save', { preferences: { schoolVisibility: 'unknown' } }, { status: 400 });
-  await author(p + 'profile/save', { preferences: { allowSquareRequests: 'false' } }, { status: 400 });
-  assert.equal((await reader(profile)).profile.school, '江城大学');
-  assert.equal((await reader(profile)).profile.allowSquareRequests, false);
-  await reader(invite, { playerId: authorId, source: 'search' }, { status: 403 });
-  const proof = (await reader(search)).rows[0].searchProof;
-  await third(invite, { playerId: authorId, searchProof: proof }, { status: 403 });
-  const { id } = await reader(invite, { playerId: authorId, searchProof: proof });
-  assert.equal((await reader(profile)).profile.major, '');
-  await author(p + 'domains/relationship.respond', { id, accept: true });
-  assert.equal((await reader(search)).rows[0].major, '城市设计');
-  await author(p + 'domains/relationship.remove', { id });
-  assert.equal((await reader(profile)).profile.major, '');
-  await author(p + 'profile/save', { preferences: { allowSquareRequests: true } });
-  const config = (await admin(p + 'state')).config;
-  const change = { allowSquareRequests: false, revision: config.socialSiteRevision };
-  await reader(p + 'social/site', change, { status: 403 });
-  await admin(p + 'social/site', change);
-  await admin(p + 'social/site', change, { status: 409 });
-  assert.equal((await reader(p + 'state')).config.squareRequestsEnabled, false);
-  await reader(invite, { playerId: authorId }, { status: 403 });
-  await reader(invite, { playerId: authorId, searchProof: (await reader(search)).rows[0].searchProof });
+test('已移除的接口拒绝读取、写入和历史幂等重放', async t => {
+  const { origin, suite } = await setup(t);
+  const me = browser(origin);
+  const { user } = await me('community/register', credentials);
+  await me(p + 'profile/save', { preferences: { school: '测试大学' } });
+  const body = { text: '历史记录' };
+  command(suite.db, user.id, 'old-post', { route: 'domains/square.publish', body }, () => ({ id: 'legacy-post' }));
+  for (const route of ['square', 'square/count', 'friends', 'social/profile', 'social/comments', 'social/reports'])
+    await me(p + route, undefined, { status: 404 });
+  for (const route of ['domains/square.publish', 'domains/relationship.request', 'domains/shared.create', 'social/review', 'social/site'])
+    await me(p + route, body, { key: 'old-post', status: 404 });
+  const state = await me(p + 'state');
+  assert.equal(state.player.preferences.school, '测试大学');
+  for (const key of ['relationships', 'sharedGoals', 'shares']) assert.ok(!Object.hasOwn(state.domains, key));
+  assert.equal(suite.db.prepare('SELECT count(*) AS n FROM square_posts').get().n, 0);
 });
 
 test('Shadow 将记忆与回答偏好送入 Responses，撤销授权后历史也按权限过滤', async t => {
@@ -237,6 +226,66 @@ test('独立会话并发首发、幂等重试和续聊按各自游标提交，�
   await me(p + 'shadow/accept', { seq: tb.seq, conversationId: a }, { status: 404 });
 });
 
+test('Shadow 从明确的语音或文字开始专注，回执、重试与手动计时使用同一记录', async t => {
+  const { origin } = await setup(t);
+  const client = browser(origin), other = browser(origin);
+  const send = p + 'shadow/send';
+  const request = {
+    conversationId: randomUUID(), after: 0, mode: 'local', scopes: [], useHistory: false, allowWrite: false,
+    text: '我想做一个专注，专注二十分钟的一个阅读，阅读的事情',
+    voiceSource: { sessionId: randomUUID(), model: 'X-ASR-160ms-punct-int8-2026-06-05/sherpa-onnx-2.0.3' },
+  };
+  await client(send, request, { status: 401 });
+  await client('community/register', credentials);
+  await other('community/register', { ...credentials, email: 'separate-focus@01player.test' });
+  await client(p + 'shadow/preferences', { revision: 0, patch: { history: false } });
+  const key = randomUUID();
+  const { turn } = await client(send, request, { key });
+  const { focus, traceId } = turn.attachments;
+  assert.ok(focus.id && traceId);
+  assert.deepEqual({ title: focus.title, minutes: focus.minutes }, { title: '阅读', minutes: 20 });
+  assert.equal(turn.answer, '已开始「阅读」，专注 20 分钟。');
+  assert.deepEqual(turn.attachments.voiceSource, request.voiceSource);
+  const { active } = (await client(p + 'state')).focus;
+  assert.equal(active.id, focus.id);
+  assert.equal(active.endsAt - active.startedAt, 20 * 60000);
+  assert.equal((await other(p + 'state')).focus.active, null);
+  const history = p + 'shadow/history?conversationId=' + request.conversationId;
+  assert.deepEqual((await client(history)).turns, [turn]);
+  await other(history, undefined, { status: 404 });
+  const replay = await client(send, request, { key });
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.turn, turn);
+
+  const typed = { conversationId: request.conversationId, after: turn.seq, mode: 'model', scopes: [],
+    text: '可以帮我开一个２５分钟的阅读专注吗？' };
+  const conflict = await client(send, typed, { status: 409 });
+  assert.match(conflict.error, /已有一场专注/);
+  assert.deepEqual((await client(history)).turns, [turn]);
+  await client(p + 'personal/focus.stop', { id: focus.id });
+  const second = await client(send, typed);
+  assert.equal(second.turn.attachments.focus.minutes, 25);
+  assert.equal(second.turn.attachments.focus.title, '阅读');
+  assert.equal((await client(p + 'state')).focus.latest.id, focus.id);
+});
+
+test('Shadow 普通询问、延后或含糊的专注表达不会新建计时', async t => {
+  const { origin } = await setup(t);
+  const client = browser(origin);
+  await client('community/register', credentials);
+  const conversationId = randomUUID();
+  for (const text of ['什么是专注20分钟？', '专注20分钟？', '别给我开一个专注20分钟阅读',
+    '专注20分钟别保存', '开始专注二十分钟读书先别计时', '帮我专注二十分钟阅读，明天开始',
+    '帮我专注20分钟读书9点开始', '专注二十分钟还是三十分钟', '专注2.5分钟阅读', '专注大约20分钟阅读']) {
+    const failure = await client(p + 'shadow/send', { conversationId, after: 0, scopes: [], text }, { status: 409 });
+    assert.equal(failure.reason, 'model_required', text);
+  }
+  const error = await client(p + 'shadow/send', { conversationId, after: 0, scopes: [],
+    text: '帮我专注0分钟阅读' }, { status: 400 });
+  assert.match(error.error, /1 至 1440/);
+  assert.equal((await client(p + 'state')).focus.active, null);
+});
+
 test('模型只接续同一对话的授权历史，默认不回放本地输入，显式授权后的历史工具也不跨组', async t => {
   const { origin } = await setup(t);
   const fixture = await shadowProvider(t);
@@ -255,7 +304,7 @@ test('模型只接续同一对话的授权历史，默认不回放本地输入�
   const second = await send(b, 0, '分组暗号乙白桦');
   const payload = () => JSON.stringify(fixture.requests.at(-1).body.input);
   assert.doesNotMatch(payload(), /甲山茶/);
-  const local = await send(a, first.seq, '分组暗号私下的杉木', { mode: 'local' });
+  const local = await send(a, first.seq, '查找笔记：分组暗号私下的杉木', { mode: 'local' });
   const follow = await send(a, local.seq, '接着刚才的话题说');
   assert.match(payload(), /甲山茶/);
   assert.doesNotMatch(payload(), /乙白桦|私下的杉木/);
@@ -369,9 +418,10 @@ test('模型模式处理口述时保留确切时间要求，隐含意图只返�
   assert.equal(clarification.attachments.task, undefined);
   assert.match(clarification.answer,/核对|确认/);
   const hint = await send('明天记得交材料');
-  assert.deepEqual(hint.attachments.proposal,{title:'交材料',dueDate:tomorrow});
-  assert.equal(hint.attachments.task,undefined);
-  assert.equal(suite.db.prepare('SELECT count(*) AS n FROM tasks').get().n,1);
+  assert.equal(hint.attachments.task.title,'交材料');
+  assert.equal(hint.attachments.task.dueDate,tomorrow);
+  assert.equal(hint.attachments.proposal,undefined);
+  assert.equal(suite.db.prepare('SELECT count(*) AS n FROM tasks').get().n,2);
   assert.ok(fixture.requests.some(r => r.body.tools?.some(t => t.function?.name === 'prepare_task')));
   const before = fixture.requests.length;
   const continuation = await me(p + 'shadow/send', {...common, conversationId:first.conversationId, after:first.seq,
@@ -381,24 +431,72 @@ test('模型模式处理口述时保留确切时间要求，隐含意图只返�
   assert.doesNotMatch(JSON.stringify(fixture.requests.at(-1).body),/方案发给小林/);
 });
 
-test('快速与深度档案按事项展开，切换模式保留所选资料权限', async t => {
+test('普通模型对话按需检索公开网页，仅转发当前玩家消息的检索词', async t => {
   const { origin } = await setup(t);
-  const me = browser(origin);
-  await me('community/login', {email:'admin@01player.test',password:'example-admin-testing-only'});
-  await me(p + 'domains/goal.save', { title: '校园踏勘', nextStep: '整理地形', criteria: '完成三张图' });
-  const send = (after, thinking, scopes, status = 200) =>
-    me(p + 'shadow/send', { text: '我的主线', mode: 'local', after, thinking, scopes }, { status });
-  const quick = await send(0, 'quick', ['agenda']);
-  assert.equal(quick.turn.attachments.thinking, 'quick');
-  assert.match(quick.turn.answer, /校园踏勘/);
-  assert.doesNotMatch(quick.turn.answer, /完成三张图/);
-  const deep = await send(1, 'deep', ['agenda']);
-  assert.match(deep.turn.answer, /完成三张图/);
-  const closed = await send(2, 'deep', []);
-  assert.doesNotMatch(closed.turn.answer, /校园踏勘|完成三张图/);
-  assert.deepEqual(closed.turn.attachments.scopes, []);
-  await send(3, 'other', [], 400);
+  const fixture = await shadowProvider(t), client = browser(origin);
+  const calls = [];
+  const fetchRequest = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    if (new URL(typeof input === 'string' || input instanceof URL ? input : input.url).hostname !== 'mcp.exa.ai')
+      return fetchRequest(input, options);
+    const message = JSON.parse(options.body);
+    if (message.method === 'notifications/initialized') return new Response(null, { status: 202 });
+    let result;
+    if (message.method === 'initialize') result = { protocolVersion: message.params.protocolVersion,
+      capabilities: { tools: {} }, serverInfo: { name: 'exa-fixture', version: '1' } };
+    if (message.method === 'tools/list') result = { tools: [{ name: 'web_search_exa', inputSchema: { type: 'object' } }] };
+    if (message.method === 'tools/call') {
+      calls.push(message.params);
+      result = { content: [{ type: 'text', text: 'Title: Node.js Releases\nURL: https://nodejs.org/en/about/previous-releases\nText: 测试版 LTS 证据。' }] };
+    }
+    assert.ok(result, message.method);
+    return Response.json({ jsonrpc: '2.0', id: message.id, result });
+  });
+  await client('community/login', { email:'admin@01player.test', password:'example-admin-testing-only' });
+  const { id } = await client(p + 'providers/save', { name:'公开检索模型', baseURL:fixture.url + '/v1',
+    protocol:'responses', path:'/responses', models:['shadow-fixture'], apiKey:'fixture-shadow-token' });
+  await client(p + 'providers/select', { id, model:'shadow-fixture' });
+  const { config } = await client(p + 'state');
+  const send = (text, fields = {}) => client(p + 'shadow/send', {
+    conversationId: randomUUID(), after: 0, scopes: ['agenda'], providerRevision: config.providerRevision, text, ...fields,
+  });
+  const { turn } = await send('我的问题是：\nNode.js 最新 LTS 是什么？');
+  assert.equal(turn.answer, '测试版 LTS 证据。');
+  assert.equal(turn.attachments.sources[0].id, 'https://nodejs.org/en/about/previous-releases');
+  assert.deepEqual(calls, [{ name: 'web_search_exa', arguments: { query: 'Node.js 最新 LTS', numResults: 4 } }]);
+  const history = await client(p + 'shadow/history?conversationId=' + turn.conversationId);
+  assert.deepEqual(history.turns[0].attachments.sources, turn.attachments.sources);
+
+  const ordinary = await send('用一句话说明光的折射');
+  assert.equal(ordinary.turn.answer, '普通回答。');
+  assert.ok(fixture.requests.at(-1).body.tools.some(tool => tool.name === 'web_search'));
+  assert.deepEqual(ordinary.turn.attachments.sources, []);
+  assert.equal((await send('请查浏览器最新 TLS 标准')).turn.answer, '未核验到公开来源。');
+  await send('我的飞书参考资料需要查找', { feishuExcerpt: true });
+  assert.ok(!fixture.requests.at(-1).body.tools.some(tool => tool.name === 'web_search'));
+  assert.equal(calls.length, 1);
+  await client(p + 'shadow/network', { service:'web', query:'Node.js 最新 LTS' }, { status: 400 });
 });
+
+test('旧设置兼容，明确的主线查询只按本轮资料权限读取', async t => {
+  const { origin, suite } = await setup(t);
+  const me = browser(origin);
+  const { user } = await me('community/register', credentials);
+  await me(p + 'domains/goal.save', { title: '校园踏勘', nextStep: '整理地形', criteria: '完成三张图' });
+  suite.db.prepare('INSERT INTO shadow_preferences VALUES(?,?,?)').run(user.id, 1, JSON.stringify({ thinking: 'deep', sendKey: 'modifier' }));
+  const settings = (await me(p + 'state')).shadow;
+  assert.equal(settings.sendKey, 'modifier');
+  assert.ok(!Object.hasOwn(settings, 'thinking'));
+  await me(p + 'shadow/preferences', { revision: 1, patch: { thinking: 'deep' } }, { status: 400 });
+  const send = (after, scopes) => me(p + 'shadow/send', { text: '我的主线', mode: 'local', after, scopes, thinking: 'deep' });
+  const visible = await send(0, ['agenda']);
+  assert.match(visible.turn.answer, /校园踏勘/);
+  assert.doesNotMatch(visible.turn.answer, /完成三张图/);
+  assert.ok(!Object.hasOwn(visible.turn.attachments, 'thinking'));
+  const closed = await send(1, []);
+  assert.doesNotMatch(closed.turn.answer, /校园踏勘|完成三张图/);
+});
+
 test('本地快速查课表区分完整日期、今天剩余课程和下一节尚未开始的课', async t => {
   t.mock.timers.enable({ apis:['Date'], now:Date.parse('2024-09-02T10:20:00+08:00') });
   const { origin } = await setup(t);
@@ -411,7 +509,7 @@ test('本地快速查课表区分完整日期、今天剩余课程和下一节�
     await me(p+'domains/course.save', { title, location:'东楼', important: Number(title === '建筑史'), startsAt:start+':00:00+08:00', endsAt:start+':50:00+08:00' });
   }
   let after = 0;
-  const ask = async text => (await me(p+'shadow/send', {after:after++, text, mode:'local', thinking:'quick', scopes:['agenda']})).turn.answer;
+  const ask = async text => (await me(p+'shadow/send', {after:after++, text, mode:'local', scopes:['agenda']})).turn.answer;
   const wholeDay = await ask('查 2024-09-02 的课表');
   assert.deepEqual(wholeDay.split('\n\n'), [
     '2024-09-02 · 课表',
@@ -437,7 +535,7 @@ test('本地快速查课表区分完整日期、今天剩余课程和下一节�
   assert.match(await ask('昨天的课表'), /23:40–2024-09-03 00:25  夜间写生$/);
   assert.match(await ask('今天的课表'), /2024-09-02 23:40–00:25  夜间写生\n\n/);
 });
-test('DSH 快速与深度采用不同调用上限，最后一轮能用已取得的资料回答', async t => {
+test('DSH 达到调用上限时仍能用已取得的资料回答', async t => {
   const { origin } = await setup(t);
   const fixture = await shadowProvider(t);
   const me = browser(origin);
@@ -453,9 +551,9 @@ test('DSH 快速与深度采用不同调用上限，最后一轮能用已取得�
     scopes:['agenda'], useHistory:false, after, thinking
   });
   assert.match((await run(0, 'quick')).turn.answer, /4 次/);
-  assert.match((await run(1, 'deep')).turn.answer, /6 次/);
+  assert.match((await run(1, 'deep')).turn.answer, /4 次/);
   for (const { body } of fixture.requests)
-    assert.ok((body.tools || []).every(t => ['read_agenda', 'prepare_task', 'load_skill'].includes(t.name)));
+    assert.ok((body.tools || []).every(t => ['read_agenda', 'prepare_task', 'load_skill', 'web_search'].includes(t.name)));
 });
 const credentials = {
   name: '移动端验收',
@@ -703,7 +801,7 @@ test('四轮模型对话在途时可查本地课表，模型与两种联网命�
     players.push(request);
   }
   const archive = players[4], next = players[5];
-  await next(p + 'shadow/preferences', { revision: 0, patch: { web: true, docsMcp: true } });
+  await next(p + 'shadow/preferences', { revision: 0, patch: { docsMcp: true } });
   await archive(p + 'domains/course.save', { title: '模拟景观课', location: '临时教室',
     startsAt: '2026-11-23T09:00:00+08:00', endsAt: '2026-11-23T09:50:00+08:00' });
   const { config } = await next(p + 'state');
@@ -720,8 +818,8 @@ test('四轮模型对话在途时可查本地课表，模型与两种联网命�
     assert.equal((await archive(p + 'shadow/history')).turns.length, 1);
     const full = { status: 503, retryAfter: '1', accept: 'application/x-ndjson' };
     await next(send, modelTurn, { ...full, key: modelKey });
-    for (const text of ['联网搜索：课程', '微软文档：课程'])
-      await next(send, { ...localTurn, text }, full);
+    await next(send, { ...localTurn, text: '微软文档：课程' }, full);
+    await next(send, { ...modelTurn, text: '当前课程的公开资料有哪些？' }, full);
     assert.equal(suite.traffic.snapshot().heavy, 4);
     assert.equal(modelCalls, 4);
   } finally {
@@ -792,79 +890,7 @@ test('Hevy 实际读取路径的契约：真实密钥位置、增量游标、中
   assert.ok(authorized.every((k) => k === secret));
 });
 
-test('共享撤回后，详情、引用和正在生成的回答都不能继续读取', async (t) => {
-  const { origin } = await setup(t);
-  const a = browser(origin),
-    b = browser(origin),
-    admin = browser(origin);
-  const me = (await a('community/register', credentials)).user;
-  const peer = (
-    await b('community/register', { ...credentials, email: 'friend@01player.test', name: '同伴' })
-  ).user;
-  await a(p + 'profile/save', { timezone: 'Asia/Shanghai', version: 0 });
-  await b(p + 'profile/save', { timezone: 'Asia/Shanghai', version: 0 });
-  const friendship = await a(p + 'domains/relationship.request', {
-    playerId: peer.id,
-    kind: 'friend',
-  });
-  await b(p + 'domains/relationship.respond', { id: friendship.id, accept: true });
-  const goal = await b(p + 'domains/shared.create', { playerId: me.id, title: '一起骑到图书馆' });
-  await a(p + 'domains/shared.respond', { id: goal.id, accept: true });
-  const reference = 'shared_items:' + goal.id;
-  assert.ok((await a(p + 'citations/' + reference)).label.includes('图书馆'));
-  const arrived = Promise.withResolvers(),
-    release = Promise.withResolvers();
-  const endpoint = await serve(t, async (req, res) => {
-    for await (const _ of req) {
-    }
-    arrived.resolve();
-    await release.promise;
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        id: 't',
-        object: 'chat.completion',
-        created: 1,
-        model: 'fixture',
-        choices: [
-          {
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: JSON.stringify({ summary: '共同回顾', citations: [reference] }),
-            },
-            finish_reason: 'stop',
-          },
-        ],
-      }),
-    );
-  });
-  await admin('community/login', {
-    email: 'admin@01player.test',
-    password: 'example-admin-testing-only',
-  });
-  await admin(p + 'ai/config', { baseURL: endpoint + '/v1', model: 'fixture', apiKey: 'test' });
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
-  const scope = { kind: 'week', from: day, to: day, categories: ['social'], consent: true };
-  assert.equal((await a(p + 'ai/analyze', scope)).mode, 'local');
-  await a(p + 'domains/share.ai-consent', { id: goal.id, allow: true });
-  assert.equal((await a(p + 'ai/analyze', scope)).mode, 'local');
-  await b(p + 'domains/share.ai-consent', { id: goal.id, allow: true });
-  const pending = a(p + 'ai/analyze', scope, { status: 409 });
-  await arrived.promise;
-  try {
-    await b(p + 'domains/share.ai-consent', { id: goal.id, allow: false });
-    await b(p + 'domains/share.ai-consent', { id: goal.id, allow: true });
-  } finally {
-    release.resolve();
-  }
-  await pending;
-  await b(p + 'domains/shared.revoke', { id: goal.id });
-  await a(p + 'citations/' + reference, undefined, { status: 404 });
-  assert.ok(!JSON.stringify(await a(p + 'export')).includes('一起骑到图书馆'));
-});
-
-test('八类分析和个人导出使用同一套正式表与授权', async (t) => {
+test('七类分析和个人导出使用同一套正式表与授权', async (t) => {
   const { origin } = await setup(t),
     user = browser(origin);
   await user('community/register', credentials);
@@ -880,7 +906,6 @@ test('八类分析和个人导出使用同一套正式表与授权', async (t) =
     'growth',
     'reading',
     'learning',
-    'social',
     'journal',
     'reflection',
   ]) {
@@ -898,7 +923,7 @@ test('八类分析和个人导出使用同一套正式表与授权', async (t) =
   assert.ok('health_observations' in (await user(p + 'export')).records);
 });
 
-test('状态事件仅属本人；旧成就保留在个人导出', async (t) => {
+test('成就与状态事件仅属本人；自动解锁与旧成就保留在个人导出', async (t) => {
   const { suite, origin } = await setup(t);
   const me = browser(origin),
     other = browser(origin),
@@ -912,8 +937,8 @@ test('状态事件仅属本人；旧成就保留在个人导出', async (t) => {
   });
   assert.equal((await me(p + 'rewards/pulse', { interactive: true })).notice, null);
   assert.equal((await me(p + 'state')).player.persisted, false);
-  assert.equal(Object.hasOwn((await me(p + 'state')).domains, 'achievements'), false);
-  await me(p + 'domains/vehicle.save', { name: '车' });
+  assert.deepEqual((await me(p + 'state')).domains.achievements, []);
+  await me(p + 'domains/journal.add', { title: '课后小记' });
   await other(p + 'profile/save', { timezone: 'Asia/Shanghai', version: 0 });
   suite.db
     .prepare(
@@ -921,7 +946,11 @@ test('状态事件仅属本人；旧成就保留在个人导出', async (t) => {
     )
     .run(user.id, '早期自定义的私人内容', new Date().toISOString());
   const stats = await me(p + 'state');
-  assert.equal(Object.hasOwn(stats.domains, 'achievements'), false);
+  assert.ok(stats.domains.achievements.some(item => item.unlocked));
+  const achievement = (await me(p + 'rewards/pulse', { interactive:false })).notice;
+  assert.equal(achievement.kind, 'achievement');
+  await other(p + 'rewards/ack', { id:achievement.id }, { status:404 });
+  await me(p + 'rewards/ack', { id:achievement.id });
   suite.db.prepare("INSERT INTO reward_unlocks(owner_id,achievement_id,unlocked_at,notify) VALUES(?,'keyring',?,1)")
     .run(user.id, '2020-01-01T00:00:00Z');
   await me(p + 'health/log', {kind:'health', title:'自评', details:{life:15}});
@@ -945,7 +974,7 @@ test('状态事件仅属本人；旧成就保留在个人导出', async (t) => {
   await me(p + 'rewards/ack', { id: delivery.id }, { key: 'ack' });
   assert.equal((await me(p + 'rewards/pulse', { interactive: false })).notice, null);
   const own = await me(p + 'export');
-  assert.equal(Object.hasOwn(own.domains, 'achievements'), false);
+  assert.equal(own.domains.achievements.length, 98);
   assert.equal(own.records.achievements[0].title, '早期自定义的私人内容');
   assert.ok(
     own.records.reward_unlocks.some((x) => x.achievement_id === 'keyring' && x.unlocked_at),
@@ -1475,12 +1504,15 @@ test('学业资料兼容旧档案，支持逐项编辑、清空和个人导出',
   assert.deepEqual((await me(p + 'state')).player.preferences, { ...profile.preferences, grade: '' });
 });
 
-test('个人知识库导入与引用隔离、每日打卡和穿戴通过官网身份保存', async (t) => {
+test('个人知识库导入与引用隔离、每日打卡与昵称保存，衣橱下线后保留旧头像', async (t) => {
   const { origin, suite } = await setup(t);
   const a = browser(origin), b = browser(origin);
   await a(p + 'personal/knowledge', undefined, { status: 401 });
   const { user } = await a('community/register', credentials);
   await b('community/register', { ...credentials, email: 'personal-other@01player.test' });
+  await a(p + 'domains/vehicle.save', { name:'已下线模块' }, { status:410 });
+  await a(p + 'profile/save', { avatar: { outfit:'track' } }, { status:410 });
+  assert.equal(suite.db.prepare('SELECT 1 FROM players WHERE id=?').get(user.id), undefined);
   const input = { documents: [{ title: '周末跑步笔记', source: '计划.md',
     text: '出门前检查天气，雨天改做室内训练。', date: '2026-11-22' }] };
   assert.equal((await a(p + 'personal/preview', input)).documents[0].duplicate, false);
@@ -1503,16 +1535,29 @@ test('个人知识库导入与引用隔离、每日打卡和穿戴通过官网�
     a(p + 'personal/checkin', { day: state.personal.today })]);
   assert.equal(first.created + second.created, 1);
   const profile = await a(p + 'profile/save', { version: state.player.version, avatar: { nickname: '跑者' } });
-  const equipped = await a(p + 'profile/save', { version: profile.version, avatar: { outfit: 'track', headwear: 'visor' } });
-  assert.equal(equipped.avatar.nickname, '跑者');
-  await a(p + 'profile/save', { version: profile.version, avatar: { outfit:'field' } }, { status:409 });
-  await a(p + 'profile/save', { avatar: { outfit: '__proto__' } }, { status:400 });
+  // Old appearance data survives profile edits and exports without reopening the wardrobe.
+  suite.db.prepare("UPDATE player_settings SET avatar=json_set(avatar,'$.outfit','track','$.headwear','visor') WHERE owner_id=?").run(user.id);
+  const edited = await a(p + 'profile/save', { version: profile.version, avatar: { nickname: '晨跑者' } });
+  assert.equal(edited.avatar.outfit, 'track');
+  assert.equal(edited.avatar.headwear, 'visor');
+  await a(p + 'profile/save', { version: profile.version, avatar: { nickname:'旧昵称' } }, { status:409 });
+  for (const avatar of [{ outfit:'field' }, { headwear:'none' }, { outfit:'__proto__' }])
+    await a(p + 'profile/save', { avatar }, { status:410 });
+  await a(p + 'domains/vehicle.save', { name:'旧客户端的车' }, { status:410 });
+  await a(p + 'domains/trip.add', { vehicleId:'legacy-bike', mode:'ride' }, { status:410 });
+  const stamp = new Date().toISOString();
+  suite.db.prepare(`INSERT INTO vehicles(id,owner_id,name,kind,parking,created_at,updated_at)
+    VALUES('legacy-bike',?,'旧单车','自行车','图书馆',?,?)`).run(user.id, stamp, stamp);
   const after = await a(p + 'state');
   assert.equal(after.player.avatar.outfit, 'track');
+  assert.equal(Object.hasOwn(after.domains, 'vehicles'), false);
   assert.equal(after.personal.checkedIn, true);
   const archive = await a(p + 'export');
   assert.equal(archive.records.knowledge_documents[0].id, document.id);
   assert.equal(archive.records.personal_checkins.length, 1);
+  assert.equal(archive.player.avatar.outfit, 'track');
+  assert.equal(archive.records.vehicles[0].name, '旧单车');
+  assert.deepEqual((await b(p + 'export')).records.vehicles, []);
   await a(p + 'personal/delete', { id: document.id });
   await a(p + 'citations/knowledge_documents:' + document.id, undefined, { status: 404 });
   assert.deepEqual((await a(p + 'ai/analyze', query)).citations, []);
@@ -1944,99 +1989,97 @@ test('预装方法支持显式调用与 DSH 按需加载，保持资料和写入
     assert.ok(body.messages.find(m => m.role === 'system').content.includes(step));
     assert.equal(body.tools?.length || 0, 0);
     assert.doesNotMatch(JSON.stringify(body), /自定义保密内容|保密的个人记忆/);
-    const local = await send('/' + name + ' 新建待办：联网搜索：练习题目',
-      { mode: 'local', scopes: ['agenda', 'decisions', 'knowledge'], allowWrite: true });
-    assert.ok(local.turn.answer.includes(step));
-    assert.match(local.turn.answer, /练习单/);
-    assert.deepEqual(local.turn.attachments.sources, []);
-    assert.equal(local.turn.attachments.proposal, undefined);
-    assert.equal(local.turn.attachments.task, undefined);
+    const unconfigured = await me(p + 'shadow/send', {
+      text: '/' + name + ' 新建待办：练习题目', after, scopes: ['agenda', 'decisions', 'knowledge'], allowWrite: true,
+    }, { status: 409 });
+    assert.equal(unconfigured.reason, 'model_required');
   }
   const { turn } = await send('合上书就想不起来，应该怎样练习？');
   assert.match(turn.answer, /迁移与复习/);
+  assert.deepEqual(turn.attachments.usedSkills, ['主动学习']);
   const requests = fixture.requests.slice(-2).map(r => r.body);
-  assert.deepEqual(requests[0].tools.map(t => t.function.name), ['load_skill']);
+  assert.ok(requests[0].tools.some(t => t.function.name === 'load_skill'));
   assert.doesNotMatch(JSON.stringify(requests[0]), /迁移与复习|自定义保密内容|保密的个人记忆/);
   assert.match(requests[1].messages.find(m => m.role === 'tool').content, /先回忆/);
   assert.equal(suite.db.prepare('SELECT count(*) AS n FROM tasks').get().n, 0);
 });
 
-test('社交评论与赞通过官网账号重试只记一次，解除好友后重放也重新鉴权', async t => {
-  const { origin } = await setup(t);
-  const author = browser(origin), reader = browser(origin), guest = browser(origin);
-  async function join(client, name) {
-    const { user } = await client('community/register', { name, email: name + '@shadow.test', password: 'campus-social-testing' });
-    await client(p + 'profile/save', { timezone: 'Asia/Shanghai' });
-    return user;
-  }
-  await join(author, 'author');
-  const friend = await join(reader, 'reader');
-  const action = (client, name, body, options) => client(p + 'domains/' + name, body, options);
-  const relation = await action(author, 'relationship.request', { playerId: friend.id });
-  await action(reader, 'relationship.respond', { id: relation.id, accept: true });
-  const { id } = await action(author, 'square.publish', { audience: 'friends', text: '一到傍晚，操场就热闹起来了。' });
-  const thread = p + 'social/comments?id=' + id;
-  const body = { id, text: '今天傍晚我也去散步了。' };
-  const repeated = await Promise.all(Array.from({ length: 8 }, () =>
-    action(reader, 'square.comment', body, { key: 'same-comment' })));
-  assert.equal(new Set(repeated.map(result => result.id)).size, 1);
-  assert.equal(repeated.filter(result => result.replayed).length, 7);
-  const likes = await Promise.all(Array.from({ length: 8 }, () => action(reader, 'square.like', { id, liked: true })));
-  assert.ok(likes.every(result => result.liked && result.likeCount === 1));
-  const comments = await author(thread);
-  assert.equal(comments.commentCount, 1);
-  assert.equal(comments.rows[0].text, body.text);
-  await guest(thread, undefined, { status: 401 });
-  await action(author, 'relationship.remove', { id: relation.id });
-  await reader(thread, undefined, { status: 404 });
-  await action(reader, 'square.comment', body, { key: 'same-comment', status: 404 });
-  await action(reader, 'square.like', { id, liked: false }, { status: 404 });
-});
-
-test('举报只允许提交可见的他人内容，管理员逐项保留或下架，普通账号不能审核', async t => {
+test('自然对话仅加载本账号的已安装技能，成功调用后在历史中留下技能名', async t => {
   const { origin, suite } = await setup(t);
-  const admin = browser(origin), a = browser(origin), b = browser(origin), outsider = browser(origin);
-  await admin('community/login', { email: 'admin@01player.test', password: 'example-admin-testing-only' });
-  const [author, peer] = await Promise.all([a, b, outsider].map(async (client, i) => {
-    const { user } = await client('community/register', {
-      name: 'review' + i, email: 'review' + i + '@example.test', password: 'example-review-test',
-    });
-    await client(p + 'profile/save', { preferences: { bio: '学习摄影。' } });
-    return user;
-  }));
-  const write = (client, action, body, status = 200) => client(p + 'domains/' + action, body, { status });
-  const report = (client, id, kind, status) => write(client, 'square.report', { kind, id }, status);
-  const queue = p + 'social/reports', review = p + 'social/review';
-  const { id: rel } = await write(a, 'relationship.request', { playerId: peer.id });
-  await write(b, 'relationship.respond', { id: rel, accept: true });
-  const { id: post } = await write(a, 'square.publish', { text: '朋友专属的校园花开记录', audience: 'friends' });
-  const { id: reply } = await write(b, 'square.comment', { id: post, text: '一条等待核实的留言。' });
-  await report(a, post, 'post', 400);
-  await report(outsider, reply, 'comment', 404);
-  await report(outsider, post, 'post', 404);
-  await report(a, reply, 'comment');
-  await report(a, reply, 'comment');
-  await b(queue, undefined, { status: 403 });
-  await b(review, { id: reply, kind: 'comment', decision: 'remove' }, { status: 403 });
-  const [item] = (await admin(queue)).rows;
-  assert.equal(item.reportCount, 1);
-  assert.equal(item.text, '一条等待核实的留言。');
-  assert.ok(!JSON.stringify(item).includes('朋友专属的校园花开记录'));
-  await admin(review, { id: reply, kind: 'comment', decision: 'remove' });
-  assert.deepEqual((await admin(queue)).rows, []);
-  assert.equal((await b(p + 'social/profile?id=' + author.id)).rows[0].commentCount, 0);
-  await report(b, post, 'post');
-  await admin(review, { id: post, kind: 'post', decision: 'dismiss' });
-  assert.equal((await b(p + 'social/profile?id=' + author.id)).rows.length, 1);
-  await admin(review, { id: post, kind: 'post', decision: 'remove' }, { status: 409 });
-  const { id: other } = await write(a, 'square.publish', { text: '午后的校园小路' });
-  await report(b, other, 'post');
-  await report(outsider, other, 'post');
-  assert.equal((await admin(queue)).rows[0].reportCount, 2);
-  await admin(review, { id: other, kind: 'post', decision: 'remove' });
-  assert.equal((await outsider(p + 'square')).rows.length, 0);
-  assert.equal(suite.db.prepare('SELECT count(*) AS n FROM social_review_actions').get().n, 3);
-  assert.deepEqual(suite.db.prepare('PRAGMA foreign_key_check').all(), []);
+  const requests = [];
+  const review = '我刚刚读完第一章，想整理自己的理解和下一次从哪里继续。';
+  const outline = '请按我习惯的提纲方法整理这段观察。';
+  const endpoint = await serve(t, async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks));
+    requests.push(body);
+    const prompt = body.messages.findLast(message => message.role === 'user')?.content;
+    const output = body.messages.findLast(message => message.role === 'tool');
+    const name = new Map([[review, '专注阅读复盘'], [outline, 'a17'], ['核对同名技能', '毛选方法'],
+      ['核对内置别名', '内置·毛选方法']]).get(prompt);
+    const message = name && !output ? { role: 'assistant', content: null, tool_calls: [{ id: 'load', type: 'function',
+      function: { name: 'load_skill', arguments: JSON.stringify({ name }) } }] } : { role: 'assistant', content: '继续整理。' };
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }] }));
+  });
+  const admin = browser(origin), first = browser(origin), second = browser(origin);
+  await admin('community/login', { email:'admin@01player.test', password:'example-admin-testing-only' });
+  const { id } = await admin(p + 'providers/save?scope=shared', { name:'技能测试站点', baseURL:endpoint,
+    protocol:'chat', models:['fixture'] });
+  await admin(p + 'providers/select?scope=shared', { id, model: 'fixture' });
+  await first('community/register', credentials);
+  const { user } = await second('community/register', { ...credentials, email:'skill-isolation@01player.test' });
+  const { name, prompt } = parseSkillFile(readFileSync(new URL('../shared/skills/shadow-reading-review/SKILL.md', import.meta.url), 'utf8'), 'SKILL.md');
+  const recommended = { name, prompt };
+  const imported = parseSkillFile('---\nname: a17\ndescription: >-\n  整理场地踏勘的观察提纲。\n  提炼可检查的证据。\n---\n只用导入技能的完整指令处理：{{输入}}', 'SKILL.md');
+  await first(p + 'shadow/preferences', { revision:0, patch:{ skills:[recommended, imported] } });
+  assert.equal((await first(p + 'state')).shadow.skills[1].description, '整理场地踏勘的观察提纲。 提炼可检查的证据。');
+  await second(p + 'profile/save', { preferences:{ bio:'已有技能档案' } });
+  suite.db.prepare('INSERT INTO shadow_preferences VALUES(?,?,?)').run(user.id, 1,
+    JSON.stringify({ skills:[{ name:'毛选方法', prompt:'玩家原有的同名技能。' }] }));
+
+  const { config } = await first(p + 'state');
+  const send = (client, text, options) => client(p + 'shadow/send', { conversationId: randomUUID(),
+    text, after:0, providerRevision:config.providerRevision, scopes:[], ...options });
+  const offered = request => request.tools?.find(tool => tool.function.name === 'load_skill');
+  const instructions = request => request.messages.find(message => message.role === 'tool')?.content;
+  const reading = await send(first, review);
+  assert.deepEqual(reading.turn.attachments.usedSkills, ['专注阅读复盘']);
+  assert.ok(offered(requests.at(-2)).function.parameters.properties.name.enum.includes('专注阅读复盘'));
+  assert.match(offered(requests.at(-2)).function.description, /可复述的理解/);
+  assert.doesNotMatch(JSON.stringify(requests.at(-2)), /可用的专注记录只说明时间/);
+  assert.match(instructions(requests.at(-1)), /可用的专注记录只说明时间/);
+  assert.equal(reading.turn.attachments.focus, undefined);
+  assert.equal(reading.turn.attachments.task, undefined);
+  assert.deepEqual((await first(p + 'shadow/history?conversationId=' + reading.turn.conversationId)).turns[0].attachments.usedSkills,
+    ['专注阅读复盘']);
+
+  const custom = await send(first, outline);
+  assert.deepEqual(custom.turn.attachments.usedSkills, ['a17']);
+  assert.match(offered(requests.at(-2)).function.description, /整理场地踏勘的观察提纲/);
+  assert.doesNotMatch(JSON.stringify(requests.at(-2)), /只用导入技能的完整指令/);
+  assert.match(instructions(requests.at(-1)), /只用导入技能的完整指令处理：请按我习惯的提纲方法整理这段观察/);
+  assert.ok(!requests.at(-1).tools.some(tool => ['read_agenda','prepare_task'].includes(tool.function.name)));
+
+  const denied = await send(second, review);
+  assert.equal(denied.turn.attachments.usedSkills, undefined);
+  assert.doesNotMatch(JSON.stringify(requests.slice(-2)), /可用的专注记录只说明时间|整理场地踏勘的观察提纲/);
+  assert.ok(!offered(requests.at(-2)).function.parameters.properties.name.enum.includes('专注阅读复盘'));
+  for (const [prompt, name, hint] of [['核对同名技能','毛选方法',/玩家原有的同名技能/], ['核对内置别名','内置·毛选方法',/主要矛盾/]]) {
+    const result = await send(second, prompt);
+    assert.deepEqual(result.turn.attachments.usedSkills, [name]);
+    assert.match(instructions(requests.at(-1)), hint);
+  }
+  const ordinary = await send(first, '你好');
+  assert.equal(ordinary.turn.attachments.usedSkills, undefined);
+  const optOut = await send(first, '这轮不要使用任何技能，帮我安排一下今天');
+  assert.equal(optOut.turn.attachments.usedSkills, undefined);
+  assert.equal(offered(requests.at(-1)), undefined);
+  const privateExcerpt = await send(first, '讨论我刚才贴入的私人摘录', { feishuExcerpt:true });
+  assert.equal(privateExcerpt.turn.attachments.usedSkills, undefined);
+  assert.equal(offered(requests.at(-1)), undefined);
+  assert.equal(suite.db.prepare('SELECT count(*) AS n FROM tasks').get().n, 0);
 });
 
 test('删除和恢复原任务由幂等回执跟踪，重放已确认的聊天提案不会复活或覆盖', async t => {

@@ -50,10 +50,10 @@ test('临时账号从已发送语音到确认、导出及删除，未授权城�
   const reopened = await api('rhythm/state');
   assert.equal(reopened.timezone,'Pacific/Auckland');
   assert.deepEqual(reopened.regions.find(r => r.key === reopened.settings.regionKey),city);
-  const typed = '键入：🏃\n', speech = '我今晚很有压力，需要整理材料。', citation = '\n飞书资料：他人原文';
+  const typed = '新建待办：🏃\n', speech = '我今晚很有压力，需要整理材料。', citation = '\n飞书资料：他人原文';
   const voiceSource = {sessionId:randomUUID(),model:'X-ASR-480ms-punct-int8-2026-06-05/sherpa-onnx-2.0.3'};
   const source = { ...voiceSource,span:{start:typed.length,end:typed.length+speech.length} };
-  const msg = {mode:'local',scopes:[],text:typed+speech+citation,after:0,conversationId:randomUUID()};
+  const msg = {scopes:['agenda'],allowWrite:false,text:typed+speech+citation,after:0,conversationId:randomUUID()};
   await api('shadow/send',{...msg,voiceSource:{...source,span:{start:0,end:999}}},{status:400});
   const {turn} = await api('shadow/send',{...msg,voiceSource:source});
   assert.deepEqual(turn.attachments.voiceSource,source);

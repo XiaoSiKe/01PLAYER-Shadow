@@ -14,7 +14,6 @@ import { providerList, saveProvider, removeProvider, selectModel } from './model
 import { providerOperation } from './shadow-protocol.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { networkAction } from './shadow-network.mjs';
-import { saveSocialSiteSettings } from './social-privacy.mjs';
 import { shadowPreferences, saveShadowPreferences } from './shadow-preferences.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -30,12 +29,10 @@ import { changeRhythm, purgeExpiredRhythm, rhythmExport, rhythmSettings, rhythmS
 import { readRhythmWeather, searchRhythmRegions } from './rhythm-weather.mjs';
 import { localDay } from './domain-common.mjs';
 import { uploadRunChunk, prepareRunFinish, finishRun, listRuns, runRoute, runSplits } from './runs.mjs';
-import { personalAction, knowledgePage, knowledgeDocument, previewKnowledge } from './personal-modules.mjs';
+import { personalAction, personalSummary, knowledgePage, knowledgeDocument, previewKnowledge } from './personal-modules.mjs';
 import { readPlayerState } from './player-state.mjs';
-import { createPlayerPresence, friendDirectory, searchPlayers, socialActions, socialProfile, squarePage, squarePopulation } from './domain-social.mjs';
-import { postComments, visiblePost } from './social-reactions.mjs';
-import { pendingSocialReports, reviewSocialContent } from './social-reports.mjs';
-import { domainAction, domainView, practiceDetail } from './domains.mjs';
+import { assertActiveDomainAction, domainAction, domainView, practiceDetail } from './domains.mjs';
+import { createCourseSubscriptions } from './course-subscriptions.mjs';
 import { weeklyCourses } from './domain-calendar.mjs';
 import { acknowledgeReward, rewardPulse } from './rewards.mjs';
 import { changeFundEntry, readFundPage, validateFundMonth } from './funds-ledger.mjs';
@@ -52,6 +49,7 @@ import {
   publicProfile,
   saveModel,
   saveProfile,
+  assertProfileChangesEnabled,
   validateZone,
 } from './settings.mjs';
 import { backupBeforeUpgrade, bootstrap, lockDirectory, verifyConnectionKey } from './storage.mjs';
@@ -84,17 +82,12 @@ async function input(req, limit = playerBodyLimit, tooLarge) {
 }
 // These short authenticated routes can absorb a shared school's arrival burst
 // while uploads, upstream calls and anonymous traffic retain the fixed budgets.
-const shortReads = new Set([
-  '/api/community/session', '/api/player/v1/state', '/api/player/v1/square', '/api/player/v1/square/count', '/api/player/v1/friends',
-  '/api/player/v1/social/search', '/api/player/v1/social/profile', '/api/player/v1/social/comments',
-]);
-const domainPrefix = '/api/player/v1/domains/';
-function socialEntry(req, path) {
+const shortReads = new Set(['/api/community/session', '/api/player/v1/state']);
+function shortPlayerRequest(req, path) {
   if (req.method === 'GET') return shortReads.has(path);
   const size = Number(req.headers['content-length']);
-  if (req.method !== 'POST' || !Number.isSafeInteger(size) || size < 0 || size > 16 * 1024) return false;
-  return path === '/api/player/v1/rewards/pulse' ||
-    (path.startsWith(domainPrefix) && socialActions.has(path.slice(domainPrefix.length)));
+  return req.method === 'POST' && path === '/api/player/v1/rewards/pulse' &&
+    Number.isSafeInteger(size) && size >= 0 && size <= 16 * 1024;
 }
 
 function originCheck(req, secure) {
@@ -152,15 +145,13 @@ function exportData(db, user) {
     'knowledge_documents',
     'personal_checkins',
     'focus_sessions',
+    'player_memberships',
     'supply_reports',
     'fund_entries',
     'coach_delegations',
     'shadow_conversations',
     'shadow_turns',
     'shadow_preferences',
-    'square_posts',
-    'square_comments',
-    'square_likes',
   ]) {
     records[name] = db.prepare('SELECT * FROM ' + (name === 'tasks' ? 'active_tasks' : name) + ' WHERE owner_id=?').all(user.id);
   }
@@ -187,14 +178,14 @@ function exportData(db, user) {
     domains,
   };
 }
-export function createSuite({ env = process.env, transport, whoopFetch, feishuAdapters, wecomAdapters, opsOptions } = {}) {
+export function createSuite({ env = process.env, transport, whoopFetch, courseFeedFetch, feishuAdapters, wecomAdapters, opsOptions } = {}) {
   const traffic = createTrafficControl(env);
   const limitLampPairs = createLampPairLimiter();
   const p = paths(env);
   checkStorageLocation(p.dir);
   checkStorageLocation(p.backupRoot);
   const release = lockDirectory(p.dir);
-  let db, community, key, shadowJobs, whoop;
+  let db, community, key, shadowJobs, whoop, courseFeeds;
   const operations = createOpsHost(() => createOperations(p,env,db,opsOptions), opsOptions?.retryMs);
   const ops = operations.get;
   const stopOperations = operations.stop;
@@ -209,6 +200,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
     const stopped = stopOperations();
     voice.close();
     whoop?.close();
+    courseFeeds?.close();
     try {
       shadowJobs?.close();
       db?.close();
@@ -240,6 +232,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
     db = openStore(p.database, { instanceId: community.instanceId, demo: p.demo });
     verifyConnectionKey(db, key, { sample: true });
     whoop = createWhoop({ db, key, env, demo: p.demo, transport: whoopFetch, accountRevision: community.activeAccountRevision });
+    courseFeeds = createCourseSubscriptions({ db, key, accountRevision: community.activeAccountRevision, fetchFeed:courseFeedFetch });
     purgeExpiredRhythm(db);
     rhythmCleanup = setInterval(() => purgeExpiredRhythm(db), 60_000).unref();
     resetLampConnections(db);
@@ -257,7 +250,6 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
   const coach = createSpatialCoach(db, env);
   const wecom = createWecom({ db, key, env, demo: p.demo, readTask: feishu.readTask, fetchWebhook: wecomAdapters?.fetchWebhook });
   const pendingShadow = new Map();
-  const presence = createPlayerPresence();
   const handle = async (req, res, next) => {
     const prefix = '/api/player/v1/';
     let release, releaseCostly, releaseBody, releaseShadowUpstream, controller, diagnostic, url;
@@ -277,10 +269,10 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
       if (url.pathname.startsWith(prefix))
         diagnostic = taskDiagnostics(req, res, url.pathname.slice(prefix.length), env.PLAYER_TASK_DIAGNOSTICS === '1');
       const peer = clientAddress(req, env.PLAYER_HTTPS === '1');
-      const visitor = socialEntry(req, url.pathname) && community.resolveUser(req);
+      const visitor = shortPlayerRequest(req, url.pathname) && community.resolveUser(req);
       if (visitor) {
         await traffic.checkPeer(peer);
-        release = await traffic.enterSocial(peer, visitor.id, res);
+        release = await traffic.enterShortRequest(peer, visitor.id, res);
       } else {
         release = traffic.enter(peer);
         await traffic.checkPeer(peer);
@@ -294,14 +286,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
         const body = await input(req,2048,'设备请求过大。');
         return send(res,200,lampDeviceRequest(db,deviceAction,req.headers.authorization,body));
       }
-      if (!url.pathname.startsWith(prefix)) {
-        if (visitor && community.resolveUser(req)?.id === visitor.id) presence.touch(visitor.id);
-        return await community(req, res, next);
-      }
-      if (req.method === 'GET' && url.pathname === prefix + 'square/count') {
-        if (visitor && community.resolveUser(req)?.id === visitor.id) presence.touch(visitor.id);
-        return send(res, 200, { ...squarePopulation(db), onlineCount: presence.count() });
-      }
+      if (!url.pathname.startsWith(prefix)) return await community(req, res, next);
       if (url.pathname === prefix+'ops/metrics') {
         if (!mayScrape(join(p.dir,'operations'),env,req.headers.authorization)) problem(401,'抓取指标需要实例授权。');
         return await ops().scrape(req,res);
@@ -372,9 +357,6 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
         if (group === 'ops' && current.role !== 'admin') problem(403,'仅社区管理员可进入运营后台。');
         if (modelSettings && providerOwner === null && current.role !== 'admin')
           problem(403, '仅管理员可以修改全站模型配置。');
-        if ((route === 'social/reports' || route === 'social/review') && current.role !== 'admin')
-          problem(403, '仅管理员可以审核举报。');
-        if (route === 'social/site' && current.role !== 'admin') problem(403, '仅管理员可以修改全站社交设置。');
       };
       const accountRevision = () => {
         const revision = community.activeAccountRevision(user.id);
@@ -383,7 +365,6 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
       };
       const deviceZone = validateZone(req.headers['x-player-timezone'] || 'Asia/Shanghai');
       requireCurrentUser();
-      presence.touch(user.id);
       if (req.method === 'GET') {
         if (group === 'ops') {
           if (extra !== undefined) problem(404,'运营接口不存在。');
@@ -470,6 +451,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
         }, { zone: deviceZone }));
         if (route === 'tasks') {
           const page = taskPage(db, user.id, {
+            includeScheduled:url.searchParams.get('includeScheduled') === '1',
             view: url.searchParams.get('view') ?? 'today', group: url.searchParams.get('group'),
             cursor: url.searchParams.get('cursor'), goalId: url.searchParams.get('goalId'),
           }, { zone: deviceZone });
@@ -519,24 +501,6 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
               limit: Number(url.searchParams.get('limit') ?? 20),
             }),
           );
-        if (route === 'square')
-          return send(res, 200, { ...squarePage(db, user.id, url.searchParams.get('cursor'), url.searchParams.get('audience') ?? 'square'), onlineCount: presence.count() });
-        if (route === 'social/reports') return send(res, 200, pendingSocialReports(db));
-        if (route === 'social/search') return send(res, 200, searchPlayers(db, user.id, url.searchParams.get('q')));
-        if (route === 'social/comments')
-          return send(res, 200, postComments(db, user.id, url.searchParams.get('id'), url.searchParams.get('cursor')));
-        if (route === 'social/profile') return send(res, 200, socialProfile(db, user.id, url.searchParams.get('id'), url.searchParams.get('cursor')));
-        if (route === 'friends')
-          return send(
-            res,
-            200,
-            friendDirectory(db, user.id, {
-              section: url.searchParams.get('section') ?? 'relationships',
-              cursor: url.searchParams.get('cursor'),
-              playerId: url.searchParams.get('playerId'),
-              status: url.searchParams.get('status'),
-            }),
-          );
         if (route === 'timeline') {
           const read = compact ? timelinePage : healthView;
           return send(res, 200, read(db, user.id, {
@@ -544,6 +508,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
             limit: Number(url.searchParams.get('limit') || 40),
           }));
         }
+        if (route === 'course-feeds/list') return send(res,200,{feeds:courseFeeds.list(user.id)});
         if (route === 'courses/week') {
           const { timezone } = publicProfile(db, user, deviceZone);
           return send(res, 200, weeklyCourses(db, user.id, timezone, url.searchParams.get('date')));
@@ -599,12 +564,12 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
       const reqKey = String(req.headers['idempotency-key'] || '');
       if (!reqKey || reqKey.length > 160) problem(400, '缺少有效的操作编号。');
       if ((group === 'providers' || (group === 'ai' && action === 'config')) && p.demo) problem(403, '请在个人模式下配置模型。');
-      if (route === 'domains/achievement.define' || route === 'domains/achievement.claim')
-        problem(410, '成就功能已下线。');
       releaseCostly = await traffic.enterCostly('POST', route, user.id);
       releaseBody = traffic.reserveBody(req.headers['content-length']);
       const body = await input(req,group === 'ops' ? 4096 : playerBodyLimit);
       requireCurrentUser();
+      if (group === 'domains') assertActiveDomainAction(action, body);
+      if (route === 'profile/save') assertProfileChangesEnabled(body);
       if (group === 'ops') {
         const actorId=createHash('sha256').update(community.instanceId+'\0'+user.id).digest('hex');
         const result=await ops().write(action,body,{actorId,requestKey:reqKey});
@@ -613,7 +578,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
       }
       if (group === 'lamp') checkLampSimulatorAccess(db,user.id,action,body.deviceId);
       if (route === 'lamp/pair-code') return send(res,200,issueLampPairCode(db,key,user.id,reqKey,body));
-      if (['shadow/send','providers/models','providers/check','shadow/network','connections/connect', 'connections/sync', 'ai/test', 'ai/analyze', 'runs/finish'].includes(route)) {
+      if (group === 'course-feeds' || ['shadow/send','providers/models','providers/check','shadow/network','connections/connect', 'connections/sync', 'ai/test', 'ai/analyze', 'runs/finish'].includes(route)) {
         controller = new AbortController();
         res.once('close', abortOnClose);
         if (res.destroyed) controller.abort();
@@ -655,13 +620,20 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
           name: user.name,
           timezone: publicProfile(db, user, deviceZone).timezone,
         });
+      if (group === 'course-feeds') {
+        const result = await courseFeeds.action({ owner:user.id, name:action, body, reqKey, check:requireCurrentUser,
+          ensureProfile, zone:publicProfile(db,user,deviceZone).timezone, signal:controller.signal });
+        requireCurrentUser();
+        return send(res,200,result);
+      }
       if (group === 'coach') {
         const result = await coach.action(user.id,action,body,reqKey,requireCurrentUser,ensureProfile);
         return send(res,200,result);
       }
       if (route === 'shadow/network') {
         const prefs = shadowPreferences(db, user.id);
-        if (body.query !== undefined && !(['web', 'docsMcp'].includes(body.service) && prefs[body.service]))
+        if (body.service !== 'docsMcp') problem(400, '请选择 Microsoft Learn 文档服务。');
+        if (body.query !== undefined && !prefs.docsMcp)
           problem(403, '请先启用这项检索服务。');
         const result = await networkAction(body.service, body.query, controller.signal);
         requireCurrentUser();
@@ -705,7 +677,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
                 requireCurrentUser();
                 if (body.whoopRefs !== undefined) {
                   if (!Array.isArray(body.whoopRefs) || body.whoopRefs.length > 8) problem(400,'WHOOP 指标引用无效。');
-                  for (const ref of body.whoopRefs) whoop.excerpt(user.id, ref, 'model');
+                  for (const ref of body.whoopRefs) whoop.excerpt(user.id, ref);
                 }
               },
               signal: controller.signal,
@@ -811,6 +783,8 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
       }
       if (route !== 'domains/task.save' && body.projectId && !community.canLinkProject(body.projectId, user))
         problem(404, '社区项目不存在或未开放。');
+      if (!['rhythm', 'lamp', 'ledger', 'personal', 'health', 'domains', 'profile', 'shadow', 'providers', 'ai'].includes(group))
+        problem(404, '操作不存在。');
       // Store only a fingerprint of API-key changes in the idempotency layer.
       const fingerprint = Object.hasOwn(body, 'apiKey')
         ? { ...body, apiKey: createHash('sha256').update(String(body.apiKey)).digest('hex') }
@@ -825,10 +799,6 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
         if (route === 'lamp/schedule' || route === 'lamp/cancel-schedule')
           return changeLampSchedule(db,user.id,action,body,{accountRevision:accountRevision()});
         if (group === 'lamp') return lampAction(db, user.id, action, body);
-        if (route === 'social/review') {
-          requireCurrentUser();
-          return reviewSocialContent(db, user.id, body);
-        }
         if (route === 'ledger/save' || route === 'ledger/delete') return changeFundEntry(db, user.id, action, body);
         if (route === 'personal/supplies') return saveSupplies(db, user.id, body);
         if (group === 'personal') return personalAction(db, user.id, action, body);
@@ -839,13 +809,8 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
             problem(404, '社区项目不存在或未开放。');
           return { ...domainAction(db, user.id, action, body), traceId: diagnostic?.traceId };
         }
-        if (route === 'domains/square.publish' && body.whoopRef) {
-          if (body.audience !== 'friends') problem(403, 'WHOOP 分享只面向已确认的好友。');
-          whoop.excerpt(user.id, body.whoopRef, 'friends');
-        }
         if (group === 'domains') return domainAction(db, user.id, action, body);
         if (route === 'profile/save') return saveProfile(db, user, body);
-        if (route === 'social/site') return saveSocialSiteSettings(db, body);
         if (route === 'shadow/remove-image') return removeTurnImage(db,user.id,body.seq);
         if (route === 'shadow/manage-conversations') return manageConversations(db, user.id, body);
         if (route === 'shadow/preferences') return saveShadowPreferences(db, user.id, body);
@@ -868,10 +833,10 @@ export function createSuite({ env = process.env, transport, whoopFetch, feishuAd
         diagnostic?.bind(result.traceId);
         diagnostic?.event('transaction', result.replayed || result.alreadyAccepted ? 'receipt_replayed' : 'task_committed', 200);
       }
-      if (result.replayed && (route === 'domains/square.like' || route === 'domains/square.comment'))
-        visiblePost(db, user.id, body.id);
       if (ledgerMonth)
         return send(res, 200, { ...result, ledger: readFundPage(db, user.id, ledgerMonth, { receipt: true }) });
+      if (route === 'personal/checkin' && result.replayed)
+        return send(res, 200, { ...result, personal: personalSummary(db, user.id, publicProfile(db, user, deviceZone).timezone) });
       send(res, 200, result);
     } catch (error) {
       const e = url?.pathname.startsWith(prefix+'ops/') ? operations.error(error) : error;

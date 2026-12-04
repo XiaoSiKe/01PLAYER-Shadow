@@ -1,3 +1,33 @@
+.pinned-focus {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+.pinned-focus-copy {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--fs-callout);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.pinned-focus-status, .pinned-focus > svg { color: var(--secondary); }
+.pinned-focus-status { flex: none; }
+.pinned-focus-title { overflow: hidden; text-overflow: ellipsis; }
+.pinned-focus [role=timer] { font-size: var(--fs-title-3); font-variant-numeric: tabular-nums; }
+a.pinned-focus { color: inherit; text-decoration: none; min-height: 44px; box-sizing: border-box; }
+a.pinned-focus:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+a.pinned-focus:active { background: var(--press-surface); }
+@media (hover: hover) {
+  a.pinned-focus:hover { background: var(--fill-strong); }
+}
+
 .focus-entry form {
   margin-top: 12px;
 }
@@ -7,7 +37,6 @@
   min-width: 0;
 }
 .focus-field > span,
-.focus-link,
 .focus-goal-name {
   font-size: var(--fs-footnote);
   color: var(--secondary);
@@ -25,15 +54,11 @@
   font-size: var(--fs-body);
   padding: var(--space-3) 14px;
 }
-.focus-link {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 42px;
-  overflow-wrap: anywhere;
-}
-.focus-link input {
-  accent-color: var(--ink);
+.focus-total {
+  font-size: var(--fs-title-2);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
 }
 .focus-start-controls {
   display: flex;

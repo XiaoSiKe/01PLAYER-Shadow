@@ -1,4 +1,5 @@
-import { problem } from './domain-common.mjs';
+import { flushRewards } from './rewards.mjs';
+import { localDay, problem } from './domain-common.mjs';
 import { validTrace } from './task-diagnostics.mjs';
 import { taskReceiptRoutes } from '../shared/task-operations.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -27,6 +28,7 @@ export function openStore(path, { instanceId = 'local', demo = false } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
   try {
+    db.function('plan_local_day', {deterministic:true}, (stamp,zone) => localDay(Date.parse(stamp),zone));
     if (path !== ':memory:') chmodSync(path, 0o600);
     db.exec(
       'PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; BEGIN IMMEDIATE',
@@ -49,6 +51,7 @@ export function openStore(path, { instanceId = 'local', demo = false } = {}) {
         new Date().toISOString(),
       );
     }
+    flushRewards(db);
     db.exec('COMMIT');
     return db;
   } catch (e) {
@@ -130,6 +133,7 @@ export function command(db, owner, key, body, fn) {
     let result = readReceipt(db, owner, key, digest);
     if (!result) {
       result = fn() ?? { ok: true };
+      flushRewards(db);
       if (typeof result.then === 'function') throw Error('数据库命令必须同步执行。');
       const receipt = {};
       // Replays acknowledge the operation; clients read the current state again.

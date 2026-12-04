@@ -84,10 +84,10 @@ test('WHOOP HTTP OAuth binds the current player, projects only granted metrics a
   assert.doesNotMatch(suite.db.prepare('SELECT content FROM whoop_copies').get().content,/sleep-1/);
   const copied = archive.records.whoop, record = copied.records[0];
   const ref = { id:record.id,category:record.category,syncedAt:copied.syncedAt,grant:status.generation };
-  assert.deepEqual(status.uses,{notice:false,model:false,friends:false});
+  assert.deepEqual(status.uses,{notice:false,model:false});
   assert.equal((await a('state')).whoopNotice,null);
   await a('whoop/excerpt',{ref,purpose:'model'},403);
-  await a('whoop/excerpt',{ref,purpose:'friends'},403);
+  await a('whoop/excerpt',{ref,purpose:'friends'},400);
   await a('whoop/uses',{grant:status.generation,purpose:'notice',enabled:true});
   const notice=(await a('state')).whoopNotice;
   assert.equal(notice.category,'sleep');assert.doesNotMatch(notice.text,/88/);
@@ -95,7 +95,7 @@ test('WHOOP HTTP OAuth binds the current player, projects only granted metrics a
   await a('whoop/uses',{grant:status.generation,purpose:'model',enabled:true});
   const model=await a('whoop/excerpt',{ref,purpose:'model'});
   assert.match(model.text,/睡眠表现 88%/);
-  await a('whoop/excerpt',{ref,purpose:'friends'},403);
+  await a('whoop/excerpt',{ref,purpose:'friends'},400);
   await b('whoop/excerpt',{ref,purpose:'model'},403);
   saveProvider(suite.db,loadKey(dir),{name:'模型验收',baseURL:modelProvider.url+'/v1',apiKey:'fixture-shadow-token',protocol:'chat',models:['shadow-fixture']});
   const conversationId=randomUUID();
@@ -110,15 +110,6 @@ test('WHOOP HTTP OAuth binds the current player, projects only granted metrics a
   const replayed=JSON.stringify(modelProvider.requests.slice(sentCount));
   assert.match(replayed,/分组暗号是公开的/);assert.doesNotMatch(replayed,/睡眠表现 88%|分组暗号仅本次/);
   assert.match(JSON.stringify(await a('shadow/history?conversationId='+conversationId)),/睡眠表现 88%/);
-  await a('whoop/uses',{grant:status.generation,purpose:'friends',enabled:true});
-  const friend=await a('whoop/excerpt',{ref,purpose:'friends'});
-  const post={audience:'friends',text:friend.text,whoopRef:ref};
-  await a('domains/square.publish',{...post,audience:'square'},403);
-  await a('whoop/uses',{grant:status.generation,purpose:'friends',enabled:false});
-  await a('domains/square.publish',post,403);
-  await a('whoop/uses',{grant:status.generation,purpose:'friends',enabled:true});
-  await a('domains/square.publish',post);
-  assert.equal((await b('square?audience=square')).rows?.length || 0,0);
   await a('whoop/disconnect',{grant:status.generation});
   assert.equal((await a('whoop/status')).copy.records.length,2);
   await a('whoop/sync',{},403);
@@ -198,7 +189,7 @@ test('WHOOP reauthorization preserves snapshots, requires a current preview and 
   assert.deepEqual(service.status('alice').copy,old.copy);
   assert.ok(service.status('alice').uses.model);
   const stale=await begin({...auto,replacementKey:old.replacementKey});
-  await act('uses',{purpose:'friends',enabled:true});
+  await act('uses',{purpose:'notice',enabled:true});
   remote.scopes='read:sleep offline';
   assert.equal(await finish(stale),'invalid');
   assert.deepEqual(service.status('alice').copy,old.copy);
@@ -211,7 +202,7 @@ test('WHOOP reauthorization preserves snapshots, requires a current preview and 
     await assert.rejects(act(operation,{grant:old.generation,...body}),err=>err.status===409);
   }
   assert.deepEqual(service.status('alice'),fresh);
-  assert.deepEqual(fresh.uses,{notice:false,model:false,friends:false});
+  assert.deepEqual(fresh.uses,{notice:false,model:false});
   const historic=service.previousCopy('alice',fresh.previous[0].id);
   assert.deepEqual(historic.records,old.copy.records);
   assert.deepEqual(service.exportPrevious('alice'),[historic]);

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { fail, text, url } from './community-input.mjs';
 import { rowsByEvent } from './community-indexes.mjs';
 import { eventCategories, eventCategory, eventType } from './event-categories.mjs';
+import { canonicalSeriesName } from './event-series.mjs';
 import { eventAllowsAlbum, eventPhase, isPublished, usesExternalRegistration } from './event-state.mjs';
 import { homePinTag } from './home-pins.mjs';
 
@@ -110,9 +111,10 @@ export function eventView(event, db, staff = false) {
     registrationDestination: view.registrationDestination || 'website', registrationUrl: view.registrationUrl || '',
     registrationMode: view.registrationMode || 'direct', formFields: view.formFields || [],
     detailUrl: view.detailUrl || '',
+    reportUrl: view.reportUrl || '', series: view.series || '',
     startsAt: dates.startsAt || null, endsAt: dates.endsAt || null,
     registrationClosesAt: view.registrationClosesAt || null, registrationOpen: acceptsRegistration(view, now),
-    hasAlbum: rowsByEvent(db.albums).has(event.id) || eventAllowsAlbum(event, now),
+    hasAlbum: rowsByEvent(db.albums).has(event.id) || eventAllowsAlbum(event),
     ...(staff ? {
       ticketGroupQrUrl: ticketGroupQrUrl || '',
       // Media usage scans this staff view. Keep the live QR referenced while a draft changes it.
@@ -120,7 +122,7 @@ export function eventView(event, db, staff = false) {
       hasDraftChanges: Boolean(draft), draftRevision: eventRevision(event),
     } : {}) };
 }
-function eventContent(input, previous) {
+function eventContent(input, previous, seriesNames = []) {
   const merged = { ...previous, ...input };
   const value = {};
   for (const [key, label] of Object.entries({ name: '活动名称', subtitle: '活动标语', description: '活动介绍', date: '活动日期', type: '活动类型', location: '活动地点' })) {
@@ -133,6 +135,9 @@ function eventContent(input, previous) {
   value.registrationDestination = oneOf(merged.registrationDestination ?? 'website', ['website', 'external'], '报名入口');
   value.registrationUrl = usesExternalRegistration(value) ? url(merged.registrationUrl || '', '外部报名链接') : '';
   value.detailUrl = url(merged.detailUrl, '详情跳转链接');
+  value.reportUrl = url(merged.reportUrl, '公众号报道链接');
+  value.series = canonicalSeriesName(text(merged.series ?? '', '系列名称', 80, false), seriesNames);
+  if (value.series.length > 80) fail(400, '系列名称不能超过 80 字。');
   value.registrationMode = oneOf(merged.registrationMode ?? 'direct', ['direct', 'review'], '报名模式');
   value.rules = list(merged.rules ?? [], '参与规则', 50, 1500);
   value.formFields = survey(merged.formFields ?? []);
@@ -184,14 +189,14 @@ export function createEvent(db, input) {
   if (existing) {
     if (existing.publicationStatus === 'draft' && existing.managedBy === 'staff' && !existing.lastEventMutation) {
       try {
-        if (isDeepStrictEqual(eventContent({}, existing), eventContent(input))) return { event: existing, created: false };
+        if (isDeepStrictEqual(eventContent({}, existing, db.eventSeries), eventContent(input, undefined, db.eventSeries))) return { event: existing, created: false };
       } catch (error) {
         if (error.status !== 400) throw error;
       }
     }
     fail(409, '此活动 ID 已存在，请重新打开原活动。');
   }
-  const event = { ...eventContent(input), id, example: db.demo, publicationStatus: 'draft', managedBy: 'staff' };
+  const event = { ...eventContent(input, undefined, db.eventSeries), id, example: db.demo, publicationStatus: 'draft', managedBy: 'staff' };
   db.events.unshift(event);
   return { event, created: true };
 }
@@ -202,11 +207,11 @@ function recordMutation(event, kind, before) {
     event.lastEventMutation = { kind, from: before, to: after };
   }
 }
-export function editEvent(event, input, action) {
+export function editEvent(event, input, action, seriesNames) {
   if (input.id !== undefined && input.id !== event.id) fail(400, '活动 ID 不可变更。');
   const kind = action || 'edit';
   const before = eventRevision(event);
-  const content = !action && eventContent(input, event.draft || event);
+  const content = !action && eventContent(input, event.draft || event, seriesNames);
   if (input.draftRevision !== undefined && input.draftRevision !== before) {
     // A lost HTTP response can be retried across a restart. A different edit or
     // decision against the same old screen must never operate on a newer draft.
@@ -241,7 +246,7 @@ export function setEventPhase(event, input) {
   Object.assign(event, phase);
   if (event.draft) {
     Object.assign(event.draft, phase);
-    if (isDeepStrictEqual(eventContent({}, event), { detailUrl: '', ...event.draft })) delete event.draft;
+    if (isDeepStrictEqual(eventContent({}, event), eventContent({}, event.draft))) delete event.draft;
   }
   recordMutation(event, 'phase', before);
   return event;

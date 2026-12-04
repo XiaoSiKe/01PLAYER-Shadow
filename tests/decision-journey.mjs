@@ -72,8 +72,7 @@ export async function decisionJourney(t, browser, address, admin, registerMobile
     page.setDefaultTimeout(9000);
     await page.goto(address);
     await waitForPlayer(page, '决定验收玩家');
-    await button(page.locator('nav'), '生活').click();
-    await page.getByRole('link', { name: '决定手记' }).click();
+    await page.goto(address + '#decisions');
     await button(page, '用个人记录比较选项').click();
     await page.getByLabel('你在考虑什么？').fill(question);
     await page.getByLabel('备选方案（每行一个）').fill(options.join('\n'));

@@ -1,3 +1,4 @@
+import { calendarText } from './calendar-labels';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from './kit';
 import { newKey, playerPath, request } from './api';
@@ -6,7 +7,7 @@ import './shadow-plan.css';
 export function PlanEvidence({ plan }) {
   if (!plan) return null;
   return <div className="shadow-plan-evidence">
-    <p>建议时段　{plan.evidenceDate} {plan.slot || '未找到连续半小时的空档'}</p>
+    <p>建议时段　{calendarText(plan.evidenceDate)} {plan.slot || '未找到连续半小时的空档'}</p>
     <details><summary>查看课表依据</summary>
       <ul>{plan.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul>
     </details>
