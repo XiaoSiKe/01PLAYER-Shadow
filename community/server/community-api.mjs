@@ -262,10 +262,24 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
         }
         if (route.startsWith('project-media/')) {
           const filename = route.slice('project-media/'.length);
-          if (!/^[a-f0-9]{64}\.jpg$/.test(filename) || !db.projects.some(project => (canRead(project,user) || trustedStaffRequest(req,staffSecret)) && projectImages(project).includes('/api/community/'+route))) fail(404, '图片不存在。');
-          const path = resolve(imageDirectory,filename);
+          if (!/^[a-f0-9]{64}\.jpg$/.test(filename)) fail(404, '图片不存在。');
+          const staffPreview = trustedStaffRequest(req, staffSecret);
+          const owner = db.projects.find(project => (canRead(project, user) || staffPreview)
+            && projectImages(project).includes('/api/community/' + route));
+          if (!owner) fail(404, '图片不存在。');
+          const path = resolve(imageDirectory, filename);
           if (!existsSync(path)) fail(404, '图片不存在。');
-          res.setHeader('Content-Type','image/jpeg');
+          res.setHeader('Content-Type', 'image/jpeg');
+          if (owner.status === 'approved') {
+            // Recheck publication before reusing the file already in this browser's cache.
+            const etag = '"' + filename + '"';
+            res.setHeader('Cache-Control', 'private, no-cache');
+            res.setHeader('ETag', etag);
+            if (req.headers['if-none-match'] === etag) {
+              res.statusCode = 304;
+              return res.end();
+            }
+          }
           return res.end(readFileSync(path));
         }
         if (/^profiles\/[^/]+\/avatar$/.test(route)) {
@@ -280,7 +294,10 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
           if (!profile) fail(404, '玩家主页不存在或暂无公开内容。');
           return send(profile);
         }
-        if (route === 'projects') return send(publicEventProjects(db, requestUrl.searchParams.get('event')).map(p => serializeProject(p, user, db)));
+        if (route === 'projects') {
+          const listing = requestUrl.searchParams.get('view') === 'listing';
+          return send(publicEventProjects(db, requestUrl.searchParams.get('event')).map(p => serializeProject(p, user, db, listing)));
+        }
         if (route === 'albums') {
           if (requestUrl.searchParams.get('view') === 'photo-library') {
             res.setHeader('Access-Control-Allow-Origin', '*');
@@ -292,7 +309,11 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
             ? { albums, historicalPhotos: historicalPhotoEdits(db) }
             : albums);
         }
-        if (route.startsWith('projects/')) return send(serializeProject(getProject(route.slice(9)), user, db));
+        if (route.startsWith('projects/')) {
+          const project = getProject(route.slice(9));
+          const event = project.eventId && rowsById(db.events).get(project.eventId);
+          return send({ ...serializeProject(project, user, db), eventName: event && isPublished(event) ? event.name : null });
+        }
         if (route === 'mine') {
           requireUser();
           const events = rowsById(db.events);
@@ -352,11 +373,12 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
             if (!isPublished(event)) fail(404, '活动不存在。');
             if (!acceptsProjectSubmissions(event)) fail(409, '本场活动暂未开放作品提交。');
           }
-          const project = { id: existing?.id || randomUUID(), ownerId: user.id, author: user.name, ...projectFields(body, eventId, imageDirectory), status: 'pending', reviewNote: '', example: demo, createdAt: existing?.createdAt || new Date().toISOString() };
+          const project = { id: existing?.id || randomUUID(), ownerId: user.id, author: user.name, ...projectFields(body, eventId, imageDirectory), status: 'pending', reviewNote: '', example: demo, createdAt: existing?.createdAt || new Date().toISOString(),
+            ...(existing?.createdByStaff && { createdByStaff: existing.createdByStaff }) };
           const index = existing ? db.projects.indexOf(existing) : -1;
           db = { ...state, projects: state.projects.slice() };
           if (index >= 0) db.projects[index] = project; else db.projects.unshift(project);
-          result = project;
+          result = project.createdByStaff ? serializeProject(project, user, db) : project;
         } else if (route === 'recruitments') {
           const event = getEvent(body.eventId); if (!acceptsRecruitment(event)) fail(409, '本场活动暂不接受组队招募。');
           const project = getProject(body.projectId); if (project.ownerId !== user.id) fail(403, '请选择自己的项目。');
@@ -379,7 +401,7 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
         } else if (route.startsWith('review/')) {
           if (user.role !== 'admin') fail(403, '仅管理员可以审核。');
           beginWrite('projects');
-          result = reviewProject(getProject(route.slice(7)), body, user.id);
+          result = reviewProject(getProject(route.slice(7)), body, user.id, db);
         } else if (route.startsWith('reaction/')) {
           const project = getProject(route.slice(9)); if (project.status !== 'approved') fail(409, '项目公开后才能点赞或收藏。');
           if (!['like', 'save'].includes(body.kind) || typeof body.active !== 'boolean') fail(400, '无效操作。');
