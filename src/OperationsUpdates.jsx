@@ -58,7 +58,7 @@ function SourceTable({rows}) {
       return <tr key={row.rowId ?? row.id}>
         <th scope="row">{href ? <a href={href} target="_blank" rel="noreferrer">{row.name || row.id}</a> : row.name || row.id}
           <small>{row.type}</small></th>
-        <td>{versions || '未记录'} → {row.latest || '未取得'}</td>
+        <td className="ops-versions"><span>{versions || '未记录'}</span><span>→ {row.latest || '未取得'}</span></td>
         <td>{row.status || '未知'}{row.candidateStatus && <small>{row.candidateStatus}</small>}{row.error && <small>{row.error}</small>}</td>
       </tr>;
     })}</tbody></table></div>;
@@ -105,7 +105,13 @@ export default function OperationsUpdates({overview,scope,revision,busy,act}) {
         <datalist id="ops-types">{['npm','github','model'].map(v=><option key={v} value={v}/>)}</datalist>
         <label>结果<input value={form.status} list="ops-results" onChange={e=>setForm({...form,status:e.target.value})}/></label>
         <datalist id="ops-results">{['一致','待评估','查询失败','候选验证失败','候选阻塞','历史候选失败'].map(v=><option key={v} value={v}/>)}</datalist>
-        <button className="ops-button" type="submit">筛选依赖</button></form>
+        <button className="ops-button" type="submit">筛选依赖</button>
+        {(Object.values(filters).some(Boolean) || Object.values(form).some(Boolean)) &&
+          <button type="button" className="ops-link" onClick={()=>{
+            const cleared={q:'',status:'',type:''};
+            setFilters(cleared);setForm(cleared);
+          }}>清除筛选</button>}
+      </form>
       <ReadNotice resource={sources} empty="没有符合条件的来源。"/>
       {report && <p className="ops-note">共 {report.total} 项</p>}
       {report?.items.length>0 && <SourceTable rows={report.items}/>}<More resource={sources} label="更多依赖"/>

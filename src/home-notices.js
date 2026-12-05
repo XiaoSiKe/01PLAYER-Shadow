@@ -67,7 +67,7 @@ export function homeNotices(state, schedule) {
 
   if (busy) {
     add(focus === 'tasks' ? 'tasks' : 'schedule', 'busy', '今天的计划和课表较满',
-      '待做 ' + tasks.todayCount + ' 件 · 接下来有' + (schedule.moreCourses ? '至少 ' : ' ') + courses.length + ' 节课');
+      '待做 ' + tasks.todayCount + ' 件 · 接下来有 ' + courses.length + ' 节课');
   }
   const course = courses[0];
   if (course) {

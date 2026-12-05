@@ -1,4 +1,4 @@
-import { dailyReport, deliverReport, readReport } from './daily-report.mjs';
+import { readReport } from './daily-report.mjs';
 import { reportDelivery } from './report-delivery.mjs';
 import { exportTurnImages, readTurnImage, removeTurnImage } from './shadow-media.mjs';
 import { shadowTurn, shadowHistory, shadowExcerpt, acceptProposal, changePlanSource, dismissProposal } from './shadow.mjs';
@@ -487,12 +487,12 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
         }
         const compact = req.headers['x-player-view'] === 'compact';
         if (route === 'state' || route === 'timeline') res.setHeader('Vary', 'X-Player-View');
-        if (route === 'daily-report') return send(res, 200, deliverReport(db,dailyReport(db, publicProfile(db, user, deviceZone))));
+        if (route === 'daily-report') return send(res, 200, reports.current(publicProfile(db,user,deviceZone),Date.now(),undefined,url.searchParams.get('edition')));
         if (route === 'daily-report/push-key') return send(res, 200, {publicKey:reports.publicKey()});
         if (route === 'state') {
           const stamp = Date.now();
           const state = readPlayerState(db, user, deviceZone, p.demo, stamp, { compact });
-          return send(res, 200, { ...state, dailyReport: deliverReport(db,dailyReport(db, state.player, stamp, state.taskSummary),stamp), whoopNotice:whoop.notice(user.id,state.player.timezone) });
+          return send(res, 200, { ...state, dailyReport: reports.current(state.player,stamp,state.taskSummary), whoopNotice:whoop.notice(user.id,state.player.timezone) });
         }
         if (route === 'ledger') return send(res, 200, readFundPage(db, user.id, url.searchParams.get('month'), {
           cursor: url.searchParams.get('cursor'), version: url.searchParams.get('version'),
@@ -802,7 +802,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
       executingCommand = true;
       const result = command(db, user.id, reqKey, payload, () => {
         ensureProfile();
-        if (route === 'daily-report/read') return readReport(db,user.id,body.day);
+        if (route === 'daily-report/read') return readReport(db,user.id,body.day,body.editionIds);
         if (route === 'daily-report/subscribe') return reports.subscribe(user.id,body);
         if (group === 'rhythm') return changeRhythm(db,user.id,action,body,{accountRevision:accountRevision()});
         if (route === 'lamp/schedule' || route === 'lamp/cancel-schedule')

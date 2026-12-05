@@ -72,7 +72,8 @@ test('待办滑过阈值反馈一次，回退或取消不提交，松手复用�
   const topCheck = home.getByRole('button', { name: '完成' + title, exact: true });
   const next = home.getByRole('button', { name: nextTitle, exact: true });
   const third = home.getByRole('button', { name: thirdTitle, exact: true });
-  assert.equal(await third.count(), 0, '首页初始展示两条待办');
+  await third.waitFor();
+  assert.equal(await home.getByRole('button',{name:/查看今天全部计划/}).count(),0);
   const [topBounds, nextBounds] = await Promise.all([topCheck.boundingBox(), next.boundingBox()]);
   const rowDistance = nextBounds.y - topBounds.y;
   assert.ok(rowDistance > 30);
@@ -108,7 +109,7 @@ test('待办滑过阈值反馈一次，回退或取消不提交，松手复用�
     releaseFailure.resolve();
   }
   await topCheck.waitFor();
-  await third.waitFor({ state: 'hidden' });
+  await third.waitFor();
   assert.equal(current(), 'open', '失败时恢复原行');
   assert.equal(await page.locator('.toast').count(), 0);
   let move = await first(row);

@@ -10,6 +10,7 @@ import {
   id,
   instant,
   localDay,
+  localDayBounds,
   now,
   nextStamp,
   number,
@@ -434,6 +435,12 @@ export function domainView(
     stamp,
   );
   const upcoming = future.slice(0, 30);
+  // Keep the existing future lookahead, but never truncate the current day's schedule.
+  if (upcoming.length === 30 && localDay(upcoming.at(-1).startsAt, zone) <= localDay(stamp, zone)) {
+    const [, end] = localDayBounds(localDay(stamp, zone), zone);
+    const restToday = rows(courseSQL + ' AND ends_at>=? AND starts_at<? ORDER BY starts_at,important DESC,id LIMIT -1 OFFSET 30', stamp, end);
+    for (const course of restToday) upcoming.push(course);
+  }
   const courses = full
     ? rows(courseSQL + ' ORDER BY starts_at,id')
     : [

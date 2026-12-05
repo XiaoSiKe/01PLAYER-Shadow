@@ -304,19 +304,20 @@ function App() {
   const applyReport = useCallback(report => {
     store(current => current.player?.id === report.owner ? {...current,dailyReport:report} : current);
   }, []);
-  const delivery = useDelivery(s.player, sessionCheck === 'ready' && (!session || session.id === s.player?.id),applyReport);
+  const delivery = useDelivery(s.player, sessionCheck === 'ready' && (!session || session.id === s.player?.id),applyReport, s.dailyReport?.editions?.some(item=>item.generating));
   const report = sessionCheck === 'ready' && s.dailyReport?.owner === session?.id && s.dailyReport;
   const [readReportKey,setReadReportKey] = useState('');
-  const reportKey = report && report.owner + '/' + report.day;
+  const editionIds = report?.editions?.filter(item=>item.body).map(item=>item.id).join(',');
+  const reportKey = report && [report.owner,report.day,editionIds].join('/');
   const unreadReport = report?.message && !report.message.readAt && readReportKey !== reportKey;
   const acknowledgeReport = useCallback(async () => {
     if (!reportKey) return;
     setReadReportKey(reportKey);
-    try { await request(playerPath+'daily-report/read',{day:report.day},undefined,{expectedIdentity:report.owner}); }
+    try { await request(playerPath+'daily-report/read',{day:report.day,...(editionIds && {editionIds:editionIds.split(',')})},undefined,{expectedIdentity:report.owner}); }
     catch (error) {
       if (isCurrentPlayer(report.owner)) { setReadReportKey(''); reportError(error.message); }
     }
-  }, [reportKey,report?.day,report?.owner,reportError]);
+  }, [reportKey,report?.day,report?.owner,editionIds,reportError]);
   const openedReport = useRef(null);
   useEffect(() => {
     if (!showDailyReport || page !== 'today') { openedReport.current = null; return; }

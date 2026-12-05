@@ -1,12 +1,12 @@
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
-    const {owner,day} = event.data?.json() || {};
+    const {owner,day,edition} = event.data?.json() || {};
     if (typeof owner !== 'string' || typeof day !== 'string') return;
-    const response = await fetch('/api/player/v1/daily-report',{credentials:'same-origin',cache:'no-store',headers:{'X-Player-Identity':owner}});
+    const response = await fetch('/api/player/v1/daily-report'+(edition?'?edition='+encodeURIComponent(edition):''),{credentials:'same-origin',cache:'no-store',headers:{'X-Player-Identity':owner}});
     if (!response.ok) return;
     const report = await response.json();
     if (report.owner !== owner || report.day !== day || !report.background || !report.notifications || !report.message || report.message.readAt) return;
-    await self.registration.showNotification('Shadow 日报',{body:report.message.body,tag:'shadow-report-'+owner+'-'+day,data:{owner,day}});
+    await self.registration.showNotification(edition==='morning'?'Shadow 早报':edition==='evening'?'Shadow 晚报':'Shadow 日报',{body:report.message.body,tag:'shadow-report-'+owner+'-'+day+(edition?'-'+edition:''),data:{owner,day}});
   })());
 });
 self.addEventListener('notificationclick', event => {

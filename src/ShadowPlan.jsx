@@ -41,7 +41,7 @@ export function PlanReceipt({ task, preview, creation, alreadyPlanned, taskActio
   }, [intro]);
 
   const creating = !task || Boolean(intro && !alreadyPlanned && !taskAction);
-  const label = alreadyPlanned ? '已在计划中' : taskAction ? '计划已更新' : '已创建计划';
+  const label = alreadyPlanned ? '已在计划中' : taskAction==='delete' ? '已移入回收站' : taskAction ? '计划已更新' : '已创建计划';
   const plan = task || preview;
   return <div className={'shadow-result shadow-plan-card ' + (creating ? 'shadow-processing-turn' : 'shadow-committed')}
     data-state={creating ? 'creating' : 'saved'}>
@@ -50,7 +50,7 @@ export function PlanReceipt({ task, preview, creation, alreadyPlanned, taskActio
       <span className="shadow-receipt-check shadow-plan-check"><Icon name="check" size={14} /></span>
     </PlanCardHeading>
     {plan?.title && <strong>{plan.title}</strong>}
-    {task ? <button type="button" className="shadow-open-receipt" aria-label="查看 / 修改" title="查看 / 修改"
+    {task && taskAction!=='delete' ? <button type="button" className="shadow-open-receipt" aria-label="查看 / 修改" title="查看 / 修改"
       onClick={() => openTask(task.id)}><Icon name="chevron" size={16} /></button> :
       stop && <button type="button" className="text-action" onClick={stop}>停止</button>}
   </div>;

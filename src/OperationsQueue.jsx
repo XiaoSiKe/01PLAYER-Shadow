@@ -70,13 +70,13 @@ export default function OperationsQueue({scope,revision}) {
       else setFormError(e.message);
     } finally {setBusy(false);lock.current=false;}
   }
-  return <section aria-label="运营待处理"><div className="ops-section-head"><h2>运营待处理</h2></div>
+  return <section aria-label="运营待处理">
     {error && <p className="ops-notice" role="alert">{error} <button type="button" onClick={()=>reload(n=>n+1)}>重试</button></p>}
     {!data && !error && <p role="status">正在读取审核队列…</p>}
-    {data && <><dl className="ops-business">
-      <div><dt>待审作品</dt><dd>{data.queue.projects}</dd></div>
+    {data && <><dl className="ops-business ops-queue-counts">
+      <div><dt><a href="#ops-project-title" onClick={event=>{event.preventDefault();document.getElementById('ops-project-title')?.focus();}}>待审作品</a></dt><dd>{data.queue.projects}</dd></div>
       <div><dt><a href="#ops-registration-title" onClick={event=>{event.preventDefault();document.getElementById('ops-registration-title')?.focus();}}>待审报名</a></dt><dd>{data.queue.registrations}</dd></div>
-      </dl><div className="ops-section-head"><h3>待审作品</h3></div>
+      </dl><div className="ops-section-head"><h3 id="ops-project-title" tabIndex={-1}>待审作品</h3></div>
       {!data.projects.length && <p className="ops-note">目前没有待审核作品。</p>}
       <ul className="ops-records">{data.projects.slice(0,limit).map(project=><li key={project.id}><div><strong>{project.name}</strong>
         <small>{project.author}</small><p>{project.summary}</p></div><button className="ops-button" type="button"

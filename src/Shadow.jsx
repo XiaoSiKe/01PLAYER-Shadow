@@ -15,7 +15,7 @@ import TaskBatch from './TaskBatch';
 import SpatialCoach from './SpatialCoach';
 import { BackgroundPlans, PlanCardHeading, PlanEvidence, PlanFields, PlanReceipt } from './ShadowPlan';
 import { explicitTaskWrite, isScheduleTask, parseTaskCommand } from '../shared/shadow-task';
-import { mayDescribePlan, resolvePlanReply } from '../shared/plan-dialogue';
+import { mayDescribePlan, receiptTimeReply, resolvePlanReply } from '../shared/plan-dialogue';
 import { externalCommand, shadowDefaults } from '../shared/shadow-preferences';
 import { attachVoice, draftVoiceSource, editDraft, messageLimit, sentDraft, splitDraft, taskWordCorrection } from './voice-draft';
 import VoiceRecordingPanel from './VoiceRecordingPanel';
@@ -397,7 +397,7 @@ function ShadowChat({
     if (current.media && !hasModel) { setError('请先选择可处理附件的模型。', true); return; }
     if (current.taskRef && !scope.includes('agenda')) {setError('请在「对话设置」中授权读取计划，或移除引用。'); return;}
     const intent = parseTaskCommand(current.text);
-    const reschedule = intent?.kind === 'reschedule';
+    const referencesPlan = ['reschedule','complete','delete'].includes(intent?.kind);
     const privateExcerpt = hasFeishuExcerpt(current.text, current.feishuExcerpt);
     const directWrite = canSaveTask(current, intent, privateExcerpt);
     let target = id || desk.active() || newKey();
@@ -429,7 +429,9 @@ function ShadowChat({
     const latest = targetChat.turns.at(-1);
     const choice = standalone && resolvePlanReply(latest?.attachments.planQuestion,current.text,displayDay);
     const interpret = standalone && !focusAction && !intent && mayDescribePlan(current.text);
-    const allowWrite = Boolean(directWrite || choice || interpret || (standalone && intent?.dayQuestion));
+    const supplement = standalone && historyEnabled && targetChat.turns.some(turn=>
+      turn.attachments.taskReceiptOnly && receiptTimeReply(turn.attachments.task,current.text,displayDay,{namedOnly:turn!==latest}));
+    const allowWrite = Boolean(directWrite || supplement || choice || interpret || (standalone && intent?.dayQuestion));
     const preserveDraft = Boolean(entry || (target !== id && (targetChat.text || targetChat.media)));
     const reference = targetChat.turns.findLast(turn => turn.attachments.task);
     const body = {
@@ -443,7 +445,7 @@ function ShadowChat({
       ...(standalone && hasModel && !intent && {planSuggestions:true}),
       ...(preferences.history ? (useHistory !== undefined && { useHistory }) : { useHistory: false }),
       useMemory: preferences.memoryEnabled && useMemory, allowWrite,
-      ...(reschedule && reference && !current.taskRef && !intent.targetTitle && { referenceSeq: reference.seq }),
+      ...(referencesPlan && reference && !current.taskRef && !intent.targetTitle && { referenceSeq: reference.seq }),
       ...(hasModel && { providerRevision: config.providerRevision }),
       after: targetChat.turns.at(-1)?.seq || 0,
     };
@@ -682,7 +684,7 @@ function ShadowChat({
                         <strong>{proposal.title}</strong>
                       </div>
                       <button disabled={!!busy} onClick={()=>confirmTask(t)}>
-                        {chat.savingSeq === t.seq ? '正在保存…' : t.attachments.taskAction==='reschedule' ? '确认改期' : t.attachments.taskAction==='complete' ? '确认完成' : '确认保存'}
+                        {chat.savingSeq === t.seq ? '正在保存…' : t.attachments.taskAction==='reschedule' ? '确认改期' : t.attachments.taskAction==='delete' ? '确认移入回收站' : t.attachments.taskAction==='complete' ? '确认完成' : '确认保存'}
                       </button>
                     </div>
                   )}

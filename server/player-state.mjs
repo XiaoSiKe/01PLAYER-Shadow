@@ -117,8 +117,8 @@ function localProjection(db, reader, player, stamp, compact) {
   });
   const health = healthView(db, owner, { zone, stamp, summary: compact });
   if (compact) delete health.timeline;
-  const { preview, ...counts } = taskSummary(db, owner, day, zone, 4, true);
-  const summary = { ...counts, preview: preview.slice(0, 2), upNext: preview.slice(2) };
+  // SQLite LIMIT -1 returns the full open list for the home screen.
+  const summary = taskSummary(db, owner, day, zone, -1, true);
   const value = { domains, health, taskSummary: summary };
   if (!player.persisted) return value;
   // Both representations share one private cache. Keep a single timeline

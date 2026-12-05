@@ -47,7 +47,9 @@ function statedPlan(text, namedPlan = false) {
     parts.period ||= tail.period;
     parts.clock = tail.clock;
   }
-  if (!parts || !(parts.day || parts.period || parts.clock)) return null;
+  if (!parts) return null;
+  const classCommitment = /^我要上[\p{Script=Han}A-Za-z]{1,16}课$/u.test(sentence);
+  if (!(parts.day || parts.period || parts.clock || classCommitment)) return null;
   const event = meetingOrEvent.exec(parts.activity);
   const activity = concisePlanTitle(event ? event[1] : parts.activity);
   const personalCommitment = parts.commit && /我/u.test(sentence.slice(0, -parts.activity.length));
@@ -102,6 +104,9 @@ function requestedPlan(content, day, options, namedPlan = false) {
 
 export function parseTaskCommand(input) {
   const text = input.trim();
+  if (/^(?:请)?(?:帮我)?删除(?:刚才|这条|上一条)(?:的)?(?:计划|待办)[。！!]?$/u.test(text)) return {kind:'delete'};
+  const removal=/^(?:请)?(?:帮我)?删除(?:计划|待办)[：:「“]([^「」“”\n？?]+)[」”]?[。！!]?$/u.exec(text);
+  if (removal) return {kind:'delete',targetTitle:removal[1].trim()};
   const change = previousDateForm.exec(text) || titledDateForm.exec(text);
   if (change) {
     const word = change.at(-1);

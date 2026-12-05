@@ -150,15 +150,6 @@ test('访客登录、系统权限、后台开关与自动日报', {timeout:45000
   const before = dailyReport(suite.db,{...player, timezone:'Asia/Shanghai', preferences:{reportTime:'08:00'}},Date.parse('2026-12-05T07:59:00+08:00'));
   assert.equal(before.ready,false); assert.deepEqual(before.cards,[]);
   assert.equal(dailyReport(suite.db,{...player,timezone:'Asia/Shanghai'},Date.parse('2026-12-05T08:00:00+08:00')).ready,true);
-  await button('日报设置').click();
-  await settings.getByLabel('日程提醒').uncheck();
-  await settings.getByRole('button',{name:'保存设置'}).click();
-  await page.getByText('今天暂时没有新的日报。').waitFor();
-  await button('日报设置').click();
-  assert.equal(await settings.getByLabel('每日开始推送时间').inputValue(),'00:00');
-  await settings.getByLabel('日程提醒').check();
-  await settings.getByRole('button',{name:'保存设置'}).click();
-  await card.waitFor();
   await button('计划').click();
   assert.equal(new URL(page.url()).hash,'#today');
   assert.equal(await arrival.count(),0);
@@ -187,6 +178,24 @@ test('访客登录、系统权限、后台开关与自动日报', {timeout:45000
   await tasksCard.getByRole('button',{name:'排个先后'}).waitFor();
   const goalCard = page.locator('.daily-report-card').filter({hasText:'完成作品集'});
   assert.deepEqual(await goalCard.getByRole('button').allTextContents(),['查看主线','问 Shadow']);
+
+  await button('日报设置').click();
+  assert.equal(await settings.getByLabel('早报推送时间').inputValue(),'00:00');
+  await settings.getByLabel('早报提示词').fill('先说明今天最早的安排');
+  await settings.getByRole('button',{name:'晚报',exact:true}).click();
+  await settings.getByLabel('晚报推送时间').fill('21:45');
+  await settings.getByLabel('晚报提示词').fill('总结今天完成的计划');
+  await settings.getByRole('button',{name:'保存设置'}).click();
+  await page.locator('.report-edition').nth(1).waitFor();
+  await page.reload();
+  await button('日报设置').click();
+  assert.equal(await settings.getByLabel('早报提示词').inputValue(),'先说明今天最早的安排');
+  await settings.getByRole('button',{name:'晚报',exact:true}).click();
+  assert.equal(await settings.getByLabel('晚报推送时间').inputValue(),'21:45');
+  assert.equal(await settings.getByLabel('晚报提示词').inputValue(),'总结今天完成的计划');
+  assert.equal(await settings.getByRole('checkbox').count(),0);
+  assert.equal(await settings.getByText(/按档案时区/).count(),0);
+  await settings.getByRole('button',{name:'关闭',exact:true}).click();
 
   if (browser.browserType().name() === 'chromium') {
     // A second account receives the browser's push event with no Shadow page open.
