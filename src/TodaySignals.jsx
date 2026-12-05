@@ -82,17 +82,16 @@ export function todayReminders(state, now, activeRun) {
   const today = wallTime(now, zone).slice(0, 10);
   // The API supplies non-cancelled courses in start-time order, including classes
   // still in progress from the preceding day. Retire them on the minute tick.
-  const upcomingToday = (state.domains?.upcoming || []).filter(
+  const courses = (state.domains?.upcoming || []).filter(
     course => course.planStatus !== 'done' && course.localDate <= today && Date.parse(course.endsAt) > now,
   );
-  const courses = upcomingToday.slice(0, 6);
   const events = [];
   if (activeRun) events.push({
     key: 'run', page: 'running', title: activeRun.status === 'paused' ? '跑步已暂停' : '正在跑步', detail: '查看本场运动',
   });
   const decision = state.domains?.decisions?.find(x => x.reviewDate && x.reviewDate <= today && !x.result);
   if (decision) events.push({ key: 'decision', page: 'decisions', title: '回看决定 · ' + decision.title, detail: dateLabel(decision.reviewDate,true) });
-  return { courses, moreCourses: upcomingToday.length > courses.length, events, today, now, zone };
+  return { courses, events, today, now, zone };
 }
 
 function CourseItem({ course, next, now, zone, open, changeTaskStatus }) {

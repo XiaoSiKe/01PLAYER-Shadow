@@ -19,14 +19,14 @@ import { checkedVoiceSource, planScheduleTask, schedulePlanRevision } from './sh
 import { taskIntake } from '../shared/task-intake.js';
 import { taskDueDate } from '../shared/task-date.js';
 import { taskIntakeTool, acceptTaskBatch } from './shadow-task-batch.mjs';
-import { taskSummary } from './planning.mjs';
+import { changeTaskDeletion, taskSummary } from './planning.mjs';
 import { completion } from './shadow-protocol.mjs';
 import { shadowJsonTool } from './shadow-tool-definition.mjs';
 import { shadowTools, persistTask, taskRow } from './shadow-tools.mjs';
 import { focusAction } from './focus.mjs';
 import { parseFocusStart } from '../shared/focus-command.js';
 import { asksShadowIdentity, shadowIdentity, shadowIntroduction } from '../shared/shadow-identity.js';
-import { mayDescribePlan, resolvePlanReply } from '../shared/plan-dialogue.js';
+import { mayDescribePlan, receiptTimeReply, resolvePlanReply } from '../shared/plan-dialogue.js';
 import { alternativePlan, askPlanDay, askPlanTime, conflictingPlan, groundedPlanTitle, interpretPlanTool } from './shadow-plan-dialogue.mjs';
 import { concisePlanTitle } from '../shared/plan-title.js';
 
@@ -180,7 +180,7 @@ export async function shadowTurn({
   const method = invocation?.skill.method ? invocation.skill : null;
   const taskText = (invocation && expandSkill(invocation)) ?? text;
   const taskCommand = media ? null : parseTaskCommand(taskText);
-  const change = ['reschedule','complete'].includes(taskCommand?.kind);
+  const change = ['reschedule','complete','delete'].includes(taskCommand?.kind);
   const { referenceSeq } = body;
   const external = !media && externalCommand(text);
   const privateExcerpt = hasFeishuExcerpt(text,body.feishuExcerpt === true);
@@ -278,6 +278,30 @@ export async function shadowTurn({
     choiceReply = resolvePlanReply(previousQuestion,text,kit.today);
     if (!choiceReply || previousQuestion.zone !== zone) problem(409,'计划问题或时区已变化，请重新说明安排。');
   }
+  let supplement;
+  if (!choiceReply && personalPlan && remember && body.after && /[点时:：]/u.test(text)) {
+    const receipts=db.prepare(`SELECT seq,json_extract(attachments,'$.task') AS receipt FROM shadow_turns
+      WHERE owner_id=? AND conversation_id=? AND seq<=? AND json_extract(attachments,'$.taskReceiptOnly')=1
+      AND json_type(attachments,'$.task')='object' ORDER BY seq DESC LIMIT 32`)
+      .all(owner,conversationId,body.after);
+    const seen=new Set();
+    for (const row of receipts) {
+      const task=JSON.parse(row.receipt);
+      if (seen.has(task.id)) continue;
+      seen.add(task.id);
+      const match=receiptTimeReply(task,text,kit.today,{namedOnly:row.seq!==body.after});
+      if (!match) continue;
+      const current=taskRow(db,owner,task.id);
+      if (!current || current.status!=='open') continue;
+      if (current.updatedAt!==task.updatedAt) problem(409,'这条计划已修改，请打开最新记录核对。');
+      if (supplement) problem(409,'本段对话有多条同名计划，请选择要调整的那条。');
+      supplement=match;
+      if (row.seq===body.after) break;
+    }
+  }
+  let updateTarget=previousQuestion?.target || supplement?.target || supplement?.question?.target;
+  if (updateTarget && (!remember || (body.displayDay!==kit.today || body.displayZone!==zone)))
+    problem(409,'计划上下文已变化，请重新打开计划核对时间。');
   let research;
   const webSources = [], usedSkills = new Set();
   if (external) {
@@ -305,6 +329,11 @@ export async function shadowTurn({
     usedProvider = service.revision;
   } else if (!invocation && !privateExcerpt && !body.taskId && !body.whoopRefs?.length && asksShadowIdentity(text)) {
     answer = shadowIntroduction;
+  } else if (supplement) {
+    repeatedPlan=supplement.existing;
+    planDraft=supplement.draft || (repeatedPlan && {title:repeatedPlan.title,dueDate:repeatedPlan.dueDate,plannedTime:repeatedPlan.plannedTime});
+    planQuestion=supplement.question;
+    answer=planQuestion?.prompt || '已补充计划时间。';
   } else if (choiceReply) {
     planDraft = choiceReply.draft;
     planQuestion = choiceReply.question;
@@ -396,8 +425,8 @@ export async function shadowTurn({
     else {
       previousDueDate = last.dueDate;
       changeDraft = {id:last.id,title:last.title,dueDate:last.dueDate,expectedUpdatedAt:last.updatedAt,expectedStatus:last.status,expectedCompletionSource:last.completionSource,
-        ...(taskCommand.kind==='complete' ? {status:'done',expectedStatus:'open'} : {dueDate:taskDueDate(taskCommand,kit.today)})};
-      answer = taskCommand.kind==='complete' ? '请确认完成这条计划。' : '请确认这条计划的新截止日期。';
+        ...(taskCommand.kind==='complete' ? {status:'done',expectedStatus:'open'} : taskCommand.kind==='reschedule' ? {dueDate:taskDueDate(taskCommand,kit.today)} : {})};
+      answer = taskCommand.kind==='delete' ? '确认后将这条计划移入回收站。' : taskCommand.kind==='complete' ? '请确认完成这条计划。' : '请确认这条计划的新截止日期。';
     }
   } else if (alternatives) {
     planQuestion = alternatives;
@@ -411,8 +440,13 @@ export async function shadowTurn({
   } else if (service) {
     let modelText = taskText, modelTools = kit.tools;
     let interpretation;
-    const capture = ownMessage && !taskCommand && (interpret || body.planSuggestions === true) &&
-      interpretPlanTool(text,kit.today, value => { check(); interpretation = value; });
+    let capture;
+    if (ownMessage && !taskCommand && (interpret || body.planSuggestions===true)) {
+      const previous=remember && body.after && db.prepare(`SELECT json_extract(attachments,'$.task') AS receipt
+        FROM shadow_turns WHERE owner_id=? AND conversation_id=? AND seq=? AND json_extract(attachments,'$.taskReceiptOnly')=1`)
+        .get(owner,conversationId,body.after);
+      capture=interpretPlanTool(text,kit.today,value=>{check();interpretation=value;},previous?.receipt && JSON.parse(previous.receipt));
+    }
     const skillTool = !invocation && !taskCommand && !research && !privateExcerpt && !body.whoopRefs?.length &&
       loadSkillTool({ installed: prefs.skills, disabled:prefs.disabledSkills, text, check, record: name => usedSkills.add(name) });
     const web = !invocation && !taskCommand && !research && !privateExcerpt && !body.whoopRefs?.length &&
@@ -479,6 +513,7 @@ export async function shadowTurn({
       answer = reply.completedTool === 'prepare_task' ? '已按你的原话整理计划。' : reply.text;
       usedProvider = service.revision;
       if (reply.completedTool === 'capture_plan' && interpretation) {
+        updateTarget=interpretation.target || interpretation.question?.target;
         planQuestion = interpretation.question;
         if (interpret) planDraft = interpretation.draft;
         else if (interpretation.draft) {
@@ -540,13 +575,26 @@ export async function shadowTurn({
       const sameConflict = previousQuestion?.conflict && choiceReply?.draft === previousQuestion.options[0];
       if (writeNow && !repeatedPlan && (taskCommand?.statedPlan || planDraft) && scopes.includes('agenda') && !sameConflict)
         planQuestion = conflictingPlan(db,owner,zone,draft);
-      if (writeNow && !planQuestion) {
+      if (updateTarget && planQuestion?.conflict) planQuestion.options[0].label='仍按 '+draft.plannedTime+' 更新';
+      if (updateTarget && !writeNow) problem(409,'日期已变化，请重新核对计划。');
+      if (writeNow && !planQuestion && supplement?.existing) {
+        attachments.task=repeatedPlan;
+        attachments.alreadyPlanned=true;
+        attachments.taskReceiptOnly=true;
+        answer='这项安排已在计划中。';
+      } else if (writeNow && !planQuestion && updateTarget) {
+        attachments.task=persistTask(db,owner,{...updateTarget,title:draft.title,plannedTime:draft.plannedTime,
+          dueDate:draft.dueDate,expectedStatus:'open'});
+        attachments.taskAction='time';
+        attachments.taskReceiptOnly=true;
+        answer='计划时间已更新。';
+      } else if (writeNow && !planQuestion) {
         attachments.task = repeatedPlan || persistTask(db, owner, draft);
         if (repeatedPlan) attachments.alreadyPlanned = true;
       } else if (planQuestion) {
         answer = planQuestion.prompt;
       } else attachments.proposal = draft;
-      if (!planQuestion && !invocation && (planDraft || (taskCommand?.kind === 'create' && !taskCommand.hasFollowup))) {
+      if (!updateTarget && !planQuestion && !invocation && (planDraft || (taskCommand?.kind === 'create' && !taskCommand.hasFollowup))) {
         const clockNote = taskCommand?.clockInTitle && !taskCommand.statedPlan ? '时间要求已保留在标题里，计划按日期记录，不会触发定时提醒。' : '';
         if (attachments.task) {
           answer = clockNote || (attachments.alreadyPlanned ? '这件事已在你的计划中。' : '已加入你的计划。');
@@ -554,7 +602,7 @@ export async function shadowTurn({
         } else answer = clockNote + (draft.dueDate ? '请核对这条计划后再保存。' : '请核对截止日期后再保存。');
       }
     }
-    if (planQuestion) attachments.planQuestion = {...planQuestion, zone};
+    if (planQuestion) attachments.planQuestion = {...planQuestion, ...(updateTarget && {target:updateTarget}), zone};
     const seq = saveConversationTurn(db, owner, conversationId, reqKey, { after: body.after, mode: usedProvider ? 'model' : 'local' }, text, answer, attachments);
     if (media?.save) saveTurnImage(db,key,owner,seq,media.data);
     return {ok:true,seq,conversationId,traceId,kind:attachments.task?'task':(draft || batch)?'proposal':'turn',
@@ -584,7 +632,11 @@ export function acceptProposal(db, owner, seq, conversationId, edits = {}) {
   if (a.proposal.id && ((edits.title !== undefined && edits.title !== a.proposal.title) ||
       (edits.dueDate !== undefined && edits.dueDate !== a.proposal.dueDate))) problem(409,'修改提案的内容已变化，请重新拟定。');
   const { title = a.proposal.title, dueDate = a.proposal.dueDate } = edits;
-  a.task = persistTask(db, owner, { ...a.proposal, title, dueDate });
+  if (a.taskAction==='delete') {
+    const snapshot=taskRow(db,owner,a.proposal.id);
+    const deleted=changeTaskDeletion(db,owner,a.proposal,true);
+    a.task={...snapshot,...deleted};
+  } else a.task = persistTask(db, owner, { ...a.proposal, title, dueDate });
   a.editedFields = ['title','dueDate'].filter(field => (a.proposal[field] ?? null) !== (a.task[field] ?? null));
   delete a.proposal;
   db.prepare(

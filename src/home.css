@@ -412,6 +412,10 @@
 .daily-report-card h3, .daily-report-card p { margin:0; }
 .daily-report-card footer { display:flex; flex-wrap:wrap; gap:8px; padding-top:2px; }
 .daily-report-card footer button { min-height:44px; padding:0 10px; border-radius:var(--radius-md); background:var(--fill); }
-.report-preferences fieldset { margin:0; border:0; padding:0; }
-.report-preferences label { min-height:44px; display:flex; gap:10px; align-items:center; }
-.report-preferences input { accent-color:var(--ink); }
+.report-editions { display:flex; }
+.report-editions button { flex:1; min-height:44px; }
+.report-preferences label { display:grid; gap:6px; }
+.report-preferences textarea { resize:vertical; width:100%; }
+.report-edition header { display:flex; justify-content:space-between; align-items:baseline; }
+.report-edition time { font-variant-numeric:tabular-nums; color:var(--secondary); }
+.report-edition p { white-space:pre-wrap; }

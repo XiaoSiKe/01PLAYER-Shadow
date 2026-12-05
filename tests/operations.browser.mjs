@@ -78,7 +78,11 @@ test('管理员从 Shadow 桌面和手机进入监控后台，采样、筛选依
   await page.getByText('采样已完成。',{exact:true}).waitFor();
   await Promise.all([page.waitForResponse(r=>r.url().includes('/ops/samples') && r.ok()),page.getByRole('button',{name:'立即采样'}).click()]);
   await page.getByRole('heading',{name:'数据库与备份'}).waitFor();
-  await page.getByRole('combobox',{name:'指标',exact:true}).selectOption('db');
+  await page.getByRole('button',{name:/磁盘使用率/}).click();
+  await page.getByRole('img',{name:/磁盘使用率趋势/}).waitFor();
+  await page.getByRole('button',{name:'7 天',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'7 天',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:/SQLite 读取/}).click();
   await page.getByRole('img',{name:/数据库读取延迟趋势/}).waitFor();
   await page.getByRole('heading',{name:'站点业务'}).waitFor();
   await page.getByText('ShadowTestAlert',{exact:true}).waitFor();
@@ -117,13 +121,24 @@ test('管理员从 Shadow 桌面和手机进入监控后台，采样、筛选依
   await page.getByLabel('搜索依赖').fill('example-33');
   await page.getByRole('button',{name:'筛选依赖'}).click();
   await page.getByText('共 1 项',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'清除筛选'}).click();
+  await page.getByText('共 34 项',{exact:true}).waitFor();
   await page.getByRole('button',{name:'监控日志',exact:true}).click();
   await page.getByRole('combobox',{name:'分类',exact:true}).selectOption('updates');
   await page.getByRole('button',{name:'筛选日志'}).click();
   await page.locator('.ops-log li').first().waitFor();
+  await page.route('**/ops/logs?*before=*',route=>route.abort(),{times:1});
   await page.getByRole('button',{name:'更早的日志'}).click();
+  await page.getByRole('alert').getByRole('button',{name:'重试'}).click();
   await page.locator('.ops-log li').nth(30).waitFor();
-  await page.getByRole('button',{name:'待处理',exact:true}).click();
+  await page.getByLabel('搜索日志').fill('没有这个事件的独特关键词');
+  await page.getByRole('button',{name:'筛选日志'}).click();
+  await page.getByText('没有符合条件的日志。').waitFor();
+  await page.getByRole('button',{name:'清除筛选'}).click();
+  await page.locator('.ops-log li').first().waitFor();
+  await page.getByRole('button',{name:'运行概览',exact:true}).click();
+  await page.getByRole('button',{name:'查看待审事项'}).click();
+  assert.equal(await page.getByRole('button',{name:'待处理',exact:true}).getAttribute('aria-current'),'page');
   await page.getByRole('button',{name:'审核「河岸步道」'}).click();
   let dialog=page.getByRole('dialog',{name:'审核作品'});
   await post(ordinary,'edit/'+projects[0].id,{...projects[0],description:'作者刚刚修订了场地说明。'});
@@ -183,6 +198,14 @@ test('管理员从 Shadow 桌面和手机进入监控后台，采样、筛选依
   await phone.getByRole('heading',{name:'数据库与备份'}).waitFor();
   assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   if(process.env.PLAYER_OPS_SCREENSHOTS) await phone.screenshot({path:join(process.env.PLAYER_OPS_SCREENSHOTS,'phone-health.png'),fullPage:true});
+  for (const [tab,content] of [['待处理','.ops-business'],['依赖更新','.ops-sources tbody tr'],['监控日志','.ops-log li']]) {
+    await phone.getByRole('button',{name:tab,exact:true}).click();
+    await phone.locator(content).first().waitFor();
+    assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),tab);
+    if(process.env.PLAYER_OPS_SCREENSHOTS) await phone.screenshot({path:join(process.env.PLAYER_OPS_SCREENSHOTS,tab+'.png')});
+  }
+  await phone.getByRole('button',{name:'运行概览',exact:true}).click();
+  await phone.getByRole('heading',{name:'数据库与备份'}).waitFor();
   await post(mobile,'logout',{});
   await phone.getByRole('button',{name:'刷新数据',exact:true}).click();
   await phone.locator('.ops-stats').waitFor({state:'detached'});

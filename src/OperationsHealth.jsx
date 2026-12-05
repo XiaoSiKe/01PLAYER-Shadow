@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {Icon} from './icons';
 import {bytes,duration,formatNumber,opsDate,unit,usedPercent,useOpsResource} from './operations-data';
 
 export function ReadNotice({resource,empty}) {
@@ -12,15 +13,20 @@ export function More({resource,label='继续加载'}) {
   return resource.data?.nextBefore != null && <button className="ops-more" type="button" disabled={resource.loading} onClick={resource.more}>
     {resource.loading ? '正在读取…' : label}</button>;
 }
-function Stat({label,value,detail}) {
-  return <div className="ops-stat"><dt>{label}</dt><dd>{value}</dd><small>{detail}</small></div>;
+function MetricButton({label,value,detail,id,selected,onSelect}) {
+  return <button className="ops-stat" type="button" aria-pressed={selected===id}
+    aria-controls="ops-resource-chart" onClick={()=>onSelect(id)}>
+    <span className="ops-stat-label">{label}<Icon name="chart" size={15}/></span>
+    <strong>{value}</strong><small>{detail}</small>
+  </button>;
 }
 const metrics={
   cpu:{name:'CPU 使用率',suffix:'%',value:h=>h.host?.cpuPercent},
   memory:{name:'内存使用率',suffix:'%',value:h=>usedPercent(h.host?.memoryTotalBytes,h.host?.memoryAvailableBytes)},
+  disk:{name:'磁盘使用率',suffix:'%',value:h=>usedPercent(h.host?.diskTotalBytes,h.host?.diskAvailableBytes)},
   db:{name:'数据库读取延迟',suffix:' ms',value:h=>h.database?.readMs},
 };
-function Chart({samples,metric}) {
+function Chart({samples,metric,intervalSeconds}) {
   const {value,name,suffix}=metrics[metric];
   const rows=samples.map(sample=>({at:Date.parse(sample.at),v:sample.health && value(sample.health)}))
     .filter(row=>Number.isFinite(row.at)).sort((a,b)=>a.at-b.at);
@@ -31,11 +37,23 @@ function Chart({samples,metric}) {
   const max=suffix==='%' ? Math.max(100,...valid.map(row=>row.v)) : Math.max(.1,...valid.map(row=>row.v));
   const x=at=> low===high ? 250 : 3+(at-low)/(high-low)*494;
   const y=v=> 97-(Math.max(0,v)/max)*92;
-  let pen=false;
-  const line=rows.map(row=>{
-    if (!Number.isFinite(row.v)) {pen=false;return '';}
-    const cmd=pen?'L':'M';pen=true;return cmd+x(row.at).toFixed(2)+','+y(row.v).toFixed(2);
-  }).join(' ');
+  const last=valid.at(-1);
+  // The API keeps up to 60 time buckets. Two adjacent retained points can
+  // span nearly two buckets even when the monitor has been running normally.
+  const cadence=Math.max(intervalSeconds*1000,(high-low)/60);
+  const segments=[];
+  let segment=null;
+  for (const row of rows) {
+    if (!Number.isFinite(row.v)) { segment=null; continue; }
+    if (!segment || row.at-segment.at(-1).at>3*cadence) {
+      segment=[];
+      segments.push(segment);
+    }
+    segment.push(row);
+  }
+  const line=segments.map(points=>points.map((row,i)=>
+    (i===0?'M':'L')+x(row.at).toFixed(2)+','+y(row.v).toFixed(2)
+  ).join(' ')).join(' ');
   return <figure className="ops-chart">
     <figcaption>{name}<span>最近 {unit(valid.at(-1).v,suffix,2)} · 最高 {unit(Math.max(...valid.map(row=>row.v)),suffix,2)}</span></figcaption>
     <div className="ops-plot">
@@ -43,7 +61,9 @@ function Chart({samples,metric}) {
       <svg viewBox="0 0 500 100" preserveAspectRatio="none" role="img" aria-label={name+'趋势，'+valid.length+' 个有效采样'}>
         {[5,51,97].map(y=><line key={y} x1="0" x2="500" y1={y} y2={y} vectorEffect="non-scaling-stroke"/>)}
         <path d={line} fill="none" vectorEffect="non-scaling-stroke"/>
-        {valid.length===1 && <circle cx={x(valid[0].at)} cy={y(valid[0].v)} r="2.5"/>}
+        {segments.filter(points=>points.length===1 && points[0]!==last).map(([point],i)=>
+          <circle key={i} cx={x(point.at)} cy={y(point.v)} r="2"/>)}
+        <circle cx={x(last.at)} cy={y(last.v)} r="2.4"/>
       </svg>
     </div>
     <div className="ops-ticks"><time>{opsDate(new Date(low).toISOString(),true)}</time><time>{opsDate(new Date(high).toISOString(),true)}</time></div>
@@ -65,16 +85,21 @@ export default function OperationsHealth({overview,scope,revision,busy,act}) {
       {stale && <strong className="ops-warn"> · 采样已过期</strong>}</p></div>
       <button type="button" className="ops-button" disabled={busy} onClick={()=>act('sample',{},'采样已完成。')}>立即采样</button></header>
     {sample && sample.status!=='ok' && <p className="ops-notice" role="status">{sample.status==='error' ? '最近采样存在错误。' : '最近采样有告警。'} {Array.isArray(health?.issues) && health.issues.length ? health.issues.join('；')+'。' : '可在监控日志核对原因。'}</p>}
-    {health && <dl className="ops-stats">
-      <Stat label="主机 CPU" value={unit(host.cpuPercent,'%')} detail={'进程 CPU '+unit(proc.cpuPercent,'%')}/>
-      <Stat label="内存使用率" value={unit(usedPercent(host.memoryTotalBytes,host.memoryAvailableBytes),'%')} detail={'可用 '+bytes(host.memoryAvailableBytes)+' / '+bytes(host.memoryTotalBytes)}/>
-      <Stat label="磁盘使用率" value={unit(usedPercent(host.diskTotalBytes,host.diskAvailableBytes),'%')} detail={'可用 '+bytes(host.diskAvailableBytes)+' / '+bytes(host.diskTotalBytes)}/>
-      <Stat label="SQLite 读取" value={unit(db.readMs,' ms',2)} detail={db.ok===true?'最近读检查通过':db.ok===false?'最近读检查失败':'未采集'}/>
-    </dl>}
-    <section className="ops-block" aria-label="资源趋势"><div className="ops-section-head"><h2>资源趋势</h2>
-      <div className="ops-inline"><label>指标<select value={metric} onChange={e=>setMetric(e.target.value)}>{Object.entries(metrics).map(([key,m])=><option key={key} value={key}>{m.name}</option>)}</select></label>
-      <label>时间范围<select value={range} onChange={e=>setRange(e.target.value)}>{[['24h','24 小时'],['7d','7 天'],['30d','30 天']].map(([key,n])=><option key={key} value={key}>{n}</option>)}</select></label></div></div>
-      <ReadNotice resource={samples}/>{samples.data && <Chart samples={samples.data.items} metric={metric}/>}</section>
+    <section className="ops-monitor" aria-label="资源趋势">
+      <div className="ops-stats" role="group" aria-label="趋势指标">
+        <MetricButton id="cpu" label="主机 CPU" value={unit(host.cpuPercent,'%')} detail={'进程 CPU '+unit(proc.cpuPercent,'%')} selected={metric} onSelect={setMetric}/>
+        <MetricButton id="memory" label="内存使用率" value={unit(usedPercent(host.memoryTotalBytes,host.memoryAvailableBytes),'%')} detail={'可用 '+bytes(host.memoryAvailableBytes)+' / '+bytes(host.memoryTotalBytes)} selected={metric} onSelect={setMetric}/>
+        <MetricButton id="disk" label="磁盘使用率" value={unit(usedPercent(host.diskTotalBytes,host.diskAvailableBytes),'%')} detail={'可用 '+bytes(host.diskAvailableBytes)+' / '+bytes(host.diskTotalBytes)} selected={metric} onSelect={setMetric}/>
+        <MetricButton id="db" label="SQLite 读取" value={unit(db.readMs,' ms',2)} detail={db.ok===true?'最近读检查通过':db.ok===false?'最近读检查失败':'未采集'} selected={metric} onSelect={setMetric}/>
+      </div>
+      <div id="ops-resource-chart" className="ops-trend">
+      <div className="ops-section-head"><h3>资源趋势</h3>
+        <div className="ops-ranges" role="group" aria-label="时间范围">
+          {[['24h','24 小时'],['7d','7 天'],['30d','30 天']].map(([key,label])=>
+            <button key={key} type="button" aria-pressed={range===key} onClick={()=>setRange(key)}>{label}</button>)}
+        </div>
+      </div>
+      <ReadNotice resource={samples}/>{samples.data && <Chart samples={samples.data.items} metric={metric} intervalSeconds={overview.config.sampleIntervalSeconds}/>}</div></section>
     {health && <div className="ops-pair">
       <section className="ops-block"><h2>服务进程</h2>{details([['运行时间',duration(proc.uptimeSeconds)],['常驻内存',bytes(proc.rssBytes)],
         ['JS 堆已用',bytes(proc.heapUsedBytes)],['事件循环延迟 P95',unit(proc.eventLoopP95Ms,' ms',2)]])}</section>

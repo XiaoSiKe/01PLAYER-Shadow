@@ -46,12 +46,14 @@ export function useOpsResource(path, scope, revision) {
   const [loading,setLoading]=useState(false);
   const controller=useRef(null);
   const generation=useRef(0);
+  const failedPage=useRef(null);
   const read=useCallback(async before=>{
     if (!path) return;
     const serial=++generation.current;
     controller.current?.abort();
     const abort=new AbortController();
     controller.current=abort;
+    failedPage.current=null;
     setError('');setLoading(true);
     try {
       const url=before == null ? path : path + (path.includes('?') ? '&' : '?') + 'before=' + encodeURIComponent(before);
@@ -66,7 +68,10 @@ export function useOpsResource(path, scope, revision) {
     } catch(e) {
       if (serial !== generation.current || abort.signal.aborted || e.sessionChanged) return;
       if (e.status === 401 || e.status === 403) {setState(null);deny(e.status);}
-      else setError(e.message || '运营服务暂不可达。');
+      else {
+        failedPage.current={path,before};
+        setError(e.message || '运营服务暂不可达。');
+      }
     } finally {
       if (serial === generation.current && !abort.signal.aborted) setLoading(false);
     }
@@ -76,5 +81,5 @@ export function useOpsResource(path, scope, revision) {
     return ()=>{generation.current++;controller.current?.abort();};
   },[read,path,revision]);
   const data=path && state?.path === path ? state.data : null;
-  return {data,error,loading,more:()=>{if (data?.nextBefore != null && !loading) void read(data.nextBefore);},retry:()=>void read()};
+  return {data,error,loading,more:()=>{if (data?.nextBefore != null && !loading) void read(data.nextBefore);},retry:()=>void read(failedPage.current?.path===path ? failedPage.current.before : undefined)};
 }

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
-import { reportPreferences } from '../shared/daily-report.js';
+import { editions, reportPreferences } from '../shared/daily-report.js';
 import { localDay, problem } from './domain-common.mjs';
 import { localTimestamp } from './health-input.mjs';
 import { dailyReport, deliverReport } from './daily-report.mjs';
+import { createEditionReports } from './report-editions.mjs';
 import { seal, unseal } from './secrets.mjs';
 
 function subscriptionId(subscription) {
@@ -47,6 +48,32 @@ export function reportDelivery({db,key,accountRevision,send = sendNotification})
       .run(id,owner,revision,seal(key,JSON.stringify(device),owner+':'+id));
     return {ok:true};
   }
+  const generated=createEditionReports({db,key,accountRevision});
+  function current(player,stamp=Date.now(),summary,edition) {
+    if (edition && !Object.hasOwn(editions,edition)) problem(400,'报别无效。');
+    return player.preferences.reportEditions ? generated.current(player,stamp,edition) :
+      deliverReport(db,dailyReport(db,player,stamp,summary),stamp);
+  }
+  async function sendToDevices(owner,day,edition,stamp) {
+    const prefix=edition ? edition+'_' : '';
+    const sent=prefix+'sent_day', retry=prefix+'retry_at';
+    const devices=db.prepare(`SELECT * FROM report_push_devices WHERE owner_id=? AND ${sent} IS NOT ? AND ${retry}<=?`).all(owner,day,stamp);
+    for (const device of devices) {
+      if (stopped) return;
+      if (accountRevision(owner) !== device.account_revision) continue;
+      try {
+        const subscription = JSON.parse(unseal(key,device.subscription,owner+':'+device.id));
+        await send(subscription,JSON.stringify({owner,day,...(edition && {edition})}),{
+          vapidDetails:{subject:'https://club.01aiedu.com/',...identity()},TTL:3600,timeout:7000,urgency:'normal',
+        });
+        if (!stopped) db.prepare(`UPDATE report_push_devices SET ${sent}=?,${retry}=0 WHERE id=? AND subscription=?`).run(day,device.id,device.subscription);
+      } catch (error) {
+        if (stopped) return;
+        if ([404,410].includes(error.statusCode)) db.prepare('DELETE FROM report_push_devices WHERE id=? AND subscription=?').run(device.id,device.subscription);
+        else db.prepare(`UPDATE report_push_devices SET ${retry}=? WHERE id=? AND subscription=?`).run(stamp+300000,device.id,device.subscription);
+      }
+    }
+  }
   async function tick(stamp = Date.now()) {
     if (running || stopped) return;
     running = true;
@@ -54,34 +81,26 @@ export function reportDelivery({db,key,accountRevision,send = sendNotification})
       const players = db.prepare('SELECT p.id,p.timezone,s.preferences FROM players p LEFT JOIN player_settings s ON s.owner_id=p.id').all();
       for (const row of players) {
         if (stopped) return;
-        const preferences = JSON.parse(row.preferences || '{}');
-        if (preferences.notifications === false || preferences.background === false || accountRevision(row.id) == null) continue;
-        if (localTimestamp(stamp,row.timezone).slice(11,16) < reportPreferences(preferences).reportTime) continue;
-        const day = localDay(stamp,row.timezone);
-        const receipt = db.prepare('SELECT read_at FROM daily_report_messages WHERE owner_id=? AND day=?').get(row.id,day);
-        if (receipt?.read_at) continue;
-        const devices = db.prepare('SELECT * FROM report_push_devices WHERE owner_id=? AND sent_day IS NOT ? AND retry_at<=?').all(row.id,day,stamp);
-        if (receipt && !devices.length) continue;
-        const report = deliverReport(db,dailyReport(db,{...row,preferences},stamp),stamp);
-        if (!report.message) continue;
-        for (const device of devices) {
-          if (stopped) return;
-          if (accountRevision(row.id) !== device.account_revision) continue;
-          try {
-            const subscription = JSON.parse(unseal(key,device.subscription,row.id+':'+device.id));
-            await send(subscription,JSON.stringify({owner:row.id,day}),{
-              vapidDetails:{subject:'https://club.01aiedu.com/',...identity()},TTL:3600,timeout:7000,urgency:'normal',
-            });
-            if (!stopped) db.prepare('UPDATE report_push_devices SET sent_day=?,retry_at=0 WHERE id=? AND subscription=?').run(day,device.id,device.subscription);
-          } catch (error) {
+        const preferences=JSON.parse(row.preferences || '{}');
+        if (preferences.notifications===false || preferences.background===false || accountRevision(row.id)==null) continue;
+        const player={...row,preferences};
+        if (preferences.reportEditions) {
+          const report=current(player,stamp);
+          for (const item of report.editions) {
             if (stopped) return;
-            if ([404,410].includes(error.statusCode)) db.prepare('DELETE FROM report_push_devices WHERE id=? AND subscription=?').run(device.id,device.subscription);
-            else db.prepare('UPDATE report_push_devices SET retry_at=? WHERE id=? AND subscription=?').run(stamp+300000,device.id,device.subscription);
+            if (item.body && !item.readAt) await sendToDevices(row.id,report.day,item.id,stamp);
           }
+          continue;
         }
+        if (localTimestamp(stamp,row.timezone).slice(11,16)<reportPreferences(preferences).reportTime) continue;
+        const day=localDay(stamp,row.timezone);
+        const receipt=db.prepare('SELECT read_at FROM daily_report_messages WHERE owner_id=? AND day=?').get(row.id,day);
+        if (receipt?.read_at) continue;
+        if (receipt && !db.prepare('SELECT 1 FROM report_push_devices WHERE owner_id=? AND sent_day IS NOT ? AND retry_at<=? LIMIT 1').get(row.id,day,stamp)) continue;
+        if (current(player,stamp).message) await sendToDevices(row.id,day,null,stamp);
       }
     } finally { running = false; }
   }
   const timer = setInterval(() => tick().catch(() => console.error('日报投递暂未完成，将在下轮重试。')),60000).unref();
-  return {publicKey:() => identity().publicKey,subscribe,tick,close() { stopped = true; clearInterval(timer); }};
+  return {publicKey:() => identity().publicKey,subscribe,tick,current,close() { stopped = true; generated.close(); clearInterval(timer); }};
 }

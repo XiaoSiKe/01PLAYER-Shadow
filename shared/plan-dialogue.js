@@ -56,6 +56,46 @@ export function planOptions(title, when, today, fallbackDay) {
   }));
 }
 
+const periodPrefix = new RegExp('^(' + periodWord + ')\\s+', 'u');
+
+// Interpret a time supplement against one displayed receipt, never by searching the archive.
+const timeFirst = new RegExp('^(?<when>(?:'+taskDatePattern.source+')?(?:'+periodWord+')?'+clockWord+')\\s*(?:的(?:那个|那节)?|要)?(?<subject>.+)$','u');
+export function receiptTimeReply(task, text, today, {namedOnly=false}={}) {
+  if (!task?.dueDate || task.status !== 'open') return null;
+  const activity = task.title.replace(periodPrefix,'');
+  const subject = activity.replace(/^上(?=.+课$)/u,'');
+  const sentence = text.trim().replace(/^(?:[嗯呃额唔]+[，,\s]*)+/u,'').replace(/[。！!]$/u,'');
+  const statement=sentence.replace(/^我(?=今天|明天|早上|上午|下午|晚上)/u,'');
+  const named = /^(.+?)(?:是在|改到|改成|定在|安排在|是)(.+)$/u.exec(statement);
+  const first = !named && !matchPlanWhen(statement) && timeFirst.exec(statement)?.groups;
+  const title=named?.[1] || first?.subject;
+  if (title && ![task.title,activity,subject].includes(title.trim())) return null;
+  if (!title && namedOnly) return null;
+  const when=(named?.[2] || first?.when || statement).trim();
+  const parts = matchPlanWhen(when);
+  const period = periodPrefix.exec(task.title)?.[1] || '';
+  const target = {id:task.id,expectedUpdatedAt:task.updatedAt};
+  if (parts?.day && taskDateValue(parts.day,today)!==task.dueDate) return null;
+  if (!parts?.clock) {
+    // An unrecognised ending on a spoken clock must not silently lose its minutes.
+    if (!named || !/^[零〇一二两三四五六七八九十0-9]{1,3}点[\p{Script=Han}]$/u.test(when)) return null;
+    return {question:{title:activity,dueDate:task.dueDate,options:[],period,target,
+      prompt:'请确认「'+activity+'」的具体时间（例如 08:30）。'}};
+  }
+  const inheritedPeriod=parts.period || ({今早:'早上',明早:'早上',今晚:'晚上',明晚:'晚上'})[parts.day] || period;
+  const options = planOptions(activity,inheritedPeriod+parts.clock,today,task.dueDate);
+  if (task.plannedTime) {
+    const same=options.find(o=>o.plannedTime===task.plannedTime);
+    if (same) return {existing:task,target};
+    // A second timed statement can describe another occurrence. Only an explicit
+    // named correction authorizes moving one that already has a start time.
+    if (!named) return null;
+  }
+  if (options.length===1) return {draft:options[0],target};
+  return {question:{title:activity,dueDate:task.dueDate,options,target,
+    prompt:'请确认「'+activity+'」的具体时间。'}};
+}
+
 const skipInterpretation = /[？?「」“”『』"\n]|[吗呢][。！!]*$|如果|假如|要是|不打算|不想|不要|先别|别帮|不用|请勿|取消|昨天|昨晚|刚刚|已经完成|举例|比如|示例|听说|据说|他说|她说|能不能|要不要|有没有|几点|怎么|如何|哪些|帮我查|查一下|查找|查阅|建议|推荐|提醒我|通知我|提醒一下|闹钟|草稿|拟一|课表|笔记|刚才那|删除|改期|改到|标为完成|完成了/u;
 export function mayDescribePlan(text) {
   return text.length <= 600 && !skipInterpretation.test(text) && !/不(?:去|开会|参加|用|必|需要)|没有|没去|没打算|请问|讲解|教我|帮我看看|天气|为什么|什么|专注计时|番茄钟|根据|结合|按我的|依据|帮我理清|一周.*计划|每[天周月]/u.test(text) && !text.trimStart().startsWith('/') &&
@@ -79,14 +119,15 @@ export function resolvePlanReply(question, text, today) {
     const matches = options.filter(o => o.plannedTime && (Number(o.plannedTime.slice(0,2)) < 12) === /早上|上午/u.test(period));
     if (matches.length === 1) return {draft:matches[0]};
   }
-  const custom = planOptions(question.title, reply, today, question.dueDate);
   const when = matchPlanWhen(reply);
+  const custom = planOptions(question.title, question.period && when?.clock && !when.day && !when.period ? question.period + reply : reply, today, question.dueDate);
   if (when?.day && !when.period && !when.clock && custom.length === 1 && !/[早晚]/u.test(when.day)) {
     const matches = options.filter(o => o.dueDate === custom[0].dueDate);
     if (matches.length === 1) return {draft:matches[0]};
     if (matches.length > 1) return {question:{...question,dueDate:custom[0].dueDate,options:matches,prompt:'这一天选哪个时间？'}};
     if (question.plannedTime) custom[0].plannedTime = question.plannedTime;
   }
+  if (question.target && custom.length === 1 && !custom[0].plannedTime) return {question};
   if (custom.length === 1) return {draft:custom[0]};
   if (custom.length > 1) return {question:{...question,conflict:false,dueDate:custom[0].dueDate,
     prompt:'「' + question.title + '」选哪个时间？',options:custom}};

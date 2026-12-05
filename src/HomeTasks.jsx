@@ -37,7 +37,7 @@ export default function HomeTasks({ summary, readState, retry, open, changeTaskS
   const available = Boolean(summary) && readState !== 'guest';
   const allDone = available && !summary.todayCount && !summary.scheduled?.pending &&
     (summary.todayDoneCount > 0 || summary.scheduled?.completed > 0);
-  const items = available ? [...summary.preview, ...(summary.undated || []).slice(0,2)] : [];
+  const items = available ? [...summary.preview, ...(summary.undated || [])] : [];
   const rows = available && <>
     {allDone && <p className="home-task-empty" role="status" data-flip-key={mobile ? 'done' : undefined}>恭喜你，今日事，今日毕！</p>}
     {items.length ? <ul className="home-task-rows">

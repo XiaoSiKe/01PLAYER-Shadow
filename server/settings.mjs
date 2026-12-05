@@ -1,4 +1,4 @@
-import { validReportTime, validReportTopics } from '../shared/daily-report.js';
+import { validEditions, validReportTime, validReportTopics } from '../shared/daily-report.js';
 import { bioLimit, shortBio } from '../shared/profile-bio.js';
 export { loadKey, seal, unseal } from './secrets.mjs';
 import { effectiveProvider, providerRevision, saveProvider } from './model-providers.mjs';
@@ -71,6 +71,8 @@ export function saveProfile(db, user, body) {
       for (const key of ['notifications','background']) {
         if (Object.hasOwn(patch,key) && typeof patch[key] !== 'boolean') problem(400, '请选择有效的开关状态。');
       }
+      if (Object.hasOwn(patch,'reportEditions') && !validEditions(patch.reportEditions))
+        problem(400,'请填写早报和晚报的有效时间与提示词。');
       if (Object.hasOwn(patch, 'reportTime') && !validReportTime(patch.reportTime))
         problem(400, '请选择有效的日报送达时间。');
       if (Object.hasOwn(patch, 'reportTopics') && !validReportTopics(patch.reportTopics))

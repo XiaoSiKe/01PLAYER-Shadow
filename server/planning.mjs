@@ -30,6 +30,13 @@ export function taskRow(db, owner, id) {
   return row && presentTask(row);
 }
 
+// Reports use the same completion rules as the plan list, including linked practice.
+export function reportTasksForDay(db,owner,day) {
+  return db.prepare(`SELECT t.title,t.planned_time AS time,CASE WHEN ${done} THEN 'done' ELSE 'open' END AS status
+    FROM active_tasks t WHERE t.owner_id=? AND t.due_date=?
+    ORDER BY t.planned_time IS NULL,t.planned_time,t.priority,t.id LIMIT 100`).all(owner,day);
+}
+
 export function recentTasks(db, owner, full) {
   return db.prepare(`SELECT ${taskColumns} FROM active_tasks t WHERE t.owner_id=? ORDER BY updated_at DESC,id${full ? '' : ' LIMIT 60'}`)
     .all(owner).map(presentTask);
@@ -224,7 +231,10 @@ export function taskSummary(db, owner, today, timezone, limit = 2, includeUndate
       FROM courses WHERE owner_id=? AND cancelled=0 AND starts_at<?`).get(start,start,start,owner,end);
     return { today, timezone, scheduled:{...scheduled}, todayCount: counts.today, overdueCount: counts.overdue, importantOverdueCount: counts.importantOverdue || 0, todayDoneCount: counts.todayDone,
       ...(includeUndated && { undated:pageRows(db, owner, today, null, 'undated', limit) }),
-      preview: counts.today ? pageRows(db, owner, today, null, 'today', limit) : [] };
+      preview: counts.today ? db.prepare(`SELECT ${taskColumns} FROM active_tasks t
+        WHERE t.owner_id=? AND t.due_date=? AND NOT ${done}
+        ORDER BY t.planned_time IS NULL,t.planned_time,t.priority,t.created_at,t.id LIMIT ?`)
+        .all(owner,today,limit).map(presentTask) : [] };
   });
 }
 

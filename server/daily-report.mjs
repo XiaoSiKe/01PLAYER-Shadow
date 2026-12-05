@@ -1,5 +1,5 @@
-import { reportPreferences } from '../shared/daily-report.js';
-import { date, localDay, localDayBounds } from './domain-common.mjs';
+import { editions, reportPreferences } from '../shared/daily-report.js';
+import { date, localDay, localDayBounds, problem } from './domain-common.mjs';
 import { taskSummary, timedTasksForDay } from './planning.mjs';
 
 export function dailyReport(db, player, stamp = Date.now(), summary) {
@@ -30,7 +30,7 @@ export function dailyReport(db, player, stamp = Date.now(), summary) {
   if (ready && topics.includes('tasks')) {
     const tasks = summary?.today === day ? summary : taskSummary(db, id, day, timezone, 3);
     if (tasks.todayCount) cards.push({ id: 'tasks', topic: 'tasks', source: '我的计划', taskCount: tasks.todayCount,
-      title: '今天有 ' + tasks.todayCount + ' 项计划', detail: [...tasks.preview, ...(tasks.upNext || [])].slice(0,3)
+      title: '今天有 ' + tasks.todayCount + ' 项计划', detail: tasks.preview.slice(0,3)
         .map(task => [task.plannedTime,task.title].filter(Boolean).join(' ')).join('、') });
   }
   if (ready && topics.includes('goals')) {
@@ -56,7 +56,13 @@ export function deliverReport(db, report, stamp = Date.now()) {
   return {...report,message:{...message,body:lines.join('\n').slice(0,240)}};
 }
 
-export function readReport(db, owner, day) {
+export function readReport(db, owner, day, ids) {
+  if (ids!==undefined) {
+    if (!Array.isArray(ids) || ids.length>2 || ids.some(id=>!Object.hasOwn(editions,id))) problem(400,'报别无效。');
+    db.prepare('UPDATE report_editions SET read_at=coalesce(read_at,?) WHERE owner_id=? AND day=? AND edition IN (SELECT value FROM json_each(?))')
+      .run(new Date().toISOString(),owner,date(day),JSON.stringify(ids));
+    return {ok:true};
+  }
   db.prepare('UPDATE daily_report_messages SET read_at=coalesce(read_at,?) WHERE owner_id=? AND day=?')
     .run(new Date().toISOString(),owner,date(day));
   return {ok:true};

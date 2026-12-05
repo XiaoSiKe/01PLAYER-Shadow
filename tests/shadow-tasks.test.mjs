@@ -366,3 +366,81 @@ test('私人飞书摘录随草稿发送时，不会被拼入外部检索或直�
   await assert.rejects(send(0,'新建今天待办：未经确认的引文',{feishuExcerpt:true,allowWrite:true}),{status:409,reason:'model_required'});
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks').get().n,0);
 });
+
+test('同一段对话补充课程时间，沿用早上和原编号，只更新一次', async t => {
+  const {db,send,task}=player(t);
+  const opts={conversationId:randomUUID(),scopes:[]};
+  const first=await send(0,'呃，我今天早上要上语文课',opts);
+  const key=randomUUID();
+  const next=await send(first.seq,'嗯，语文课是在八点半',opts,key);
+  assert.equal(next.attachments.task?.id,first.attachments.task.id);
+  assert.equal(task(first.attachments.task.id).plannedTime,'08:30');
+  assert.equal(next.attachments.taskAction,'time');
+  assert.deepEqual(await send(first.seq,'嗯，语文课是在八点半',opts,key),next);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tasks').get().n,1);
+});
+
+test('补时间的澄清绑定原计划，保留分钟且不覆盖其他设备的编辑', async t => {
+  const {send,save,task,db}=player(t);
+  const opts={conversationId:randomUUID(),scopes:[]};
+  const first=await send(0,'我要上语文课',opts);
+  const ask=await send(first.seq,'语文课是在八点半',opts);
+  assert.deepEqual(ask.attachments.planQuestion.options.map(x=>x.plannedTime),['08:30','20:30']);
+  const selected=await send(ask.seq,'上午',{...opts,planReplyTo:ask.seq});
+  assert.equal(selected.attachments.task.id,first.attachments.task.id);
+  assert.equal(selected.attachments.task.plannedTime,'08:30');
+  const later=await send(selected.seq,'我明天早上要上数学课',opts);
+  const unclear=await send(later.seq,'数学课是在八点举',opts);
+  assert.equal(unclear.attachments.planQuestion.options.length,0);
+  const row=task(later.attachments.task.id);
+  save('task.save',{id:row.id,expectedUpdatedAt:row.updatedAt,title:'其他设备已修改'});
+  await assert.rejects(send(unclear.seq,'八点半',{...opts,planReplyTo:unclear.seq}),{status:409});
+  assert.equal(task(row.id).plannedTime,null);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tasks').get().n,2);
+});
+
+test('隔轮按课名补时间、换语序重述和明确改时都沿用同一编号', async t=>{
+  const {send,task,db}=player(t);
+  const opts={conversationId:randomUUID(),scopes:[]};
+  const first=await send(0,'我今天早上要上语文课',opts);
+  const aside=await send(first.seq,'你是谁？',opts);
+  const timed=await send(aside.seq,'八点半的那个语文课',opts);
+  assert.equal(timed.attachments.task.id,first.attachments.task.id);
+  const repeated=await send(timed.seq,'今天早上八点半上语文课',opts);
+  assert.equal(repeated.attachments.alreadyPlanned,true);
+  assert.equal(repeated.attachments.task.updatedAt,timed.attachments.task.updatedAt);
+  const revised=await send(repeated.seq,'语文课改到上午九点半',opts);
+  assert.equal(revised.attachments.task.id,first.attachments.task.id);
+  assert.equal(task(first.attachments.task.id).plannedTime,'09:30');
+  const tomorrow=await send(revised.seq,'我明天早上八点半要上语文课',opts);
+  assert.notEqual(tomorrow.attachments.task.id,first.attachments.task.id);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tasks').get().n,2);
+});
+
+test('对话按原编号确认删除，取消不改清单，重复确认仍可恢复', async t=>{
+  const {send,db,user,save,task}=player(t);
+  const opts={conversationId:randomUUID(),scopes:['agenda']};
+  const first=await send(0,'我今天早上八点半要上语文课',opts);
+  const id=first.attachments.task.id;
+  const draft=await send(first.seq,'删除这条计划',opts);
+  assert.equal(draft.attachments.taskAction,'delete');
+  assert.equal(task(id).title,'上语文课');
+  dismissProposal(db,user.id,{seq:draft.seq,conversationId:opts.conversationId});
+  const ask=await send(draft.seq,'删除计划「上语文课」',opts);
+  assert.equal(ask.attachments.proposal.id,id);
+  const removed=acceptProposal(db,user.id,ask.seq,opts.conversationId);
+  assert.equal(removed.id,id);
+  assert.ok(acceptProposal(db,user.id,ask.seq,opts.conversationId).alreadyAccepted);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM active_tasks').get().n,0);
+  save('task.restore',{id,expectedUpdatedAt:removed.updatedAt});
+  assert.equal(task(id).plannedTime,'08:30');
+});
+
+test('Agent 提取的钟点在提交前绑定原回执，保留原日期和早晚', async()=>{
+  const previous={id:'course',dueDate:'2026-12-07',title:'早上 上语文课',status:'open',updatedAt:'revision',plannedTime:null};
+  let result;
+  const tool=interpretPlanTool('说到语文课，开始时间其实是八点半','2026-12-06',x=>{result=x;},previous);
+  await tool.execute({activity:'语文课',times:['八点半'],decided:true},{signal:AbortSignal.timeout(2000)});
+  assert.equal(result.target.id,'course');
+  assert.deepEqual([result.draft.dueDate,result.draft.plannedTime],['2026-12-07','08:30']);
+});

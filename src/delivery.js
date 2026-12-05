@@ -10,7 +10,7 @@ export function notificationPermission(ask = false) {
 }
 
 // The OS owns permission on this device. Recheck it when returning from system settings.
-export function useDelivery(player, sessionReady, applyReport) {
+export function useDelivery(player, sessionReady, applyReport, generating) {
   const [permission, setPermission] = useState('default');
   const [error, setError] = useState('');
   const owner = player?.id;
@@ -83,31 +83,32 @@ export function useDelivery(player, sessionReady, applyReport) {
         const previous = JSON.parse(localStorage.getItem(key) || 'null');
         const ids = new Set(previous?.day === report.day ? previous.ids : []);
         if (report.cards.every(card => ids.has(card.id))) return;
-        await showReportNotice(owner,report.day,report.message.body);
+        await showReportNotice(owner,report.day,report.message.body,report.edition);
         if (!live) return;
         for (const card of report.cards) ids.add(card.id);
         localStorage.setItem(key,JSON.stringify({day:report.day,ids:[...ids]}));
       } catch { /* Offline or suspended pages reconnect on the next tick or on return. */ }
       finally { busy = false; }
     }
-    const timer = setInterval(poll,60000);
+    const timer = setInterval(poll,generating ? 4000 : 60000);
     document.addEventListener('visibilitychange',poll);
     window.addEventListener('online',poll);
     window.addEventListener('focus',poll);
     return () => { live = false; controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange',poll);
       window.removeEventListener('online',poll); window.removeEventListener('focus',poll); };
-  }, [owner,background,notifications,sessionReady,applyReport]);
+  }, [owner,background,notifications,sessionReady,applyReport,generating]);
   return { permission, setPermission, error };
 }
 
-async function showReportNotice(owner, day, body) {
-  const options = {body,tag:'shadow-report-' + owner + '-' + day,data:{owner,day}};
+async function showReportNotice(owner, day, body, edition) {
+  const title=edition==='morning'?'Shadow 早报':edition==='evening'?'Shadow 晚报':'Shadow 日报';
+  const options = {body,tag:'shadow-report-' + owner + '-' + day+(edition?'-'+edition:''),data:{owner,day}};
   if ('serviceWorker' in navigator) {
     await navigator.serviceWorker.register('/player/report-worker.js', {scope:'/player/'});
     const worker = await navigator.serviceWorker.ready;
-    if (isCurrentPlayer(owner)) await worker.showNotification('Shadow 日报',options);
+    if (isCurrentPlayer(owner)) await worker.showNotification(title,options);
   } else {
-    const notice = new Notification('Shadow 日报',options);
+    const notice = new Notification(title,options);
     notice.onclick = () => { window.focus(); location.hash = 'today?tab=report'; notice.close(); };
   }
 }

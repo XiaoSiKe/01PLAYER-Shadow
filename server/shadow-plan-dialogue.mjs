@@ -1,5 +1,5 @@
 import { shadowJsonTool } from './shadow-tool-definition.mjs';
-import { clockWord, matchPlanWhen, periodWord, planOptions } from '../shared/plan-dialogue.js';
+import { clockWord, receiptTimeReply, matchPlanWhen, periodWord, planOptions } from '../shared/plan-dialogue.js';
 import { taskDatePattern, taskDateValue } from '../shared/task-date.js';
 import { parseTaskCommand } from '../shared/shadow-task.js';
 import { concisePlanTitle } from '../shared/plan-title.js';
@@ -75,7 +75,7 @@ export function groundedPlanTitle(text, activity, proposed) {
 
 // Only evidence in this utterance can supply fields, regardless of which
 // other records or tools the player allowed in the conversation.
-export function interpretPlanTool(text, today, receive) {
+export function interpretPlanTool(text, today, receive, previousReceipt) {
   return shadowJsonTool('capture_plan', '从本轮原话中提取本人要做的一件事。activity、day 和 times 均逐字摘录。' +
     '另用 title 概括要落实的行动，通常为 4 至 20 字。优先用原话中的关键词，可调整语序；保留主题、人物或目的地，省去语气词和已单列的日期钟点。只有“开个会”时写“会议”，给了议题就写议题；去某地并要求订票时写订票和目的地，票种以原话为准。' +
     'day 是各时段共用的日期，times 是原话里的候选时间。尚属想法、需选择或不确定时 decided=false。',
@@ -96,6 +96,19 @@ export function interpretPlanTool(text, today, receive) {
     const unclearTime = (day && !date) || times.some(time => !matchPlanWhen(time)) || hasTiming.test(remainder) ||
       /(?:点|时|\d)(?:之?前|之?后|左右)|半小时后|每[天周月]|每天|每周/u.test(text);
     const undecided = !decided || /可能|或许|也许|我想|考虑|要不|或者|还是|不确定|没定|待定|如果|只想|然后|另外|顺便|还要|并且|[、；;]/u.test(text);
+    // Reconcile grounded model extraction with the previous receipt before proposing a new row.
+    const spokenDay=taskDatePattern.exec(text)?.[0];
+    if (previousReceipt && !previousReceipt.plannedTime && (!spokenDay || taskDateValue(spokenDay,today)===previousReceipt.dueDate) &&
+        times.length===1 && !/(?:另|再|还要|新建|创建|新增|下一节|第二节)/u.test(text)) {
+      const match=receiptTimeReply(previousReceipt,activity+'是在'+times[0],today);
+      if (match) {
+        const target=match.target || match.question?.target;
+        if (!unclearTime && !undecided && match.draft) receive(match);
+        else receive({question:{...askPlanTime(previousReceipt.title,previousReceipt.dueDate,
+          unclearTime ? [] : match.question?.options || [match.draft]),target}});
+        return {understood:true};
+      }
+    }
     if (!unclearTime && !undecided && options.length === 1) receive({draft:options[0]});
     else {
       const question = askPlanTime(title,date || null,unclearTime ? [] : options);

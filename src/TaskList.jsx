@@ -12,7 +12,7 @@ import { Icon } from './icons';
 import './tasks.css';
 import './task-agenda.css';
 
-const headings = { today: '今天', overdue: '逾期', upcoming: '之后', undated: '未定', completed: '已完成' };
+const headings = { today: '今天', overdue: '已逾期', upcoming: '之后', undated: '未定', completed: '已完成' };
 
 function readGroups(view, goalId, signal, group, cursor) {
   const params = new URLSearchParams({ view, includeScheduled:'1' });
@@ -25,20 +25,6 @@ function readGroups(view, goalId, signal, group, cursor) {
 function appendGroup(first, next) {
   const seen = new Set(first.items.map(row => row.id));
   return { ...next, items: [...first.items, ...next.items.filter(row => !seen.has(row.id))] };
-}
-
-// The API pages overdue and due-today records independently. Keep their cursors
-// when showing them under one heading, including the home overdue shortcut.
-function displayGroups(groups, overdueFirst) {
-  const overdue = groups?.find(group => group.key === 'overdue');
-  if (!overdue) return groups;
-  return groups.filter(group => group !== overdue).map(group => {
-    if (group.key !== 'today') return group;
-    const sources = [overdue, group];
-    const items = sources.flatMap(source => source.items);
-    if (!overdueFirst) items.sort((a,b) => Number(Boolean(b.startsAt)) - Number(Boolean(a.startsAt)));
-    return {...group, items, count:overdue.count + group.count, sources};
-  });
 }
 
 function GroupRows({ group, open, changeTaskStatus, groupId, zone }) {
@@ -94,7 +80,7 @@ function Groups({ view, goalId, target, open, changeTaskStatus, taskRevision, su
   }, [target]);
   useEffect(() => {
     if (groups && target && positioned.current !== target) {
-      const heading = document.getElementById('task-group-' + (target === 'overdue' ? 'today' : target));
+      const heading = document.getElementById('task-group-' + target);
       if (heading) {
         heading.focus({ preventScroll: true });
         heading.scrollIntoView({ block: 'start' });
@@ -157,13 +143,13 @@ function Groups({ view, goalId, target, open, changeTaskStatus, taskRevision, su
     {error && <div className="task-feedback" role="alert" data-flip-key="feedback">{error}{groups && ' · 暂未更新'}
       <button type="button" onClick={() => refresh(n => n + 1)}>重试</button></div>}
     {!groups && !error && <p className="hint" role="status">正在读取计划…</p>}
-    {displayGroups(groups, target === 'overdue')?.filter(group => group.count > 0).map(group => {
+    {groups?.filter(group => group.count > 0).map(group => {
       const id = 'task-group-' + group.key;
       const rows = <>
         <GroupRows group={group} zone={summary?.timezone} open={open} changeTaskStatus={changeTaskStatus} groupId={id}/>
-        {(group.sources || [group]).map(source => source.nextCursor && <button type="button" key={source.key}
-          className="task-more" data-flip-key={'more:' + source.key} disabled={refreshing || !!pendingGroup}
-          onClick={() => loadGroup(source)}>{pendingGroup === source.key ? '正在读取…' : '继续加载' + headings[source.key] + '计划'}</button>)}
+        {group.nextCursor && <button type="button"
+          className="task-more" data-flip-key={'more:' + group.key} disabled={refreshing || !!pendingGroup}
+          onClick={() => loadGroup(group)}>{pendingGroup === group.key ? '正在读取…' : '继续加载' + headings[group.key] + '计划'}</button>}
       </>;
       return <section className="task-group" aria-labelledby={id} key={group.key}>
         <div className="task-group-heading" data-flip-key={'heading:' + group.key}>

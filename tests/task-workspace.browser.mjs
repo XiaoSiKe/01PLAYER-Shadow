@@ -63,6 +63,10 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   }
   assert.equal(startup.filter(path=>path.endsWith('/state')).length,1);
   assert.equal(startup.filter(path=>path.endsWith('/tasks')).length,0);
+  await page.locator('#home-task-overdue').click();
+  await page.waitForFunction(()=>document.activeElement?.id==='task-group-overdue');
+  await page.goBack();
+  await button(page,'新建计划').waitFor();
   await openNewPlan(page);
   const form=page.getByRole('dialog',{name:'新建计划',exact:true});
   const title='打印答辩图纸';
@@ -164,9 +168,12 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   await button(tabs,'待处理').click();
   const pendingSections=page.locator('.task-groups');
   const todayPlans=pendingSections.getByRole('region',{name:'今天',exact:true});
-  await todayPlans.getByText('逾期事项',{exact:true}).waitFor();
-  assert.deepEqual(await pendingSections.getByRole('heading',{level:2}).allTextContents(), ['今天','之后']);
-  assert.ok(await todayPlans.getByText(dateLabel(adjacentDay(today,-1),true)+'之前',{exact:true}).isVisible());
+  const overduePlans=pendingSections.getByRole('region',{name:'已逾期',exact:true});
+  await overduePlans.getByText('逾期事项',{exact:true}).waitFor();
+  assert.equal(await todayPlans.getByText('逾期事项',{exact:true}).count(),0);
+  assert.equal(await overduePlans.locator('.task-group-count').innerText(),'1 件');
+  assert.deepEqual(await pendingSections.getByRole('heading',{level:2}).allTextContents(), ['已逾期','今天','之后']);
+  assert.ok(await overduePlans.getByText(dateLabel(adjacentDay(today,-1),true)+'之前',{exact:true}).isVisible());
   await button(page,'完成'+title).click();
   await pendingSections.getByRole('heading',{name:'之后',exact:true}).waitFor({state:'hidden'});
   assert.equal(await pendingSections.getByText('暂无计划。',{exact:true}).count(),0);

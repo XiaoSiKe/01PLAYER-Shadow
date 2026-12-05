@@ -12,7 +12,7 @@ const sameRevision = (a, b) => a.id === b.id && a.updatedAt === b.updatedAt;
 function useHomeTaskPreview(summary, mobile, changeTaskStatus) {
   const [dismissals, setDismissals] = useState([]);
   const [error, setError] = useState('');
-  const candidates = useMemo(() => [...(summary?.preview || []), ...(summary?.upNext || []), ...(summary?.undated || [])], [summary]);
+  const candidates = useMemo(() => [...(summary?.preview || []), ...(summary?.undated || [])], [summary]);
 
   useEffect(() => {
     const settled = dismissals.filter(entry => entry.confirmed && !candidates.some(row => sameRevision(entry.task, row)));
@@ -39,11 +39,11 @@ function useHomeTaskPreview(summary, mobile, changeTaskStatus) {
   if (!mobile || !summary) return { summary, changeTaskStatus };
   const remaining = candidates.filter(row => !dismissals.some(entry => sameRevision(entry.task, row)));
   const dated = remaining.filter(task => task.dueDate);
-  const removed = summary.preview.length + (summary.upNext?.length || 0) - dated.length;
+  const removed = summary.preview.length - dated.length;
   return {
     summary: {
       ...summary,
-      preview: dated.slice(0, 2),
+      preview: dated,
       undated: remaining.filter(task => !task.dueDate),
       todayCount: summary.todayCount - removed,
       todayDoneCount: summary.todayDoneCount + removed,

@@ -4,14 +4,17 @@ import OperationsHealth,{ReadNotice,More} from './OperationsHealth';
 import OperationsUpdates from './OperationsUpdates';
 import OperationsQueue from './OperationsQueue';
 import {newKey} from './api';
+import {Icon} from './icons';
+import {calendarText} from './calendar-labels';
 import './operations.css';
 
 const tabs={health:'运行概览',queue:'待处理',updates:'依赖更新',logs:'监控日志'};
-function SiteActivity({business}) {
+const tabIcons={health:'chart',queue:'manage-list',updates:'branch',logs:'history'};
+function SiteActivity({business,onReview}) {
   if (!business) return null;
   const metrics=[['已建档玩家',business.players],['未完成计划',business.openTasks],['排队委托',business.queuedJobs],['执行中委托',business.runningJobs]];
   return <section className="ops-block"><div className="ops-section-head"><h2>站点业务</h2><div className="ops-links">
-    <a className="ops-link" href="/plaza?view=review&amp;from=%2Fplayer%2F%23operations">官网项目审核</a>
+    <button className="ops-link" type="button" onClick={onReview}>查看待审事项 <Icon name="arrow" size={16}/></button>
   </div></div><dl className="ops-business">{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{Number.isFinite(value)?value.toLocaleString('zh-CN'):'未采集'}</dd></div>)}</dl></section>;
 }
 function externalLink(value) {
@@ -33,11 +36,36 @@ function Alerts({external,scope,revision}) {
         <small className="ops-note">核对时间　{opsDate(alerts.data.checkedAt)}</small></>}</>}
   </section>;
 }
+const logDay=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric'});
+const logTime=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+
+function EventList({items}) {
+  const days=new Map();
+  for (const item of items) {
+    const day=calendarText(logDay.format(new Date(item.at)));
+    if (!days.has(day)) days.set(day,[]);
+    days.get(day).push(item);
+  }
+  return Array.from(days,([day,events])=><section key={day} className="ops-day" aria-label={day}>
+    <h3>{day}</h3>
+    <ol className="ops-log">{events.map(item=><li key={item.id}>
+      <time dateTime={item.at}>{logTime.format(new Date(item.at))}</time>
+      <span data-level={item.level}>{levelNames[item.level]??item.level}</span>
+      <span className="ops-category">{categoryNames[item.category]??item.category}</span>
+      <p>{item.message}</p>
+    </li>)}</ol>
+  </section>);
+}
 function Logs({scope,revision}) {
   const defaults={level:'',category:'',q:'',from:'',to:''};
   const [fields,setFields]=useState(defaults);
   const [query,setQuery]=useState('limit=30');
   const [error,setError]=useState('');
+  function reset() {
+    setFields(defaults);
+    setQuery('limit=30');
+    setError('');
+  }
   const logs=useOpsResource('logs?'+query,scope,revision);
   function filter(event) {
     event.preventDefault();
@@ -47,20 +75,22 @@ function Logs({scope,revision}) {
       key==='from'||key==='to' ? new Date(value).toISOString() : value.trim());
     setError('');setQuery(params.toString());
   }
-  return <section aria-label="运行事件"><div className="ops-section-head"><h2>运行事件</h2></div>
-    <form className="ops-filters" onSubmit={filter}>
-      <label>搜索日志<input type="search" maxLength={120} value={fields.q} onChange={e=>setFields({...fields,q:e.target.value})}/></label>
+  return <section aria-label="运行事件">
+    <form className="ops-filters ops-log-filters" onSubmit={filter}>
+      <label>搜索日志<input type="search" placeholder="关键词" maxLength={120} value={fields.q} onChange={e=>setFields({...fields,q:e.target.value})}/></label>
       <label>级别<select value={fields.level} onChange={e=>setFields({...fields,level:e.target.value})}><option value="">全部</option>
         {Object.entries(levelNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       <label>分类<select value={fields.category} onChange={e=>setFields({...fields,category:e.target.value})}><option value="">全部</option>
         {Object.entries(categoryNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+      <details className="ops-date-filter"><summary>时间范围{(fields.from || fields.to) && ' · 已指定'}</summary><div>
       <label>开始时间<input type="datetime-local" value={fields.from} onChange={e=>setFields({...fields,from:e.target.value})}/></label>
       <label>结束时间<input type="datetime-local" value={fields.to} onChange={e=>setFields({...fields,to:e.target.value})}/></label>
+      </div></details>
       <button type="submit" className="ops-button">筛选日志</button>
+      {(query!=='limit=30' || Object.values(fields).some(Boolean)) && <button type="button" className="ops-link" onClick={reset}>清除筛选</button>}
     </form>
     {error && <p className="ops-notice" role="alert">{error}</p>}<ReadNotice resource={logs} empty="没有符合条件的日志。"/>
-    {logs.data?.items.length>0 && <ol className="ops-log">{logs.data.items.map(item=><li key={item.id}><time>{opsDate(item.at)}</time>
-      <span data-level={item.level}>{levelNames[item.level]??item.level}</span><div><strong>{categoryNames[item.category]??item.category}</strong><p>{item.message}</p></div></li>)}</ol>}
+    {logs.data?.items.length>0 && <EventList items={logs.data.items}/>}
     <More resource={logs} label="更早的日志"/></section>;
 }
 function Board({scope,tab,setTab,scanIntent,scanStorageKey}) {
@@ -101,20 +131,38 @@ function Board({scope,tab,setTab,scanIntent,scanStorageKey}) {
       }
     } finally {running.current=false;setBusy(false);}
   }
-  return <>
-    <header className="ops-heading"><button className="ops-button" type="button"
-      disabled={overview.loading || busy} onClick={()=>{setFeedback('');refresh(n=>n+1);}}>刷新数据</button></header>
-    <nav className="page-tabs ops-tabs" aria-label="运营栏目">{Object.entries(tabs).map(([id,label])=><button type="button" key={id}
-      aria-current={id===tab?'page':undefined} onClick={()=>{setTab(id);setFeedback('');setFailure('');}}>{label}</button>)}</nav>
+  function switchTab(id) {
+    setTab(id);
+    setFeedback('');
+    setFailure('');
+    window.scrollTo(0,0);
+  }
+  return <div className="ops-layout">
+    <aside className="ops-sidebar">
+      <nav className="ops-tabs" aria-label="运营栏目">
+        {Object.entries(tabs).map(([id,label])=><button type="button" key={id}
+          aria-current={id===tab?'page':undefined} onClick={()=>switchTab(id)}>
+          <Icon name={tabIcons[id]} size={18}/>{label}
+        </button>)}
+      </nav>
+    </aside>
+    <div className="ops-content">
+    <header className="ops-heading"><h2>{tabs[tab]}</h2>
+      <button className="ops-button ops-refresh" type="button" disabled={overview.loading || busy}
+        onClick={()=>{setFeedback('');setFailure('');refresh(n=>n+1);}}>
+        <Icon name="refresh" size={15}/>刷新数据
+      </button>
+    </header>
     <ReadNotice resource={overview}/>
     {feedback && <p role="status" className="ops-note">{feedback}</p>}{failure && <p role="alert" className="ops-notice">{failure}</p>}
     {tab==='queue' ? <OperationsQueue scope={scope} revision={revision}/> : tab==='logs' ?
       <Logs scope={scope} revision={revision}/> : overview.data && <>{tab==='health' ? <>
       <OperationsHealth overview={overview.data} scope={scope} busy={busy} act={act} revision={revision+'/'+pulse}/>
-      <SiteActivity business={overview.data.business}/>
+      <SiteActivity business={overview.data.business} onReview={()=>switchTab('queue')}/>
       <Alerts external={overview.data.external} scope={scope} revision={revision+'/'+pulse}/>
       </> : <OperationsUpdates overview={overview.data} scope={scope} revision={revision} busy={busy} act={act}/>}</>}
-  </>;
+    </div>
+  </div>;
 }
 function AdminScreen({owner}) {
   const scanIntent=useRef(null);
@@ -136,10 +184,17 @@ function AdminScreen({owner}) {
   return <Board scope={{owner,deny}} tab={tab} setTab={setTab} scanIntent={scanIntent} scanStorageKey={'01player-ops-scan:'+owner}/>;
 }
 export default function Operations({session,sessionCheck,login,retryTaskRead}) {
-  return <div className="page-body ops-page">{sessionCheck==='ready' && session?.role==='admin' ?
-    <AdminScreen key={session.id} owner={session.id}/> : <>
-    {sessionCheck==='checking' ? <p role="status">正在核对管理权限…</p> : sessionCheck==='unavailable' ?
-      <><p role="alert">账号服务暂不可达。</p><button type="button" className="ops-button" onClick={retryTaskRead}>重新连接</button></> :
-      session ? <p role="status">此账号没有站点管理权限。</p> :
-        <button type="button" className="ops-primary" onClick={login}>登录管理员账号</button>}</>}</div>;
+  if (sessionCheck==='ready' && session?.role==='admin') {
+    return <div className="page-body ops-page"><AdminScreen key={session.id} owner={session.id}/></div>;
+  }
+  return <div className="page-body ops-page">
+    <section className="ops-access" aria-label="管理员访问">
+      <Icon name="key" size={24}/><h2>管理员访问</h2>
+      {sessionCheck==='checking' ? <p role="status">正在核对管理权限…</p> : sessionCheck==='unavailable' ?
+        <><p role="alert">账号服务暂不可达。</p><button type="button" className="ops-button" onClick={retryTaskRead}>重新连接</button></> :
+        session ? <p role="status">此账号没有站点管理权限。</p> :
+          <><p>使用零一玩家社区管理员账号进入运营后台。</p>
+            <button type="button" className="ops-primary" onClick={login}>登录管理员账号</button></>}
+    </section>
+  </div>;
 }

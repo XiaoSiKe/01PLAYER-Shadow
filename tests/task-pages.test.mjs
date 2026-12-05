@@ -126,9 +126,10 @@ test('按当地日一次读取首页摘要，包含完整数量；日期、账�
   assert.equal(today.todayDone.count, 1);
   assert.deepEqual(today.todayDone.items, []);
   assert.deepEqual(ids(page({ view:'today', group:'todayDone' }).groups[0].items), ['done']);
-  assert.deepEqual(summary(), { today:day, timezone:zone, scheduled:{pending:0,completed:0,overdue:0}, todayCount:64, overdueCount:1, importantOverdueCount:0, todayDoneCount:1,
-    undated:byGroup(page({view:'pending'})).undated.items,
-    preview:today.today.items.slice(0,2), upNext:today.today.items.slice(2,4) });
+  const { preview, ...homeCounts } = summary();
+  assert.deepEqual(ids(preview),Array.from({length:64},(_,i)=>'today-'+String(i).padStart(2,'0')));
+  assert.deepEqual(homeCounts, { today:day, timezone:zone, scheduled:{pending:0,completed:0,overdue:0}, todayCount:64, overdueCount:1, importantOverdueCount:0, todayDoneCount:1,
+    undated:byGroup(page({view:'pending'})).undated.items });
   db.prepare("UPDATE tasks SET priority=0 WHERE owner_id='a' AND id='overdue'").run();
   assert.equal(summary().importantOverdueCount, 1);
   const cursor = today.today.nextCursor;
@@ -297,4 +298,22 @@ test('计划分页先按开始时间，再列仅有日期的事项，未定日�
   assert.deepEqual(ids([...first.today.items,...last.items]),[...ordered,untimed.id]);
   assert.equal(last.nextCursor,null);
   assert.deepEqual(ids(first.undated.items),[undated.id]);
+});
+
+test('首页计划预览优先展示今天较早的定时事项', t => {
+  const {save,summary}=setup(t);
+  save({title:'去深圳',dueDate:day});
+  save({title:'去广州',dueDate:day,plannedTime:'15:30'});
+  const course=save({title:'上语文课',dueDate:day,plannedTime:'08:30'});
+  assert.equal(summary().preview[0].id,course.id);
+});
+
+test('首页一次返回全部未定日期计划与超过 30 项的当日日程', t => {
+  const {db,save,act}=setup(t);
+  for (let i=0;i<7;i++) save({title:'未定日期 '+i});
+  for (let i=0;i<35;i++) act('course.save',{title:'今日课程 '+i,
+    startsAt:'2026-11-30T20:00:00Z',endsAt:'2026-11-30T21:00:00Z'});
+  const state=readPlayerState(db,{id:'a',name:'a'},'UTC',false,Date.parse('2026-11-30T18:00:00Z'));
+  assert.equal(state.taskSummary.undated.length,7);
+  assert.equal(new Set(state.domains.upcoming.map(course=>course.id)).size,35);
 });
