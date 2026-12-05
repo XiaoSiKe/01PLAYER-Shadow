@@ -126,7 +126,7 @@ test('同一次睡眠跨午夜保留晚间依据与今晨目标，到达起床�
     assert.equal(result.windDownMinutes,45);
     assert.match(reason(result,'voice'),/本人自述有压力/);
     assert.match(reason(result,'training'),/结束于预留上床时间前三小时内/);
-    assert.match(reason(result,'tasks'),/2026-11-30 到期的待办剩 1 项，另有 0 项/);
+    assert.match(reason(result,'tasks'),/2026-11-30 到期的计划剩 1 项，另有 0 项/);
   }
   assert.equal(evening.remainingMinutes,421);
   assert.equal(afterMidnight.remainingMinutes,419);
@@ -137,7 +137,7 @@ test('同一次睡眠跨午夜保留晚间依据与今晨目标，到达起床�
   assert.equal(tomorrow.windDownMinutes,30);
   assert.doesNotMatch(reason(tomorrow,'voice'),/本人自述有压力/);
   assert.doesNotMatch(reason(tomorrow,'training'),/结束于预留上床时间前三小时内/);
-  assert.match(reason(tomorrow,'tasks'),/2026-12-01 到期的待办剩 1 项，另有 1 项/);
+  assert.match(reason(tomorrow,'tasks'),/2026-12-01 到期的计划剩 1 项，另有 1 项/);
   assert.equal(plan('2026-12-01T06:59').remainingMinutes,1);
   const morning = plan('2026-12-01T07:00');
   assert.equal(morning.canPlanTomorrow,false);

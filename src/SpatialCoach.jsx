@@ -3,7 +3,7 @@ import {newKey, playerPath, request} from './api';
 import {Modal} from './kit';
 
 const labels = { confirmed:'等待教练回执', working:'教练处理中', ready:'建议待确认', needs_input:'教练需要补充',
-  failed:'未生成建议', stopped:'已停止本地委托', saved:'已保存待办' };
+  failed:'未生成建议', stopped:'已停止本地委托', saved:'已保存计划' };
 
 function CoachResult({job, busy, run, openTask, revise}) {
   const [title,setTitle] = useState(job.draft?.title ?? '');
@@ -15,10 +15,10 @@ function CoachResult({job, busy, run, openTask, revise}) {
     {job.draft && <><p>{job.draft.issue}</p>
       <p>原文依据「{job.draft.evidence}」</p><p>完成标准：{job.draft.criterion}</p></>}
     {job.state === 'ready' && <>
-      <label>待办标题<input value={title} maxLength={300} onChange={e=>setTitle(e.target.value)}/></label>
+      <label>计划标题<input value={title} maxLength={300} onChange={e=>setTitle(e.target.value)}/></label>
       <label>截止日期（可选）<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
       <button className="button primary" disabled={busy || !title.trim()} type="button"
-        onClick={()=>run('save',{id:job.id,title:title.trim(),dueDate:date || null})}>确认保存到待办</button>
+        onClick={()=>run('save',{id:job.id,title:title.trim(),dueDate:date || null})}>确认保存到计划</button>
     </>}
     {['confirmed','working'].includes(job.state) && <button className="button" type="button" disabled={busy}
       onClick={()=>run('refresh',{id:job.id})}>核对进度</button>}
@@ -27,8 +27,8 @@ function CoachResult({job, busy, run, openTask, revise}) {
     {job.state === 'stopped' && job.cancelPending && <button type="button" className="button" disabled={busy}
       onClick={()=>run('refresh',{id:job.id})}>核对取消结果</button>}
     {job.state !== 'stopped' && <button className="button" type="button" disabled={busy}
-      onClick={()=>run('withdraw',{id:job.id})}>{job.state === 'saved' ? '撤回原文，保留待办' : '撤回委托'}</button>}
-    {job.taskId && <button className="button" type="button" onClick={()=>openTask(job.taskId)}>打开已保存待办</button>}
+      onClick={()=>run('withdraw',{id:job.id})}>{job.state === 'saved' ? '撤回原文，保留计划' : '撤回委托'}</button>}
+    {job.taskId && <button className="button" type="button" onClick={()=>openTask(job.taskId)}>打开已保存计划</button>}
   </section>;
 }
 

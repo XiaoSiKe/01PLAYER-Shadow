@@ -80,7 +80,7 @@ export function taskWordCorrection(chat) {
   const phrase = /^\s*(?:请)?(?:帮我|给我)?(寄(一?[个条])(?:[代带]办|待办))(?=[，,：:\s]*(?:今天|明天|后天|明早|明晚|下周))/u.exec(spoken);
   if (phrase) {
     const end = origin.start + phrase[0].length;
-    return { word: phrase[1], replacement: '记' + phrase[2] + '待办', start: end - phrase[1].length, end };
+    return { word: phrase[1], replacement: '记' + phrase[2] + '计划', start: end - phrase[1].length, end };
   }
   const candidate = /(?:拟|列|建|添加|加|记)(?:一?[条项个])?(?:(?:今天|明天|后天|周[一二三四五六日天])到期的)?\s*([代带][办版]|带板)(?=[，。？！、；,.?!;\s]|今天|明天|后天|$)/u.exec(spoken);
   if (!candidate) return null;

@@ -41,8 +41,9 @@ test('手机从链接预览并订阅，课程按来源同步，失败保留数�
   const rows = ()=>suite.db.prepare('SELECT id,title FROM courses WHERE owner_id=? AND cancelled=0 ORDER BY source_uid').all(user.id);
   await page.goto(origin+'/player/#focus');
   await page.getByPlaceholder('例如，阅读《毛选》').waitFor();
-  await page.goto(origin+'/player/#tasks?view=timetable');
-  await button('导入课表').click();
+  await page.goto(origin+'/player/#tasks');
+  await button('添加计划').click();
+  await button('添加课表').click();
   await button('订阅链接').click();
   const input = page.getByLabel('日历订阅地址');
   await input.fill(url.replace('https:','webcal:'));
@@ -57,11 +58,13 @@ test('手机从链接预览并订阅，课程按来源同步，失败保留数�
   const feed = suite.db.prepare('SELECT * FROM course_subscriptions').get();
   assert.ok(!JSON.stringify(feed).includes('fixture-only'));
   await page.goto(origin+'/player/#schedule');
-  await button('导入课表').click();
   await button('订阅链接').click();
   content = calendar(['数学调课']);
-  await button('立即同步').click();
-  await page.getByText('课表已同步，共 1 节课。',{exact:true}).waitFor();
+  const [refreshed] = await Promise.all([
+    page.waitForResponse(response=>response.url().endsWith('/course-feeds/refresh') && response.ok()),
+    button('立即同步').click(),
+  ]);
+  assert.equal((await refreshed.json()).count,1);
   assert.deepEqual(rows().map(r=>[r.id,r.title]),[[initial[0].id,'数学调课']]);
   const service = createCourseSubscriptions({db:suite.db,key:loadKey(dir),accountRevision:()=>0,fetchFeed});
   t.after(()=>service.close());

@@ -5,7 +5,7 @@ import { Icon } from './icons';
 import { PriorityChoices } from './TaskChoices';
 import { PixelIcon } from './PixelIcon';
 import ExerciseEditor from './ExerciseEditor';
-import { newKey, wallInstants, resolveWallTime, request, playerPath } from './api';
+import { newKey, wallInstants, resolveWallTime } from './api';
 import { Button } from './OfficialUi';
 export { Button } from './OfficialUi';
 export function Heading({ title, icon, children }) {
@@ -18,10 +18,10 @@ export function Heading({ title, icon, children }) {
     </div>
   );
 }
-export function Row({ title, detail, icon, children, onClick }) {
+export function Row({ id, title, detail, icon, children, onClick }) {
   const Tag = onClick ? 'button' : 'div';
   return (
-    <Tag className="row" {...(onClick ? { type: 'button', onClick } : {})}>
+    <Tag id={id} className="row" {...(onClick ? { type: 'button', onClick } : {})}>
       {typeof icon === 'string' ? (
         <span className="row-icon">
           <Icon name={icon} />
@@ -320,44 +320,16 @@ export function Modal({ title, onClose, children, busy = false, className = '', 
   );
 }
 // Drafts live in this page only. Each key belongs to one identity, action and record revision.
-export const formDrafts = new Map();
+const formDrafts = new Map();
 export function clearFormDrafts() {
   formDrafts.clear();
 }
-export function rememberDraft(key, draft) {
+function rememberDraft(key, draft) {
   if (!key) return;
   formDrafts.delete(key);
   formDrafts.set(key, draft);
   if (formDrafts.size > 24) formDrafts.delete(formDrafts.keys().next().value);
 }
-export function TaskSource({ id }) {
-  const [open, setOpen] = useState(false);
-  const [source, setSource] = useState(undefined);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    request(playerPath + 'shadow/task-source?id=' + encodeURIComponent(id), undefined, undefined, { signal: controller.signal })
-      .then(result => { if (!controller.signal.aborted) setSource(result.source); })
-      .catch(e => { if (!controller.signal.aborted && !e.sessionChanged) setError(e.message); });
-    return () => controller.abort();
-  }, [open, id]);
-  return (
-    <details onToggle={e => {
-      const expanded = e.currentTarget.open;
-      setSource(undefined);
-      setError('');
-      setOpen(expanded);
-    }}>
-      <summary>查看计划来源</summary>
-      {open && (error ? <p role="alert">{error}</p> : source === undefined ? <p role="status">正在读取…</p> :
-        source ? <><small>{source.kind === 'job' ? '后台委托' : 'Shadow 对话'} · 原文第 {source.version} 版</small>
-          {source.voiceSource && <small>此消息含录音输入 · {source.voiceSource.model}</small>}
-          <p>{source.text}</p></> : <p>没有可读取的来源原文。</p>)}
-    </details>
-  );
-}
-
 export function EntryForm({ spec, write, complete, onClose }) {
   const fields = spec.fields || [];
   const [defaults] = useState(() => fieldDefaults(fields, spec.initial));

@@ -1,4 +1,3 @@
-import { openSettings } from './player-ui.mjs';
 import assert from 'node:assert/strict';
 import { choose } from './choices.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,7 +8,7 @@ import { devices } from 'playwright-core';
 async function assertMainlinePage(page) {
   await page.getByRole('banner').getByRole('heading', { name: '主线', level: 1, exact: true }).waitFor();
   assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
-  const content = page.getByRole('main');
+  const content = page.getByRole('main').locator('.mainline-page');
   await content.getByRole('heading', { name: '人生方向', exact: true }).waitFor();
   assert.deepEqual((await content.getByRole('heading', { level: 2 }).allTextContents()).map(s => s.trim()),
     ['当前主线', '我的主线', '人生方向']);
@@ -183,9 +182,11 @@ export async function planningJourney(browser, address, register, databasePath) 
     assert.equal(await page.locator('.connect-list li').count(),1);
     await searchInput.press('Escape');
     assert.ok(await search.evaluate(el=>el===document.activeElement));
-    await button('添加自定义 MCP',page.getByRole('group',{name:'页面操作'})).click();
-    await page.waitForURL(/#interconnect-mcp$/);
+    await button('MCP',page.getByRole('group',{name:'页面操作'})).click();
+    await page.waitForURL(/#settings-mcp$/);
     await page.locator('.mcp-editor').waitFor();
+    await button('返回零一互联').click();
+    await page.waitForURL(/#interconnect$/);
     await page.goto(address + '#ledger');
     await button('设置起始余额').click();
     const balance = form.getByLabel('当前可用余额（元）');
@@ -292,8 +293,8 @@ export async function planningJourney(browser, address, register, databasePath) 
     await page.reload();
     await link.waitFor();
     await healthWarning.waitFor();
-    await openSettings(page);
-    await page.getByRole('button', { name: /^接收通知/ }).click();
+    await page.getByRole('navigation',{name:'一级导航'}).getByRole('button',{name:'我的',exact:true}).click();
+    await page.getByRole('button', { name: '首页提醒偏好' }).click();
     const focusPreference = page.getByRole('combobox', { name: '优先关注' });
     await Promise.all([
       page.waitForResponse(res => res.url().endsWith('/profile/save') && res.ok()),
@@ -308,7 +309,7 @@ export async function planningJourney(browser, address, register, databasePath) 
     await healthWarning.waitFor();
     await page.locator('.home-mainline-link').click();
     await assertMainlinePage(page);
-    assert.ok(!(await page.getByRole('main').textContent()).includes(taskTitle), '关联的待办标题不进入主线详情');
+    assert.ok(!(await page.getByRole('main').textContent()).includes(taskTitle), '关联的计划标题不进入主线详情');
     await page.goto(address + '#today');
     const completeTask = button('完成' + taskTitle);
     await completeTask.click();
@@ -393,9 +394,14 @@ export async function planningJourney(browser, address, register, databasePath) 
       }
       return route.fulfill({ response });
     });
+    const completedFocus = page.waitForResponse(async response =>
+      response.url().endsWith('/api/player/v1/state') && response.ok() &&
+      (await response.json()).focus?.latest?.id === snapshot.focus.active.id, { timeout:12000 });
     await page.goto(address + '#today');
-    await page.getByText('专注时间到，休息一下吧。', { exact: true }).waitFor({ timeout: 12000 });
-    assert.equal(missedDeadline, true, '到点的首次响应丢失后，仍应自行重试并提示');
+    await completedFocus;
+    await page.locator('.pinned-focus').waitFor({state:'hidden'});
+    assert.equal(missedDeadline, true, '到点的首次响应丢失后，仍应自行重试并归档');
+    assert.equal(await page.locator('.toast,.player-notices').count(),0,'专注结束不显示浮层提示');
     await page.unroute(stateRoute);
     assert.equal((await state()).focus.count, 2);
     const archive = (await state()).focus;

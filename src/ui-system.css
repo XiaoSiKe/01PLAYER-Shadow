@@ -55,8 +55,19 @@
   --fill: color-mix(in srgb, var(--site-ink) 7%, var(--site-background));
   --fill-strong: color-mix(in srgb, var(--site-ink) 12%, var(--site-background));
   --raised: color-mix(in srgb, var(--site-ink) 16%, var(--site-background));
+  --white-button-shadow: inset 1px 1px 0 rgb(255 255 255 / 90%),
+    inset -2px -3px 3px rgb(0 0 0 / 28%), 4px 5px 7px rgb(0 0 0 / 60%);
+  --white-button-pressed-shadow: inset -1px -1px 2px rgb(0 0 0 / 18%),
+    1px 2px 3px rgb(0 0 0 / 40%);
 }
-html[data-theme='light'] { --raised: #ffffff; }
+html[data-theme='light'] {
+  --raised: #ffffff;
+  --white-button-shadow: none;
+  --white-button-pressed-shadow: none;
+}
+
+.membership-status { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+.membership-status svg { flex:none; color:#b88538; }
 
 /* ---------- Buttons: primary · secondary (default) · text (.muted/.text) · icon ---------- */
 .button {
@@ -90,7 +101,7 @@ html[data-theme='light'] { --raised: #ffffff; }
   gap: var(--space-2);
   min-width: 0;
 }
-.button.primary { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.button.primary { border-color: var(--ink); background: var(--ink); color: var(--paper); box-shadow: var(--white-button-shadow); }
 .button.muted, .button.text { border-color: transparent; background: transparent; padding-inline: var(--space-2); }
 .button.small { min-height: var(--control-h-sm); padding-inline: var(--space-3); font-size: var(--fs-subhead); }
 /* Compact visual height, full 44px hit area. */
@@ -98,9 +109,9 @@ html[data-theme='light'] { --raised: #ffffff; }
 .button.wide { width: 100%; }
 .button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .button:not(:disabled):active { transform: scale(.98); background-color: var(--fill-strong); }
-.button.primary:not(:disabled):active { background-color: var(--action-hover); }
+.button.primary:not(:disabled):active { background-color: var(--action-hover); box-shadow: var(--white-button-pressed-shadow); }
 .button:disabled, .button[aria-disabled='true'] { opacity: .4; cursor: default; transform: none; color: var(--ink); }
-.button.primary:disabled { color: var(--paper); }
+.button.primary:disabled { color: var(--paper); box-shadow: none; }
 .button[aria-busy='true'] { cursor: progress; opacity: .72; }
 @media (hover: hover) and (pointer: fine) {
   .button:not(:disabled):hover { background-color: var(--fill-strong); }

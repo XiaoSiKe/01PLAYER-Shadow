@@ -41,12 +41,12 @@ function chooseResponse(body) {
     }
     if (tools.has('read_agenda') && !outputs.has('read_agenda')) return { call:['read_agenda', {}] };
     if (outputs.has('read_agenda')) return { text:draftPlan(outputs.get('read_agenda')) };
-    return { text:'先做一个简单的今日计划。挑一件今天最重要的事，用 20 分钟做出能检查的第一版，再留 10 分钟核对和记下下一步。按你的课表安排时，可以在对话设置授权查阅主线、待办与课表。' };
+    return { text:'先做一个简单的今日计划。挑一件今天最重要的事，用 20 分钟做出能检查的第一版，再留 10 分钟核对和记下下一步。按你的课表安排时，可以在对话设置授权查阅主线、计划与课表。' };
   }
   if (prompt && explicitTaskWrite(prompt, 'model')) {
-    if (outputs.get('prepare_task')?.prepared) return { text:'已根据你的原话整理待办。' };
+    if (outputs.get('prepare_task')?.prepared) return { text:'已根据你的原话整理计划。' };
     if (tools.has('prepare_task')) return { call:['prepare_task', {}] };
-    return { text:'请先在对话设置允许查阅主线、待办与课表。' };
+    return { text:'请先在对话设置允许查阅主线、计划与课表。' };
   }
   return { text:'这是本机模拟模型。可以试试「帮我安排一下今天」，或说「明天记得读完建筑史第三章」。' };
 }

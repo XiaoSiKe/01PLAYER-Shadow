@@ -75,7 +75,7 @@ if (process.env.SHADOW_TEST_LOCAL_QWEN === '1') {
   test('本机 Qwen 查两次课表并确认一条待办', {timeout:265_000}, t => verifyPlan(t));
 }
 
-test('请求课表待办草稿时可以单独否定保存，仍保留其他否定与不确定条件', () => {
+test('请求课表计划草稿时可以单独否定保存，仍保留其他否定与不确定条件', () => {
   const request = spokenPrompt;
   assert.equal(tentativeTask(request), false);
   assert.equal(tentativeTask(request.replaceAll(/[。，]/gu,'')), false);

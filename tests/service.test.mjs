@@ -166,6 +166,9 @@ test('Shadow 将记忆与回答偏好送入 Responses，撤销授权后历史也
   await send(0,'我的记忆',{mode:'local'});
   await send(1,'测试习惯');
   const payload = () => JSON.stringify(fixture.requests.at(-1).body);
+  assert.match(payload(), /极致的个人主义/);
+  assert.match(payload(), /Shadow 就是用户，用户就是 Shadow/);
+  assert.doesNotMatch(payload(), /个人助理|AI 助理|个人回顾助手/);
   assert.match(payload(), /四月读诗 \{\{书名\}\}/);
   assert.match(payload(), /按时间顺序回答，保留 \{\{序号\}\}/);
   assert.match(payload(), /我的记忆/);

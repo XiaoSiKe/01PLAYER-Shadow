@@ -119,6 +119,7 @@ test('手机首页选择附件并保留草稿，发送后进入对话，历史�
   await peer.getByRole('log').getByText('照片上的图形',{exact:true}).waitFor();
   await button(peer,'聊天记录').click();
   const desktopHistory = peer.getByRole('dialog',{name:'聊天记录'});
+  await assertManagePosition(desktopHistory);
   await button(desktopHistory,'关闭').click();
   await desktopHistory.waitFor({state:'hidden'});
   await button(page,'聊天记录').click();
@@ -139,13 +140,24 @@ test('手机首页选择附件并保留草稿，发送后进入对话，历史�
   };
   await button(history.locator('footer'),'设置').waitFor();
   assert.equal(await button(history,'关闭').count(),0);
-  const [headerBox, searchBox, manageBox, drawerBox] = await Promise.all([history.locator('header').boundingBox(), history.locator('.history-search').boundingBox(), enter.boundingBox(), history.boundingBox()]);
-  assert.ok(Math.abs(searchBox.width - headerBox.width) < 1, '搜索框独占整行');
-  assert.ok(manageBox.y >= searchBox.y + searchBox.height, '管理放在搜索框下方');
+  async function assertManagePosition(dialog) {
+    const entry = button(dialog.locator('footer'),'管理');
+    assert.ok(await entry.evaluate(node => {
+      const gear = node.nextElementSibling;
+      if (gear?.getAttribute('aria-label') !== '设置') return false;
+      const a = node.getBoundingClientRect(), b = gear.getBoundingClientRect();
+      return a.right <= b.left && Math.abs(a.top - b.top) < 1;
+    }));
+    assert.equal(await entry.innerText(),'');
+  }
+  const [headerBox, searchBox, drawerBox] = await Promise.all([history.locator('header').boundingBox(), history.locator('.history-search').boundingBox(), history.boundingBox()]);
+  const newChatBox = await button(history,'新建对话').boundingBox();
+  assert.ok(newChatBox.x >= searchBox.x + searchBox.width && Math.abs(newChatBox.y-searchBox.y)<2 &&
+    Math.abs(newChatBox.x+newChatBox.width-headerBox.x-headerBox.width)<1,'搜索框与新建图标共用顶行');
+  await assertManagePosition(history);
   assert.ok(Math.abs(drawerBox.width - Math.min(333, 360 * .828)) < 1, '抽屉比原宽度缩小百分之十');
   assert.equal(await button(history, '收起聊天记录').count(), 0);
   assert.equal(await enter.locator('svg').count(),1);
-  assert.equal((await enter.innerText()).trim(),'管理');
   await enter.click();
   await manage.getByRole('heading',{name:'选择对话'}).waitFor();
   await assertUpperRight(manage,exit);
@@ -171,12 +183,6 @@ test('手机首页选择附件并保留草稿，发送后进入对话，历史�
   await row.click();
   await otherRow.click();
   await remove.click();
-  assert.equal(suite.db.prepare('SELECT count(*) AS n FROM shadow_conversations').get().n,2,
-    '点击删除只进入确认，原对话应保留');
-  await button(manage,'取消').click();
-  assert.equal(await otherRow.getAttribute('aria-pressed'),'true');
-  await remove.click();
-  await button(manage,'确认删除').click();
   await history.getByText('没有匹配的对话。').waitFor();
   assert.equal(suite.db.prepare('SELECT count(*) AS n FROM shadow_turns').get().n,0);
   await history.getByRole('searchbox').fill('');

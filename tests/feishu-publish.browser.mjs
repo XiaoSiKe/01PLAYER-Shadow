@@ -61,7 +61,17 @@ test('从零一互联授权并返回本人飞书知识库，预览取消后零�
     back.search=new URLSearchParams({state:auth.searchParams.get('state'),code:'test'});
     await route.fulfill({status:302,headers:{location:back.href},body:''});
   });
-  await page.goto(origin+'/player/#interconnect');
+  async function checkConnectionCount(label) {
+    await page.goto(origin+'/player/#me');
+    const entry = page.locator('#me-connection-interconnect');
+    const count = entry.getByText(label,{exact:true});
+    await count.waitFor();
+    assert.ok(await count.evaluate(node => node.nextElementSibling?.tagName.toLowerCase() === 'svg' &&
+      node.getBoundingClientRect().right <= node.nextElementSibling.getBoundingClientRect().left + 1));
+    await entry.click();
+    await page.waitForURL('**/#interconnect');
+  }
+  await checkConnectionCount('待接入');
   await page.getByRole('button',{name:'搜索零一互联'}).click();
   const entries = page.locator('.connect-copy');
   await entries.first().waitFor();
@@ -100,17 +110,17 @@ test('从零一互联授权并返回本人飞书知识库，预览取消后零�
   await link.waitFor();
   assert.equal(await link.getAttribute('href'),'https://feishu.cn/wiki/wikiPage#titleBlock');
   assert.equal(writes,2);
-  await page.goto(origin+'/player/#interconnect');
+  await checkConnectionCount('已连接 1 个');
   await feishu.locator('[data-connected=true]').waitFor();
   assert.equal(await feishu.getAttribute('aria-description'),'已连接，管理连接');
   await feishu.click();
   await page.getByRole('button',{name:'撤销授权并断开'}).click();
   await page.getByRole('button',{name:'前往飞书授权'}).waitFor();
-  await page.goto(origin+'/player/#interconnect');
+  await checkConnectionCount('待接入');
   await feishu.locator('[data-connected=false]').waitFor();
   for (const width of [320,1280]) {
     await page.setViewportSize({width,height:780});
-    for (const [route,title] of [['interconnect-mcp','MCP 连接'],['settings-mcp','MCP'],['settings-notices','接收通知'],['providers','模型接入']]) {
+    for (const [route,title] of [['interconnect-mcp','MCP'],['settings-mcp','MCP'],['settings-notices','首页提醒偏好'],['providers','模型接入']]) {
       await page.goto(origin+'/player/#'+route);
       await page.getByRole('banner').getByRole('heading',{name:title,exact:true}).waitFor();
     }

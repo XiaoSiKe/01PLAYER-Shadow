@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import { devices } from 'playwright-core';
+import { randomUUID } from 'node:crypto';
+import { waitForPlayer } from './player-ui.mjs';
 
 export async function pageMotionJourney(browser, address) {
   const context = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' });
   try {
+    const origin = new URL(address).origin;
+    const registered = await context.request.post(origin+'/api/community/register',{
+      headers:{Origin:origin,'X-Community-Request':'1'},
+      data:{name:'切页玩家',email:randomUUID()+'@example.test',password:randomUUID()},
+    });
+    assert.ok(registered.ok());
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -29,11 +37,12 @@ export async function pageMotionJourney(browser, address) {
       };
     });
     await page.goto(address);
+    await waitForPlayer(page,'切页玩家');
     const nav = page.getByRole('navigation', { name: '一级导航' });
     const directory = page.getByRole('region', { name: '生活概览' });
     const settle = () => page.waitForFunction(() => !document.documentElement.dataset.routeMotion);
     await nav.getByRole('button', { name: '我的', exact: true }).click();
-    await page.getByRole('button', { name: '生活', exact: true }).click();
+    await page.getByRole('button', { name: '玩家生活', exact: true }).click();
     await directory.waitFor();
     await settle();
     const checks = await page.evaluate(() => window.pageMotionChecks);
@@ -75,7 +84,7 @@ export async function pageMotionJourney(browser, address) {
     await page.waitForFunction(() => document.querySelector('.app').dataset.page === 'me');
     assert.equal(await page.evaluate(() => window.pageMotionChecks.length), count, '键盘导航直接响应');
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.getByRole('button', { name: '生活', exact: true }).click();
+    await page.getByRole('button', { name: '玩家生活', exact: true }).click();
     await directory.waitFor();
     assert.equal(await page.evaluate(() => window.pageMotionChecks.length), count, '减少动态效果时跳过转场');
     assert.deepEqual(errors, []);

@@ -1,37 +1,54 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { ThemeSwitch } from '@official/ThemeControl';
 import ChoiceSelect from './ChoiceSelect';
 import McpReader from './McpReader';
 import { Icon } from './icons';
-import { playerPath, request } from './api';
-import { builtinSkills, shadowDefaults } from '../shared/shadow-preferences';
+import { isCurrentPlayer, playerPath, request } from './api';
+import { shadowDefaults } from '../shared/shadow-preferences';
 import { HeaderSearchButton } from './PageTools';
 import SkillLibrary from './SkillLibrary';
-import Membership from './Membership';
 import { version } from '../package.json';
+import { notificationPermission } from './delivery';
+import { shadowDescription } from '../shared/shadow-identity';
 import { Button } from './OfficialUi';
 import { noticeModules, resolveNoticeFocus } from '../shared/home-notice-preferences';
-import { ImportDocuments } from './Knowledge';
 import './shadow-settings.css';
 
-import { settingsGroups, settingsTitles, serviceSettings, chatSetting } from './shadow-settings-nav';
+import { settingsGroups, settingsTitles, chatSetting } from './shadow-settings-nav';
 
-function SettingsRows({rows, go, status = {}}) {
-  return <div className="settings-group">{rows.map(([id,title,icon]) => (
-    <button type="button" key={id} onClick={() => go(id)}>
-      <Icon name={icon} size={20}/><span>{title}</span><small>{status[id]}</small><Icon name="chevron" size={15}/>
-    </button>
-  ))}</div>;
+const currentVersion = () => window.__shadowVersion || version;
+
+function SettingsRows({rows, go, status = {}, switches}) {
+  return <div className="settings-group">{rows.map(([id,title,icon,detail]) => {
+    const isSwitch = switches && Object.hasOwn(switches.values,id);
+    const feedback = switches?.feedback[id];
+    const description = isSwitch && (feedback || switches.hints[id] || detail);
+    return <Fragment key={id}>
+      <button type="button" aria-label={title} aria-describedby={description ? 'detail-' + id : undefined}
+        role={isSwitch ? 'switch' : undefined} aria-checked={isSwitch ? switches.values[id] : undefined}
+        disabled={isSwitch && switches.busy} onClick={() => isSwitch ? switches.toggle(id) : go(id)}>
+        <Icon name={icon} size={20}/>
+        <span className="settings-row-copy"><span className="setting-title">{title}</span>
+          {description && <span className="setting-description" id={'detail-' + id} role={feedback ? 'status' : undefined}>{description}</span>}
+        </span>
+        {isSwitch ? <i aria-hidden="true" className="switch-track"/> : <>
+          {status[id] && <small>{status[id]}</small>}<Icon name="chevron" size={15}/>
+        </>}
+      </button>
+      {id === 'notifications' && switches?.canAuthorize && <button type="button" className="settings-authorize"
+        disabled={switches.busy} onClick={() => switches.toggle(id,true)}>允许系统通知</button>}
+    </Fragment>;
+  })}</div>;
 }
 
 function BackgroundActions({activate}) {
-  return <div className="settings-group">
-    <button type="button" onClick={()=>activate('jobs')}><Icon name="clock"/><span>后台委托</span><Icon name="chevron" size={15}/></button>
-    <button type="button" onClick={()=>activate('coach')}><Icon name="branch"/><span>空间设计教练</span><Icon name="chevron" size={15}/></button>
-  </div>;
+  return <SettingsRows go={activate} rows={[
+    ['jobs','后台委托','clock','查看委托进度和处理结果'],
+    ['coach','空间设计教练','branch','提交设计问题，查看教练反馈'],
+  ]}/>;
 }
 
-function SettingsList({ s, go, session, open, login }) {
+function SettingsList({ s, go, session, logout, loggingOut, login, write, reload, delivery }) {
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchButton = useRef(null);
@@ -40,27 +57,50 @@ function SettingsList({ s, go, session, open, login }) {
     setSearchOpen(false);
     searchButton.current?.focus();
   }
-  const prefs = s.shadow || shadowDefaults,
-    config = s.config || {};
+  const prefs = s.shadow || shadowDefaults;
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState({});
+  const settings = s.player?.preferences || {};
+  const values = { notifications: settings.notifications !== false && delivery.permission !== 'denied', background: settings.background !== false };
+  async function toggle(key, authorize = false) {
+    if (!session) return login();
+    if (saving || !s.player) return;
+    const owner = session.id;
+    const value = authorize || !values[key];
+    setSaving(true);
+    setFeedback({});
+    const setMessage = text => setFeedback({ [key]:text });
+    try {
+      if (key === 'notifications' && value) {
+        const result = await notificationPermission(true);
+        if (!isCurrentPlayer(owner)) return;
+        delivery.setPermission(result);
+        if (result !== 'granted') {
+          setMessage(result === 'unsupported' ? '请在原生应用中开启通知。' :
+            result === 'denied' ? '系统已关闭通知，请到设置中开启。' : '尚未获得通知权限。');
+          return;
+        }
+      }
+      await write('profile/save', { version:s.player.version, preferences:{ [key]:value } });
+      await reload();
+    } catch (e) { if (isCurrentPlayer(owner)) setMessage(e.message); }
+    finally { setSaving(false); }
+  }
   const keyword = search.trim().toLowerCase();
   const showLogout = session && '退出登录退出当前账号'.includes(keyword);
   const primary = [['settings-account','me'], ['settings-invite','invite']].filter(([id]) =>
     settingsTitles[id].includes(keyword) || (id === 'settings-invite' && '邀请好友'.includes(keyword)));
   const groups = settingsGroups.map(([group, rows]) => [
     group,
-    [...rows, ...(keyword && group === '通用' ? [...serviceSettings, chatSetting] : [])].filter(([, title, , detail]) =>
+    [...rows, ...(keyword && group === '通用' ? [chatSetting] : [])].filter(([, title, , detail]) =>
       (group + title + detail).toLowerCase().includes(keyword),
     ),
   ]);
   const status = {
-    'settings-notices': s.player && noticeModules[resolveNoticeFocus(s.player.preferences?.noticeFocus)],
-    subscription:session && <Membership membership={s.membership} zone={s.player?.timezone}/>,
-    providers: config.providerSource === 'personal' ? config.defaultModel : config.aiConfigured ? '站点默认' : '按需接入',
     'settings-mcp':
       prefs.mcpServers.length || prefs.docsMcp
         ? prefs.mcpServers.length + Number(prefs.docsMcp) + ' 个服务'
         : '未配置',
-    'settings-skills': builtinSkills.length + prefs.skills.length + ' 个',
     'settings-agent': prefs.memoryEnabled ? '记忆已开启' : '记忆已关闭',
     'settings-context': prefs.compression
       ? prefs.threshold + '%'
@@ -76,7 +116,7 @@ function SettingsList({ s, go, session, open, login }) {
           onChange={e => setSearch(e.target.value)} />
       </label>}
       {!!primary.length && <div className="settings-primary-links">{primary.map(([id,icon])=>
-        <button key={id} type="button" onClick={()=>id==='settings-account' && !session ? login() : go(id)}>
+        <button key={id} type="button" aria-label={settingsTitles[id]} onClick={()=>id==='settings-account' && !session ? login() : go(id)}>
           <Icon name={icon} size={22}/><strong>{settingsTitles[id]}</strong><Icon name="chevron" size={14}/>
         </button>)}</div>}
       {groups.map(
@@ -84,12 +124,20 @@ function SettingsList({ s, go, session, open, login }) {
           rows.length > 0 && (
             <section key={group} aria-label={group}>
               <h2>{group}</h2>
-              <SettingsRows rows={rows} go={go} status={session ? status : undefined}/>
+              <SettingsRows rows={rows} go={go} status={session ? status : undefined}
+                switches={{ values, toggle, busy:saving || Boolean(session && !s.player),
+                  canAuthorize:session && values.notifications && delivery.permission === 'default',
+                  hints:{
+                    notifications:session && delivery.permission === 'unsupported' && '当前仅支持应用内日报。',
+                    background:session && window.__shadowDelivery === 'ios' && '后台刷新由 iOS 调度。',
+                  },
+                  feedback:{background:delivery.error,...feedback},
+                }}/>
             </section>
           ),
       )}
-      {showLogout && <button className="settings-logout" onClick={()=>open('logout')}>退出登录</button>}
-      {!keyword && <p className="settings-version">Shadow v{version}</p>}
+      {showLogout && <button className="settings-logout" onClick={logout} disabled={loggingOut}>退出登录</button>}
+      {!keyword && <p className="settings-version">Shadow v{currentVersion()}</p>}
       {!primary.length && !showLogout && groups.every(([, rows]) => !rows.length) && (
         <p role="status">没有找到匹配的设置。</p>
       )}
@@ -392,36 +440,18 @@ function Preferences({ page, s, reload, write, askShadow, enterChat }) {
 }
 
 export default function ShadowSettings(props) {
-  const { page, s, session, go, login, write } = props;
-  const [info, message] = useState('');
+  const { page, s, session, login } = props;
   if (['settings-skills','settings-skill-detail','settings-skill-community'].includes(page))
     return <SkillLibrary key={JSON.stringify([session?.id,page,props.skillId])} {...props} />;
   if (['settings-account','settings-invite','settings-about','settings-support'].includes(page))
     return <SettingsInfo key={page} {...props} />;
-  if (page === 'settings-services') return <section className="page-body settings-detail">
-    <BackgroundActions activate={session ? props.enterChat : () => login()}/>
-    <SettingsRows rows={serviceSettings} go={go}/>
-    {session?.role === 'admin' && <SettingsRows rows={[['operations','运营后台','settings']]} go={go}/>}
-  </section>;
   if (page === 'settings') return <SettingsList {...props} />;
   return (
     <section className="page-body settings-detail">
       {page === 'settings-appearance' || page === 'settings-notices' ? <InterfaceSettings key={page} {...props} /> : !session ? (
-        <button className="settings-primary" onClick={login}>登录玩家档案</button>
+        <button className="settings-primary" onClick={login}>登录「零一玩家」</button>
       ) : !s.shadow ? (
         <p role="status">正在读取设置…</p>
-      ) : page === 'settings-parser' ? (
-        <>
-          <p>
-            在当前浏览器提取正文，预览后保存到个人知识库。支持文字版
-            PDF、DOCX、TXT、Markdown 和资料 JSON。
-          </p>
-          <ImportDocuments write={write} onImported={message} />
-          {info && <p role="status">{info}</p>}
-          <button className="settings-link" onClick={() => go('knowledge')}>
-            打开个人知识库
-          </button>
-        </>
       ) : (
         <Preferences key={page} {...props} />
       )}
@@ -449,8 +479,14 @@ function SettingsInfo({page,session,s,go,login}) {
         try { await navigator.share({title:'零一玩家 Shadow',text:'邀请你加入零一玩家 Shadow',url:link}); }
         catch(error){ if(error.name!=='AbortError') await copyInvite(); }
       }}>分享邀请</Button>}</div>{notice && <p role="status">{notice}</p>}</>}
-    {page==='settings-about' && <><p>零一玩家 Shadow 是围绕个人目标、日常行动与记录的 AI 助理。</p>
-      <p>当前版本 v{version}</p><a href="https://club.01aiedu.com/" target="_blank" rel="noreferrer">零一玩家社区官网 ↗</a></>}
+    {page==='settings-about' && <><p>{shadowDescription}</p>
+      <p>当前版本 <strong>v{currentVersion()}</strong></p>
+      <details className="version-guide"><summary>版本号说明</summary>
+        <p>前三位依次是主版本、次版本和修订号，对应不兼容变更、兼容的新功能和兼容的修复。</p>
+        <p>预发布阶段写在短横线后，alpha 为早期测试，beta 为功能测试，rc 为候选发布。小数点后的序号从 1 开始。Release 表示正式版，省略阶段后缀。</p>
+        <p>加号后是构建日期和当日批次。例如 +20261205.a 表示 2026 年 12 月 5 日的第一批构建，后续依次为 b、c。构建信息不参与版本优先级比较。</p>
+        <a href="https://semver.org/lang/zh-CN/" target="_blank" rel="noreferrer">语义化版本 2.0.0 ↗</a>
+      </details><a href="https://club.01aiedu.com/" target="_blank" rel="noreferrer">零一玩家社区官网 ↗</a></>}
     {page==='settings-support' && <><p>遇到使用问题或想提出建议，可以在 Shadow 项目反馈区联系维护者。</p>
       <a href="https://github.com/XiaoSiKe/01PLAYER-Shadow/issues" target="_blank" rel="noreferrer">打开问题反馈 ↗</a></>}
   </section>;

@@ -17,7 +17,7 @@ export function usePlanSwipe(activate, direction = 1) {
       if (direction < 0) {
         if (event.target.closest('.agenda-month-grid')) return;
       } else {
-        if (event.target.closest('dialog, header, .page-dock, .player-notices')) return;
+        if (event.target.closest('dialog, header, .page-dock, .page-feedback')) return;
         if (event.pointerType === 'mouse' && !event.target.closest('.agenda-stream,.agenda-day-pager')) return;
         if (event.target.closest('.task-swipe-row')) {
           if (event.clientX > 36) return;

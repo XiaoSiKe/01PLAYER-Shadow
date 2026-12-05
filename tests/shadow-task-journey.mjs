@@ -1,7 +1,6 @@
 import { waitForPlayer } from './player-ui.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { choose } from './choices.mjs';
 
 async function checkLoginDraft(browser, origin, post) {
   const context = await browser.newContext();
@@ -60,7 +59,7 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     const credentials = { name: '档案验收', email: 'task-' + randomUUID() + '@example.test', password: randomUUID() };
     await post(pc, 'community/register', credentials);
     await post(phone, 'community/login', credentials);
-    await post(pc, 'player/v1/domains/goal.save', { title: '课程项目' });
+    const goal = await post(pc, 'player/v1/domains/goal.save', { title: '课程项目' });
     const desktop = await pc.newPage(), mobile = await phone.newPage();
     const path = origin + '/api/player/v1/';
     const read = async (ctx, suffix) => {
@@ -68,7 +67,7 @@ export async function checkShadowTaskEdits(browser, origin, post) {
       assert.equal(response.status(), 200);
       return response.json();
     };
-    const send = async (text, label = '发送并保存待办') => {
+    const send = async (text, label = '发送并保存计划') => {
       await desktop.getByLabel('给 Shadow 发消息').fill(text);
       const response = desktop.waitForResponse(r => r.url() === path + 'shadow/send');
       await desktop.getByRole('button', { name: label, exact: true }).click();
@@ -81,12 +80,15 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     const { player } = await read(pc, 'state');
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: player.timezone }).format(new Date());
     const a = (await send('新建今天待办：准备明天答辩')).attachments.task;
+    await post(pc,'player/v1/domains/task.save',{id:a.id,expectedUpdatedAt:a.updatedAt,goalId:goal.id});
     const firstChat = desktop.url();
     await desktop.getByRole('button', { name: '返回首页' }).click();
     await desktop.waitForURL('**/#today');
+    await desktop.getByRole('button',{name:'聊天记录',exact:true}).click();
+    await desktop.getByRole('dialog',{name:'聊天记录'}).getByRole('button',{name:'新建对话',exact:true}).click();
     const b = (await send('把打印图纸加到今天待办')).attachments.task;
     const secondChat = desktop.url();
-    assert.notEqual(firstChat, secondChat, '在首页发送另一条消息会创建另一个会话');
+    assert.notEqual(firstChat, secondChat, '主动新建后发送消息使用另一个会话');
     assert.doesNotMatch(await desktop.getByRole('log').innerText(), /准备明天答辩/);
     assert.equal(a.dueDate, today);
     assert.equal(b.title, '打印图纸');
@@ -106,18 +108,17 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     const edit = mobile.getByRole('dialog', { name: '修改计划' });
     await card.getByRole('button', { name: '查看 / 修改' }).click();
     await edit.locator('[name=title]').fill('带模型答辩');
-    await edit.getByText('关联', { exact: true }).click();
-    await choose(edit.getByRole('combobox', { name: '所属主线' }), '课程项目');
+    assert.equal(await edit.getByText('关联', { exact:true }).count(),0);
     await edit.getByRole('button', { name: '保存', exact: true }).click();
     await edit.waitFor({ state: 'hidden' });
     const before = await read(phone, 'shadow/task?id=' + a.id);
-    assert.ok(before.goalId);
+    assert.equal(before.goalId,goal.id,'编辑标题保留已有的历史关系');
     await desktop.getByRole('button', { name: '聊天记录' }).click();
     await desktop.getByRole('dialog', { name: '聊天记录' }).getByRole('button', { name: /新建今天待办：准备明天答辩/ }).click();
     await desktop.getByRole('log').getByText('准备明天答辩', { exact: true }).waitFor();
     const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
     await desktop.getByLabel('给 Shadow 发消息').fill('改到明天');
-    await desktop.getByText('当前对话中的待办「准备明天答辩」 · 目标日期 ' + tomorrow, { exact: true }).waitFor();
+    await desktop.getByText('当前对话中的计划「准备明天答辩」 · 目标日期 ' + tomorrow, { exact: true }).waitFor();
     const proposed = await send('改到明天', '发送');
     assert.equal(proposed.attachments.task, undefined);
     assert.equal(proposed.attachments.proposal.id, a.id);
@@ -136,9 +137,9 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     await listPage.getByRole('button', { name: '待处理', exact:true }).click();
     await listPage.getByRole('button', { name: /^带模型答辩/ }).click();
     const listEditor = listPage.getByRole('dialog', { name:'修改计划' });
-    await listEditor.getByText('查看计划来源', { exact:true }).click();
-    await listEditor.getByText('新建今天待办：准备明天答辩', { exact:true }).waitFor();
-    assert.equal(await listEditor.getByText('改到明天', { exact:true }).count(), 0);
+    await listEditor.getByLabel('计划内容').waitFor();
+    assert.equal(await listEditor.getByText('查看计划来源', { exact:true }).count(),0);
+    assert.equal(await listEditor.getByText('待处理', { exact:true }).count(),0);
     await listPage.close();
     assert.partialDeepStrictEqual(await read(pc, 'shadow/task?id=' + b.id), b);
     assert.equal(desktop.url(), firstChat);
@@ -156,18 +157,17 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     await card.getByRole('button', { name: '查看 / 修改' }).click();
     assert.equal(await edit.getByRole('button',{name:'明天',exact:true}).getAttribute('aria-pressed'),'true');
     await edit.getByRole('button',{name:'不设日期',exact:true}).click();
-    await edit.getByText('关联', { exact: true }).click();
-    await choose(edit.getByRole('combobox', { name: '所属主线' }), '未选择');
     await edit.getByRole('button', { name: '保存', exact: true }).click();
     await edit.waitFor({ state: 'hidden' });
     const cleared = await read(pc, 'shadow/task?id=' + a.id);
     assert.equal(cleared.dueDate, null);
-    assert.equal(cleared.goalId, null);
+    assert.equal(cleared.goalId, goal.id);
     await card.getByRole('button', { name: '查看 / 修改' }).click();
     assert.equal(await edit.getByRole('button',{name:'不设日期',exact:true}).getAttribute('aria-pressed'),'true');
-    await edit.getByText('关联', { exact: true }).click();
-    assert.equal(await edit.getByRole('combobox', { name: '所属主线' }).innerText(), '未选择');
+    assert.equal(await edit.locator('[name=goalId],[name=courseId],[name=practiceId],[name=projectId]').count(),0);
     await desktop.goto(origin + '/player/#today');
+    await desktop.getByRole('button',{name:'聊天记录',exact:true}).click();
+    await desktop.getByRole('dialog',{name:'聊天记录'}).getByRole('button',{name:'新建对话',exact:true}).click();
     const intent = '新建今天待办：取回印样';
     const releaseFirstSend = Promise.withResolvers();
     const keys = [];
@@ -182,7 +182,7 @@ export async function checkShadowTaskEdits(browser, origin, post) {
       await route.fulfill({ status: 502, json: { error: '模拟连接中断' } });
     });
     const field = desktop.getByLabel('给 Shadow 发消息');
-    const submit = desktop.getByRole('button', { name: '发送并保存待办', exact: true });
+    const submit = desktop.getByRole('button', { name: '发送并保存计划', exact: true });
     await field.fill(intent);
     const receipt = desktop.getByRole('log').locator('.shadow-committed');
     const preview = desktop.getByRole('log').locator('.shadow-processing-turn');
@@ -200,7 +200,7 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.equal(await field.inputValue(), intent, '请求失败时保留草稿');
     assert.equal(await preview.count(), 0, '失败后收起待处理卡');
     const freshReceipt = desktop.locator('article[data-live-receipt="true"] .shadow-committed');
-    await Promise.all([freshReceipt.waitFor(), submit.click()]);
+    await submit.click();
     await receipt.getByText('取回印样', { exact: true }).waitFor();
     assert.equal(await receipt.count(), 1);
     assert.deepEqual(keys, [keys[0], keys[0]]);

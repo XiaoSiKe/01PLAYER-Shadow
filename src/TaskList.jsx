@@ -4,7 +4,6 @@ import { PinnedFocus } from './Focus';
 import PlanMenu from './PlanMenu';
 import TaskRow from './TaskRow';
 import TaskAgenda, { TimelineWeek, useTaskListQuery, ReadFeedback } from './TaskAgenda';
-import { FileImport } from './tools';
 import { FlipList } from './TaskMotion';
 import { taskViews } from './navigation';
 import { dateLabel, weekday, relativeDay } from './calendar-labels';
@@ -197,7 +196,7 @@ function CalendarDaySummary({date, today, zone, signedIn, version, goalId, openD
   </section>;
 }
 
-export default function TaskList({ s, session, login, open, go, write, refresh, taskRoute, taskRevision, changeTaskStatus, sessionCheck, onDayBack, planMenu, setPlanMenu }) {
+export default function TaskList({ s, session, login, open, go, taskRoute, taskRevision, changeTaskStatus, sessionCheck, onDayBack, planMenu, setPlanMenu }) {
   const { view, goalId, group, date } = taskRoute;
   const goal = s.domains?.goals?.find(r => r.id === goalId);
   const loggedIn = !!session?.id;
@@ -216,8 +215,6 @@ export default function TaskList({ s, session, login, open, go, write, refresh, 
     {loggedIn && view === 'timeline' ? <TaskAgenda key={JSON.stringify([session.id, goalId])} state={s}
       goalId={goalId} date={date} browseDateRef={browseDateRef} jumpToDateRef={jumpToDateRef} go={go} onDayBack={onDayBack} taskRevision={taskRevision}
       open={open} changeTaskStatus={changeTaskStatus} />
-      : view === 'timetable' && (loggedIn || sessionCheck === 'ready') ? <FileImport key={session?.id || 'guest'} kind="ics"
-        zone={s.player?.timezone} write={write} onDone={refresh} login={loggedIn ? undefined : login}/>
       : loggedIn ? <Groups key={JSON.stringify([session.id,view,goalId])} view={view} goalId={goalId} target={group}
       open={open} changeTaskStatus={changeTaskStatus} taskRevision={taskRevision} summary={s.taskSummary} />
       : sessionCheck === 'checking' ? <p role="status">正在读取计划…</p>

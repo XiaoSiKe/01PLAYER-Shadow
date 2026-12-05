@@ -209,6 +209,7 @@ function AgendaDaySheet({date, active, today, zone, preview, waitForWeek, versio
   const query = useTaskListQuery(needDay ? playerPath+'tasks/day?'+params : null,version);
   const data = query.data || row;
   const schedules = data?.schedules || [];
+  const timed = [...schedules, ...(data?.items || []).filter(task => task.plannedTime)];
   const groupId = active ? 'agenda-detail-title' : 'agenda-title-'+date;
   function timedRow(course,style) {
     return <TaskRow key={course.id} row={course} style={style} zone={zone} open={open}
@@ -218,17 +219,17 @@ function AgendaDaySheet({date, active, today, zone, preview, waitForWeek, versio
   return <>
     <div className="agenda-day-head"><h2 id={groupId} ref={active ? titleRef : undefined} tabIndex={-1}>
       {relativeDay(date,today)}</h2>
-      <p>{schedules.length ? <button type="button" className="day-date-toggle"
+      <p>{timed.length ? <button type="button" className="day-date-toggle"
         aria-label={hourView ? '按列表查看' : '按时间查看'} aria-pressed={hourView} onClick={()=>setHourView(value=>!value)}>
         {dateText}</button> : dateText}</p>
     </div>
     {date === today && focus && <PinnedFocus focus={focus}/>}
     <ReadFeedback query={{...query,data}}/>
-    {hourView && <PlanHours plans={schedules} date={date} zone={zone} renderRow={timedRow}/>}
+    {hourView && <PlanHours plans={timed} date={date} zone={zone} renderRow={timedRow}/>}
     {data && <FlipList layerClassName="task-rows agenda-cards">
       <ul className="task-rows agenda-cards">
         {!hourView && schedules.map(course=>timedRow(course))}
-        {data.items.map(task=><TaskRow key={task.id} row={task} sheetDate={date} groupId={groupId} zone={zone}
+        {data.items.filter(task => !hourView || !task.plannedTime).map(task=><TaskRow key={task.id} row={task} sheetDate={date} groupId={groupId} zone={zone}
           association={associationFor(task,domains)} open={open} changeTaskStatus={changeTaskStatus}/>)}
       </ul>
       {row && needDay && !query.data && !query.error && <p role="status" className="hint">正在读取其余计划…</p>}

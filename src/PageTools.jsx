@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import { useShadowVoice } from './useShadowVoice';
@@ -9,8 +9,9 @@ export const PageBackHost = createContext(null);
 export const PageToolHost = createContext(null);
 
 // Page actions can be placed in the app header or the mobile page toolbar.
-export function PageTool({children}) {
+export function PageTool({children, headerOnly = false}) {
   const host = useContext(PageToolHost);
+  if (headerOnly && !host?.classList.contains('topbar-actions')) return null;
   return host ? createPortal(children, host) : children;
 }
 
@@ -35,14 +36,12 @@ export function DetailBack(props) {
   return host ? createPortal(button, host) : button;
 }
 
-export function PageVoice({ owner, disabled, desk, onText }) {
-  const draft = useSyncExternalStore(desk.subscribe, () => desk.get(null));
-  const unavailable = disabled || Boolean(draft.busy || draft.voiceAddition);
-  const voice = useShadowVoice({ owner:owner || 'guest', disabled:unavailable,
-    getDraft:() => desk.get(null).text, onText, onSendGesture:owner ? enableFocusAlarmSound : undefined });
+export function PageVoice({ owner, disabled, onText }) {
+  const voice = useShadowVoice({ owner:owner || 'guest', disabled,
+    getDraft:() => '', onText, onSendGesture:owner ? enableFocusAlarmSound : undefined });
   return <>
     <button type="button" className="page-action" aria-label="录音" title="录音" aria-haspopup="dialog"
-      disabled={unavailable} onClick={voice.start}><Icon name="shadow-voice" size={22}/></button>
+      disabled={disabled} onClick={voice.start}><Icon name="shadow-voice" size={22}/></button>
     {voice.panel && <VoiceRecordingPanel {...voice.panel}/>}
   </>;
 }

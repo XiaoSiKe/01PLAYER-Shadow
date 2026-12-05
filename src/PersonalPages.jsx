@@ -1,9 +1,10 @@
 import { dateLabel } from './calendar-labels';
-import { FocusTimer } from './Focus';
+import { FocusTimer, FocusCountdown, durationText } from './Focus';
 import { AchievementBook } from './Rewards';
 import { useState } from 'react';
 import { Icon, lineIcon } from './icons';
 import { PlayerArchive } from './PlayerArchive';
+import PlayerConnections from './PlayerConnections';
 import { VitalDetail } from './ProfileVitals';
 import { profileVitals } from '../shared/profile-vitals';
 import { Frame } from './OfficialUi';
@@ -89,17 +90,26 @@ export default function PersonalPages(props) {
       <>
         <PlayerArchive {...props} />
         <section className="hub-group me-hub" aria-labelledby="me-space-title">
-          <h2 className="hub-title" id="me-space-title">我的空间</h2>
+          <h2 className="hub-title" id="me-space-title">玩家空间</h2>
           <div className="list-group">
-            {target('goals', 'flag')}
-            {target('growth', 'growth')}
-            {target('connections', 'disk')}
+            {target('connections', 'personal-connections')}
+            <div className="me-space-pair">
+              <Row icon="personal-mainline" title="人生主线" onClick={()=>go('goals')}/>
+              <Row icon="personal-life" title="玩家生活" onClick={()=>go('growth')}/>
+            </div>
+            <button type="button" id="me-focus-entry" className="row me-focus-card" onClick={()=>go('focus',{originId:'me-focus-entry'})}>
+              <span className="row-icon"><Icon name="personal-focus" size={24}/></span>
+              <span className="row-copy"><strong>专注闹钟</strong></span>
+              <span className="me-focus-summary">
+                {s.focus?.active && <FocusCountdown focus={s.focus}/>}
+                <small>累计 {durationText(s.focus?.totalMs || 0)}</small>
+              </span><Icon name="chevron" size={16}/>
+            </button>
+            <Row id="me-notice-preferences" title={sections['settings-notices']} icon="today"
+              onClick={() => go('settings-notices', {originId:'me-notice-preferences'})}/>
           </div>
         </section>
-        {session?.role === 'admin' && <section className="hub-group me-hub" aria-labelledby="me-admin-title">
-          <h2 className="hub-title" id="me-admin-title">站点管理</h2>
-          <div className="list-group">{target('operations', 'chart')}</div>
-        </section>}
+        <PlayerConnections s={s} session={session} go={go}/>
       </>
     );
   }
@@ -348,20 +358,10 @@ export default function PersonalPages(props) {
         {excerpt && session && session.id===excerpt.owner && <FeishuExcerpt doc={excerpt.doc}
           draftText={props.desk.get(null).text || ''}
           close={()=>setExcerpt(null)} append={props.askShadow}/>}
-        {target('lamp','clock','管理作息数据与台灯授权')}
         <Panel icon="disk" label="导入 Hevy 训练 CSV">
           <FileImport
             zone={p.timezone}
             kind="csv"
-            write={write}
-            onDone={refresh}
-          />
-        </Panel>
-        <Panel icon="calendar" label="导入 ICS 课表">
-          <FileImport
-            zone={p.timezone}
-            kind="ics"
-            login={session ? undefined : login}
             write={write}
             onDone={refresh}
           />
@@ -386,7 +386,6 @@ export default function PersonalPages(props) {
           )}
         </Panel>
         {target('knowledge', 'book', '导入文件与个人笔记')}
-        {target('analysis', 'book', '选择日期、类别与授权范围')}
         {session && (
           <Button kind="wide" disabled={exporting} onClick={exportArchive}>
             {exporting ? '正在导出…' : '导出我的档案（JSON）'}

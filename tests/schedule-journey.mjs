@@ -27,18 +27,39 @@ export async function semesterJourney(browser, address, register) {
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events.flat(), 'END:VCALENDAR'].join('\r\n');
     for (const route of ['#tasks?view=timetable', '#schedule']) {
       await page.goto(address + route);
-      await button('导入课表').waitFor();
+      await page.getByRole('group',{name:'课表导入方式'}).waitFor();
       assert.equal(await page.getByText('每周计划',{exact:true}).count(),0);
       assert.equal(await button('预览文件').count(),0);
     }
-    await button('导入课表').click();
+    await page.goto(address + '#tasks');
+    const views = page.getByRole('navigation',{name:'计划视图'});
+    await views.waitFor();
+    assert.deepEqual(await views.getByRole('button').allTextContents(),['时间线','待处理','已完成']);
+    const add = button('添加计划');
+    await add.click();
+    const menu = page.getByRole('group',{name:'添加内容'});
+    assert.deepEqual(await menu.getByRole('button').allTextContents(),['新建计划','添加课表']);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await add.evaluate(node=>node===document.activeElement),true);
+    await add.click();
+    await button('添加课表').click();
+    await page.waitForURL(/#schedule$/);
+    await page.getByRole('group',{name:'课表导入方式'}).waitFor();
+    assert.deepEqual(await page.getByRole('group',{name:'课表导入方式'}).getByRole('button').allTextContents(),
+      ['选择 ICS 文件','订阅链接']);
     const [picker] = await Promise.all([page.waitForEvent('filechooser'), button('选择 ICS 文件').click()]);
     await picker.setFiles({ name: '本学期.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) });
     await button('预览文件').click();
     await page.getByText('预览 · 80 节课').waitFor();
-    await button('确认导入').click();
-    await page.getByText('课表已导入，共 80 节课。',{exact:true}).waitFor();
-    await button('导入课表').waitFor();
+    const [imported] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/domains/course.import')),
+      button('确认导入').click(),
+    ]);
+    assert.equal(imported.ok(),true);
+    assert.equal((await imported.json()).count,80);
+    await page.getByRole('group',{name:'课表导入方式'}).waitFor();
+    assert.equal(await page.locator('.toast,.player-notices').count(),0,'导入完成不显示浮层提示');
     const finalMonday = adjacentDay(first, 15 * 7);
     const response = await context.request.get(origin + '/api/player/v1/courses/week?date=' + finalMonday);
     assert.ok(response.ok());

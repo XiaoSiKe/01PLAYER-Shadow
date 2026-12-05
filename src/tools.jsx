@@ -102,14 +102,13 @@ export function FileImport({ kind, write, onDone, zone, login }) {
       </p>
       {course ? <>
         {fileInput}
-        {!method ? <Button kind="primary" onClick={login || (()=>setMethod('choose'))}>导入课表</Button> :
-          <div className="actions">
-            <Button disabled={working} onClick={()=>picker.current.click()}>{file ? '重新选择文件' : '选择 ICS 文件'}</Button>
-            <Button disabled={working} onClick={()=>{
+          <div className="actions" role="group" aria-label="课表导入方式">
+            <Button disabled={working} onClick={login || (()=>picker.current.click())}>{file ? '重新选择文件' : '选择 ICS 文件'}</Button>
+            <Button disabled={working} onClick={login || (()=>{
               setMethod('link'); setFile(null); show(null); setError('');
               if (picker.current) picker.current.value = '';
-            }}>订阅链接</Button>
-          </div>}
+            })}>订阅链接</Button>
+          </div>
         {method === 'link' && <CourseSubscriptions write={write} onDone={onDone} zone={zone}/>}
       </> : <label className="community-field field"><span>Hevy 训练 CSV</span>{fileInput}</label>}
       {course && file && (

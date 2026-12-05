@@ -23,7 +23,7 @@ export default function ModelProviders({ s, session, reload, login }) {
       {!session ? (
         <>
           <p>登录后可以接入自己的 AI 服务，密钥和模型选择跟随个人账号。</p>
-          <button className="settings-primary" onClick={login}>登录玩家档案</button>
+          <button className="settings-primary" onClick={login}>登录「零一玩家」</button>
         </>
       ) : (
         <>

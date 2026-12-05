@@ -46,11 +46,18 @@
   text-align: left;
   padding: 8px 14px;
 }
+.settings-group button > svg { flex: none; }
+.settings-row-copy { display:grid; gap:3px; min-width:0; }
+.settings-group .settings-row-copy { flex:1; }
+.settings-group button[role="switch"] { min-height:62px; padding-block:10px; }
+.setting-description { font-size:calc(var(--fs-footnote) * .9); line-height:1.35; font-weight:400; color:var(--secondary); overflow-wrap:anywhere; }
+.settings-group button.settings-authorize { width:auto; min-height:44px; margin-inline-start:32px; padding-block:0; border-top:0; font-size:var(--fs-footnote); }
 .settings-group button + button {
   border-top: 1px solid var(--line);
 }
 .settings-group button small {
   margin-left: auto;
+  min-width: 0;
   max-width: 42%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -111,11 +118,13 @@
 .skill-row + .skill-row { border-top:1px solid var(--line); }
 .settings-primary-links { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; margin-block:12px 16px; }
 .settings-primary-links button { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; min-height:58px; padding:10px; text-align:start; background:var(--fill); border-radius:var(--radius-lg); }
-.settings-group .membership-status { display:inline-flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:3px; }
-.membership-status svg { vertical-align:middle; color:#b88538; margin-inline-end:3px; }
-.settings-group small:has(.membership-status) { max-width:64%; white-space:normal; text-align:end; }
 .settings-logout { display:block; width:100%; padding:12px; min-height:46px; margin-block:24px 0; border-radius:var(--radius-md); background:var(--fill); color:var(--error,#b54545); }
 .settings-version { font-size:var(--fs-footnote); color:var(--muted); text-align:center; margin:12px 0; }
 
 .settings-detail .settings-group + .settings-group { margin-top:14px; }
 .settings-detail .settings-group > button > svg:last-child { margin-inline-start:auto; }
+.settings-group .switch-track { flex:none; margin-inline-start:auto; width:38px; padding:3px; border-radius:20px; background:var(--strong-line); }
+.switch-track::before { content:''; display:block; width:17px; height:17px; border-radius:50%; background:var(--paper); }
+[role=switch][aria-checked=true] .switch-track { background:var(--ink); }
+[role=switch][aria-checked=true] .switch-track::before { transform:translateX(15px); }
+.settings-info .version-guide { margin-block:12px; }

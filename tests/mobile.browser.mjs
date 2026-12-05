@@ -42,7 +42,7 @@ async function openLife(page) {
   if (await page.locator('.app[data-page="growth"]').count()) return;
   if (await page.locator('.app[data-detail]').count()) await page.locator('header .shadow-return').click();
   await button(page.getByRole('navigation', { name: '一级导航' }), '我的').click();
-  await page.getByRole('button', { name: '生活', exact: true }).click();
+  await page.getByRole('button', { name: '玩家生活', exact: true }).click();
 }
 async function visitModule(page, id) {
   // Capabilities hidden from the mobile life overview retain their existing routes.
@@ -115,7 +115,7 @@ async function assertReducedMotion(page) {
   assert.deepEqual(active, [], '减少动态效果时，导航和表单应可即时操作');
 }
 
-async function navigationAt(browser, address, width, height, motion) {
+async function navigationAt(browser, address, width, height, motion, credentials) {
   const context = await browser.newContext({
     ...devices['iPhone 13'],
     viewport: { width, height },
@@ -125,6 +125,7 @@ async function navigationAt(browser, address, width, height, motion) {
     reducedMotion: motion,
   });
   try {
+    await loginMobile(context,address,credentials);
     const page = await context.newPage();
     // macOS WebKit's default full-link traversal shortcut is Option-Tab.
     // https://support.apple.com/guide/safari/keyboard-shortcuts-and-gestures-cpsh003/mac
@@ -261,7 +262,7 @@ async function assertTheme(page, expected) {
 async function switchTheme(page, expected) {
   const original = page.url();
   await openSettings(page);
-  await page.getByRole('button', { name: /^外观/ }).tap();
+  await page.getByRole('button', { name: /^应用外观/ }).tap();
   await page.getByRole('button', { name: expected === 'light' ? '切换到浅色背景' : '切换到深色背景' }).tap();
   await assertTheme(page, expected);
   await page.goto(original);
@@ -312,7 +313,7 @@ function holdOldState(page, saveNewState) {
   );
 }
 
-async function themeJourney(browser, address) {
+async function themeJourney(browser, address, credentials) {
   const context = await browser.newContext({
     ...devices['iPhone 13'],
     viewport: { width: 320, height: 640 },
@@ -331,7 +332,7 @@ async function themeJourney(browser, address) {
     }
     async function colors() {
       return page
-        .locator('.home-tabs-bar h2')
+        .locator('.home-feed-selector button[aria-pressed="true"]')
         .evaluate((el) => {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 1;
@@ -372,6 +373,9 @@ async function themeJourney(browser, address) {
     if (captures) await page.screenshot({ path: join(captures, 'today-theme-light-320.png') });
     await page.reload();
     await assertTheme(page, 'light');
+    await loginMobile(context,address,credentials);
+    await page.reload();
+    await waitForSession(page,'ready');
     await visitModule(page, 'health');
     await switchTheme(page, 'dark');
     for (const tab of [page, second]) await assertTheme(tab, 'dark');
@@ -457,7 +461,7 @@ async function longImportJourney(browser, address) {
     await more.click();
     await earliest.waitFor();
     await page.goto(address + '#schedule');
-    await button(page, '导入课表').waitFor();
+    await page.getByRole('group',{name:'课表导入方式'}).waitFor();
     const ics = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
@@ -602,6 +606,14 @@ async function registerMobile(context, address, name, email) {
   assert.ok(res.ok(), await res.text());
 }
 
+async function loginMobile(context, address, credentials) {
+  const url = new URL('/api/community/login',address);
+  const response = await context.request.post(url.href,{
+    headers:{Origin:url.origin,'X-Community-Request':'1'},data:credentials,
+  });
+  assert.ok(response.ok(),await response.text());
+}
+
 async function pixelArt(icon, expected) {
   await icon.waitFor();
   const paint = await icon.evaluate((el) => ({
@@ -630,6 +642,7 @@ async function retiredModulesJourney(context, address) {
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   try {
+    await registerMobile(context, address, '模块精简验收', 'retired-modules@01player.test');
     await page.goto(address + '#badges');
     await page.getByRole('region', { name: '成就图鉴' }).waitFor();
     assert.equal(await page.locator('.reward-row').count(), 98);
@@ -646,7 +659,6 @@ async function retiredModulesJourney(context, address) {
     }
     await openLife(page);
     assert.doesNotMatch(await page.getByRole('region', { name: '生活概览' }).innerText(), /衣橱|车库/);
-    await registerMobile(context, address, '模块精简验收', 'retired-modules@01player.test');
     await page.reload();
     await waitForPlayer(page, '模块精简验收');
     const retiredNotice = page.getByRole('group', { name: /成就解锁|获得隐藏成就/ });
@@ -851,15 +863,17 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       await page.getByRole('region', { name: '对话灵感' }).waitFor();
       release.resolve();
       await button(nav, '我的').click();
-      await page.getByRole('region', { name: '我的空间' }).waitFor();
+      await page.getByRole('region', { name: '玩家空间' }).waitFor();
       await button(nav, '灵感').click();
       await button(nav, '我的').click();
-      await page.getByRole('region', { name: '我的空间' }).waitFor();
+      await page.getByRole('region', { name: '玩家空间' }).waitFor();
       assert.equal(requests, 1);
       await button(nav, '灵感').click();
-      await button(page, '今天先做什么？').click();
+      const prompt = page.getByRole('region',{name:'对话灵感'}).getByRole('button').first();
+      await prompt.click();
       const draft = page.getByRole('textbox', { name: '给 Shadow 发消息' });
-      assert.equal(await draft.inputValue(), '今天先做什么？');
+      await page.getByRole('dialog',{name:'登录「零一玩家 Shadow」'}).waitFor();
+      assert.equal(await draft.inputValue(), '');
       assert.equal(await page.getByRole('log').locator('article').count(), 0);
     } finally {
       release.resolve();
@@ -867,7 +881,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
     }
   });
   await t.test('320 像素手机切换明暗，主题键、跨标签、模块和刷新一致', () =>
-    themeJourney(browser, address),
+    themeJourney(browser, address, admin),
   );
   await t.test('跑步暂停、离线结束和回执丢失后的补传', () => runningJourney(browser,address,registerMobile));
   await t.test('跨页预览和幂等导入41场训练，时间线刷新期间忽略旧分页', () =>
@@ -910,20 +924,15 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       await page.goto(address);
       const retry = button(page, '重新连接');
       await waitForSession(page, 'checking');
-      await openOverview(page);
-      await button(page, '记录餐食').click();
-      const entry = page.getByRole('dialog', { name: '记一件事' });
-      await entry.locator('[name=title]').fill('连接恢复后的一碗面');
-      await button(entry, '保存').click();
-      await entry.getByRole('alert').filter({ hasText: '正在确认登录状态' }).waitFor();
+      await button(page,'新建计划').click();
+      assert.equal(await page.getByRole('dialog').count(),0,'身份未确认时不开放个人记录表单');
       firstAttempt.resolve();
       await waitForSession(page, 'unavailable');
       const failedRecheck = page.waitForEvent('requestfailed', {
         predicate: (r) => r.url().endsWith('/api/community/session'),
       });
-      await button(entry, '保存').click();
+      await retry.click();
       await failedRecheck;
-      await entry.getByRole('alert').filter({ hasText: '输入仍在' }).waitFor();
       assert.equal(await page.getByRole('dialog', { name: '登录「零一玩家 Shadow」' }).count(), 0);
 
       // Recovery without a browser online event exercises the foreground heartbeat.
@@ -931,6 +940,19 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       const privateState = page.waitForResponse((r) => r.url().endsWith('/v1/state') && r.ok());
       await page.clock.fastForward(31000);
       await (await privateState).finished();
+      await waitForPlayer(page,nickname);
+      await openOverview(page);
+      await button(page,'记录餐食').click();
+      const entry = page.getByRole('dialog',{name:'记一件事'});
+      await entry.locator('[name=title]').fill('连接恢复后的一碗面');
+      reachable = false;
+      const interrupted = page.waitForEvent('requestfailed',{
+        predicate:request=>request.url().endsWith('/api/community/session'),
+      });
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await interrupted;
+      reachable = true;
+      await page.clock.fastForward(31000);
       assert.equal(await entry.locator('[name=title]').inputValue(), '连接恢复后的一碗面');
       assert.equal(saves, 0, '身份恢复只读取资料，表单须由本人再次提交');
       await button(entry, '保存').click();
@@ -1086,11 +1108,23 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), savedAnswer);
       await button(page.getByRole('dialog'), '关闭').click();
       await page.goto(address + '#settings');
+      // Another tab switches accounts while the one-click logout request is in flight.
+      let releaseLogout;
+      const blockedLogout = new Promise(resolve => { releaseLogout = resolve; });
+      let logoutStarted;
+      const startedLogout = new Promise(resolve => { logoutStarted = resolve; });
+      await page.route('**/api/community/logout', async route => {
+        logoutStarted();
+        await blockedLogout;
+        await route.continue();
+      }, { times: 1 });
       await button(page, '退出登录').click();
-      // A second tab has just switched accounts before the old confirmation is submitted.
+      await startedLogout;
+      assert.equal(await button(page, '退出登录').isDisabled(), true);
+      assert.equal(await page.getByRole('dialog').count(), 0, '退出登录无需确认弹窗');
       await registerMobile(context, address, '新标签账号', 'session-next@01player.test');
       const logout = page.waitForResponse((r) => r.url().endsWith('/api/community/logout'));
-      await button(page.getByRole('dialog'), '退出账号').click();
+      releaseLogout();
       const refused = await logout;
       assert.equal(refused.status(), 401);
       assert.equal(refused.request().headers()['x-community-account'], user.id);
@@ -1108,7 +1142,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   ]) {
     for (const motion of ['no-preference', 'reduce']) {
       await t.test('目录返回、键盘与动态偏好 ' + width + '×' + height + ' ' + motion, () =>
-        navigationAt(browser, address, width, height, motion),
+        navigationAt(browser, address, width, height, motion, admin),
       );
     }
   }
@@ -1158,6 +1192,8 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
     await (await phone.request.get(new URL('/api/player/v1/state', address).href)).status(),
     401,
   );
+  await loginMobile(phone,address,admin);
+  await page.reload();
   await openOverview(page);
   assert.equal(await home.locator('.status-cell').count(), 4);
   for (const label of metricLabels) {
@@ -1283,6 +1319,11 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await page.setViewportSize({ width: 390, height: 844 });
   await todayTab(page).click();
   await home.waitFor();
+  const signedOut = await phone.request.post(new URL('/api/community/logout',address).href,{
+    headers:{Origin:new URL(address).origin,'X-Community-Request':'1'},data:{},
+  });
+  assert.equal(signedOut.status(),200);
+  await page.reload();
   await button(page, '新建计划').click();
   await button(page, '还没有零一账号，先注册').click();
   await page.getByRole('dialog', { name: '注册「零一玩家」' }).waitFor();
@@ -1471,9 +1512,9 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   assert.equal(await button(page, '退出登录').count(), 0);
   await button(page.getByRole('banner'), '设置').click();
   await button(page, '退出登录').click();
-  const confirmation = page.getByRole('dialog', { name: '退出当前账号' });
-  await button(confirmation, '退出账号').click();
   await page.waitForURL(/#today$/);
+  assert.equal(await page.getByRole('dialog').count(), 0, '退出登录直接返回首页');
+  assert.equal(await page.locator('.toast,.player-notices').count(), 0, '退出登录不显示浮层提示');
   await button(page, '新建计划').waitFor();
   assert.equal(
     (await phone.request.get(new URL('/api/player/v1/state', address).href)).status(),

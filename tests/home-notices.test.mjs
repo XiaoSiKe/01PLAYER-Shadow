@@ -49,7 +49,7 @@ test('正常状态只在对应关注模块显示；用本人当地日期筛去�
   assert.deepEqual(titles('balanced'), []);
   assert.deepEqual(titles('unknown'), []);
   assert.deepEqual(titles('funds'), ['生活费约够 15 天']);
-  assert.deepEqual(titles('tasks'), ['今天还有 1 件待办']);
+  assert.deepEqual(titles('tasks'), ['今天还有 1 项计划']);
   assert.deepEqual(titles('schedule'), ['下一节课 · 工作坊']);
   assert.deepEqual(titles('health'), ['今日健康自评 · 82 / 100']);
   assert.deepEqual(titles('goals'), ['当前主线 · 完成观察手册']);

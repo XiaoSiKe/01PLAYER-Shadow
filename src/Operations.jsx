@@ -9,7 +9,7 @@ import './operations.css';
 const tabs={health:'运行概览',queue:'待处理',updates:'依赖更新',logs:'监控日志'};
 function SiteActivity({business}) {
   if (!business) return null;
-  const metrics=[['已建档玩家',business.players],['未完成待办',business.openTasks],['排队委托',business.queuedJobs],['执行中委托',business.runningJobs]];
+  const metrics=[['已建档玩家',business.players],['未完成计划',business.openTasks],['排队委托',business.queuedJobs],['执行中委托',business.runningJobs]];
   return <section className="ops-block"><div className="ops-section-head"><h2>站点业务</h2><div className="ops-links">
     <a className="ops-link" href="/plaza?view=review&amp;from=%2Fplayer%2F%23operations">官网项目审核</a>
   </div></div><dl className="ops-business">{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{Number.isFinite(value)?value.toLocaleString('zh-CN'):'未采集'}</dd></div>)}</dl></section>;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { day, changeSession, submitPlayerWrite, onPlayerUnauthorized, isCurrentPlayer, request, playerPath, newKey, sessionVersion } from './api';
 import { ThemeProvider, useTheme } from '@official/ThemeControl';
@@ -12,6 +12,7 @@ import { beginLedgerRead } from './LivingFunds';
 import { FocusAlarm } from './Focus';
 import ShadowHistory from './ShadowHistory';
 import TaskEditor from './TaskEditor';
+import TaskAddMenu from './TaskAddMenu';
 import {taskReport,recordTaskEvent,beginTaskWrite,submitTaskWrite,finishTaskWrite,pendingTaskWrites,readTaskReceipt,retainTaskOwner} from './task-recovery';
 import { createShadowDesk } from './shadow-desk';
 import { Handedness } from './handedness';
@@ -19,13 +20,15 @@ import ShadowWordmark from '@official/components/ShadowWordmark';
 import BrandIntro from './BrandIntro';
 import { usePlanSwipe } from './PlanMenu';
 import { PageToolHost, PageBack, PageBackHost, PageVoice } from './PageTools';
+import { useDelivery } from './delivery';
 import { Pages } from './pages';
 import { pageIntent } from './page-modules';
 import { PlayerEvents } from './PlayerEvents';
-import { pageTitle, nav, parentOf, sections } from './navigation';
+import { pageTitle, nav, parentOf, sections, requiresLogin } from './navigation';
 import { forgetRunIdentity, useRunRecorder } from './useRunRecorder';
 import { specFor } from './specs';
 import { useNavigation } from './useNavigation';
+import { installScrollMarker } from './scroll-marker';
 import './shadow-wordmark.css';
 import './ui-system.css';
 import './style.css';
@@ -149,9 +152,10 @@ function App() {
     [auth, askAuth] = useState(false),
     [sessionCheck, setSessionCheck] = useState('checking'),
     [profileUnavailable, setProfileUnavailable] = useState(false),
+    [loggingOut, setLoggingOut] = useState(false),
     [demo, setDemo] = useState(false),
     [entry, setEntry] = useState(null),
-    [notice, tell] = useState(null),
+    [pageError, setPageError] = useState(null),
     [epoch, reset] = useState(0);
   const [taskRevision, bumpTasks] = useState(0);
   const [taskRecovery, setTaskRecovery] = useState([]);
@@ -162,8 +166,11 @@ function App() {
   const [dailyCheckin, setDailyCheckin] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [shadowDesk, setShadowDesk] = useState(createShadowDesk);
+  const activeConversationId = useSyncExternalStore(shadowDesk.subscribe, shadowDesk.active);
   const [contextPrompt, setContextPrompt] = useState(null);
-  const { page, conversationId, skillId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry, mobile);
+  const [undoTask, setUndoTask] = useState(null);
+  const { page, showDailyReport, conversationId, skillId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry, mobile);
+  useEffect(installScrollMarker, [page]);
   const openingLedger = useRef(null);
   const checkinAttempt = useRef(null);
   const commands = useRef(new Map()),
@@ -171,25 +178,55 @@ function App() {
     loadedPlayer = useRef(null),
     reconnect = useRef(null),
     handled = useRef(new Set()),
-    identity = useRef(null),
-    toastTimer = useRef(0);
+    identity = useRef(null);
   function go(nextPage, options) {
+    if (!identity.current && requiresLogin(nextPage)) {
+      openLogin();
+      return;
+    }
+    setPageError(null);
+    setUndoTask(null);
     if (nextPage === 'ledger' && page !== 'ledger' && identity.current && identity.current === s.player?.id) {
       openingLedger.current?.controller.abort();
       openingLedger.current = beginLedgerRead(s);
     }
+    if (nextPage === 'chat') {
+      const id = options?.conversationId || shadowDesk.active();
+      if (id) shadowDesk.activate(id);
+      options = { ...options, conversationId:id };
+    }
     navigate(nextPage, options);
   }
+  useEffect(() => {
+    if (page === 'chat' && conversationId) shadowDesk.activate(conversationId);
+  }, [page, conversationId, shadowDesk]);
+  useEffect(() => {
+    if (!session?.id || shadowDesk.active()) return;
+    try {
+      const stored = sessionStorage.getItem('shadow-active-conversation:' + session.id);
+      if (stored) shadowDesk.activate(stored);
+    } catch { /* Continuation still works when browser storage is unavailable. */ }
+  }, [session?.id, shadowDesk]);
+  useEffect(() => {
+    if (!session?.id) return;
+    try {
+      const key = 'shadow-active-conversation:' + session.id;
+      const id = shadowDesk.active();
+      if (id) sessionStorage.setItem(key, id);
+      else sessionStorage.removeItem(key);
+    } catch { /* Conversation contents remain on the server. */ }
+  }, [session?.id, shadowDesk, activeConversationId]);
+  useEffect(() => {
+    if (sessionCheck === 'ready' && !session && requiresLogin(page)) askAuth(current => current || true);
+  }, [page, sessionCheck, session?.id]);
   useEffect(() => {
     if (page !== 'ledger') {
       openingLedger.current?.controller.abort();
       openingLedger.current = null;
     }
   }, [page]);
-  const notify = useCallback((text, retry = false, action = null) => {
-    clearTimeout(toastTimer.current);
-    tell({ text, retry, action });
-    if (!retry) toastTimer.current = setTimeout(() => tell(null), action ? 9000 : 3200);
+  const reportError = useCallback((text, retry = false) => {
+    setPageError({ text, retry });
   }, []);
   const resetPrivate = useCallback(() => {
     openingLedger.current?.controller.abort();
@@ -201,7 +238,6 @@ function App() {
     setTaskIssue(null);
     setTaskReadFailed(false);
     changeSession();
-    clearTimeout(toastTimer.current);
     clearFormDrafts();
     setShadowDesk(createShadowDesk);
     setHistoryOpen(false);
@@ -210,7 +246,8 @@ function App() {
     checkinAttempt.current = null;
     setDailyCheckin(null);
     handled.current.clear();
-    tell(null);
+    setPageError(null);
+    setUndoTask(null);
     identity.current = null;
     loadedPlayer.current = null;
     setProfileUnavailable(false);
@@ -264,6 +301,30 @@ function App() {
       return { ...current, supplyReport: ledger.report, attention: { ...current.attention, funds: ledger.warning } };
     });
   }, []);
+  const applyReport = useCallback(report => {
+    store(current => current.player?.id === report.owner ? {...current,dailyReport:report} : current);
+  }, []);
+  const delivery = useDelivery(s.player, sessionCheck === 'ready' && (!session || session.id === s.player?.id),applyReport);
+  const report = sessionCheck === 'ready' && s.dailyReport?.owner === session?.id && s.dailyReport;
+  const [readReportKey,setReadReportKey] = useState('');
+  const reportKey = report && report.owner + '/' + report.day;
+  const unreadReport = report?.message && !report.message.readAt && readReportKey !== reportKey;
+  const acknowledgeReport = useCallback(async () => {
+    if (!reportKey) return;
+    setReadReportKey(reportKey);
+    try { await request(playerPath+'daily-report/read',{day:report.day},undefined,{expectedIdentity:report.owner}); }
+    catch (error) {
+      if (isCurrentPlayer(report.owner)) { setReadReportKey(''); reportError(error.message); }
+    }
+  }, [reportKey,report?.day,report?.owner,reportError]);
+  const openedReport = useRef(null);
+  useEffect(() => {
+    if (!showDailyReport || page !== 'today') { openedReport.current = null; return; }
+    if (unreadReport && reportKey !== openedReport.current) {
+      openedReport.current = reportKey;
+      void acknowledgeReport();
+    }
+  }, [page,showDailyReport,unreadReport,reportKey,acknowledgeReport]);
   const runner = useRunRecorder(session?.id, reload);
   const lastPage = useRef(page);
   useEffect(() => {
@@ -271,10 +332,10 @@ function App() {
     lastPage.current = page;
     if (returnedHome && identity.current && loadedPlayer.current === identity.current) {
       reload().catch((error) => {
-        if (!error.sessionChanged && error.status !== 401) notify(error.message);
+        if (!error.sessionChanged && error.status !== 401) reportError(error.message);
       });
     }
-  }, [page, reload, notify]);
+  }, [page, reload, reportError]);
   useEffect(() => {
     let mounted = true;
     let sequence = 0;
@@ -320,7 +381,7 @@ function App() {
         if (!sessionConfirmed && !identity.current) {
           setSessionCheck('unavailable');
         } else if (refreshState && (!identity.current || loadedPlayer.current === identity.current)) {
-          notify(e.message);
+          reportError(e.message);
         }
       }
     }
@@ -351,9 +412,8 @@ function App() {
       window.removeEventListener('focus', visible);
       window.removeEventListener('online', visible);
       window.removeEventListener('storage', accountChanged);
-      clearTimeout(toastTimer.current);
     };
-  }, [reload, notify, resetPrivate]);
+  }, [reload, reportError, resetPrivate]);
   useEffect(() => {
     if (!s.config?.hevyConnected || !s.player?.id) return;
     const id = s.player.id;
@@ -371,16 +431,16 @@ function App() {
       })
       .catch(() => {
         if (active && identity.current === id)
-          notify('训练暂未同步，可在数据连接中重试。');
+          reportError('训练暂未同步，可在个人数据中重试。');
       });
     return () => {
       active = false;
     };
-  }, [s.config?.hevyConnected, s.player?.id, reload, notify]);
+  }, [s.config?.hevyConnected, s.player?.id, reload, reportError]);
   function openLogin() {
     if (sessionCheck === 'ready') askAuth(true);
     else if (sessionCheck === 'unavailable') reconnect.current?.();
-    else notify('正在确认登录状态，请稍候。');
+    else reportError('正在确认登录状态，请稍候。');
   }
   async function write(route, body, key, options) {
     if (!identity.current) {
@@ -472,6 +532,9 @@ function App() {
       }
       if (marker !== sessionVersion) return;
       finishTaskWrite(row);
+      for (const [signature, attempt] of commands.current) {
+        if (attempt.key === row.key && !attempt.running) commands.current.delete(signature);
+      }
       found.push({key:row.key,conversationId:result.conversationId,task,inTrash});
     }
     // A retry or another write may have finished while the receipt was being read.
@@ -491,21 +554,31 @@ function App() {
   useEffect(() => {
     if (session?.id) void reconcileTasks(session.id);
   }, [session?.id]);
-  async function saveTask(body, key, route = 'domains/task.save', options) {
+  async function saveTask(body, route = 'domains/task.save', options) {
     const owner = identity.current;
-    const result = await write(route, body, key, options);
+    // A re-entered submission can retry its unresolved write without restoring any form fields.
+    const sign = JSON.stringify([route,body]);
+    const attempt = commands.current.get(sign) || {key:newKey()};
+    if (attempt.running) return false;
+    commands.current.set(sign,attempt);
+    attempt.running = true;
     try {
-      await reload(result.traceId);
-      if (route === 'domains/task.delete' && isCurrentPlayer(owner)) {
-        notify('',false,{label:'撤销',run:()=>changeTaskTrash(result,false)});
+      const result = await write(route, body, attempt.key, options);
+      try {
+        await reload(result.traceId);
+        if (route === 'domains/task.delete' && isCurrentPlayer(owner)) setUndoTask(result);
+      } catch {
+        if (!options?.inlineFeedback && isCurrentPlayer(owner)) {
+          setTaskIssue(taskReport({traceId:result.traceId,route},'refresh','refresh_failed'));
+          reportError('已保存，暂时无法刷新计划。',true);
+        }
       }
-    } catch {
-      if (!options?.inlineFeedback && isCurrentPlayer(owner)) {
-        setTaskIssue(taskReport({traceId:result.traceId,route},'refresh','refresh_failed'));
-        notify('已保存，暂时无法刷新计划。',true);
-      }
-    }
-    return result;
+      if (commands.current.get(sign) === attempt) commands.current.delete(sign);
+      return true;
+    } catch (e) {
+      if (e.status >= 400 && e.status < 500 && commands.current.get(sign) === attempt) commands.current.delete(sign);
+      throw e;
+    } finally { attempt.running = false; }
   }
   function changeTaskStatus(row,status,options) {
     return submitTaskChange(row.startsAt ? 'domains/course.status' : 'domains/task.save',
@@ -516,32 +589,23 @@ function App() {
     return submitTaskChange(route, {id:row.id,expectedUpdatedAt:row.updatedAt});
   }
   async function submitTaskChange(route,body,options) {
-    const sign = JSON.stringify([route,body]);
-    const attempt = commands.current.get(sign) || {key:newKey()};
-    if (attempt.running) return false;
-    commands.current.set(sign,attempt);
-    attempt.running = true;
     try {
-      await saveTask(body,attempt.key,route,options);
-      commands.current.delete(sign);
-      return true;
+      return await saveTask(body,route,options);
     } catch(e) {
-      if (e.status >= 400 && e.status < 500) commands.current.delete(sign);
       if (options?.inlineFeedback) throw e;
-      if (!e.sessionChanged && e.status !== 401) notify(e.message);
+      if (!e.sessionChanged && e.status !== 401) reportError(e.message);
       return false;
-    } finally {attempt.running=false;}
+    }
   }
   async function refresh(message, committed = false, traceId) {
     const marker = sessionVersion;
-    if (committed && message) notify(message);
     try {
       await reload(traceId);
-      if (marker === sessionVersion && message && !committed) notify(message);
+      if (marker === sessionVersion) setPageError(null);
     } catch {
       if (marker === sessionVersion)
-        notify(
-          (message ? message.replace(/[。！]$/, '') + '。' : '') +
+        reportError(
+          (message && committed ? message.replace(/[。！]$/, '') + '。' : '') +
             '暂时无法刷新列表。',
           true,
         );
@@ -557,6 +621,7 @@ function App() {
     if (attempt.running) return;
     commands.current.set(sign, attempt);
     attempt.running = true;
+    setPageError(null);
     const marker = sessionVersion;
     try {
       await write(route, body, attempt.key);
@@ -565,7 +630,7 @@ function App() {
     } catch (e) {
       if (marker !== sessionVersion) return;
       if (e.status >= 400 && e.status < 500) commands.current.delete(sign);
-      if (!e.sessionChanged && e.status !== 401) notify(e.message);
+      if (!e.sessionChanged && e.status !== 401) reportError(e.message);
     } finally {
       attempt.running = false;
     }
@@ -577,7 +642,7 @@ function App() {
     resetPrivateForLogin(person);
     announceSessionChange();
     askAuth(false);
-    await refresh(entry ? '已登录，可以继续保存。' : '已登录。');
+    await refresh();
   }
   function resetPrivateForLogin(person) {
     changeSession(person.id);
@@ -588,6 +653,21 @@ function App() {
     setProfileUnavailable(false);
     user(person);
     store({});
+  }
+  async function logout() {
+    if (loggingOut || !identity.current) return;
+    const marker = sessionVersion;
+    setLoggingOut(true);
+    try {
+      await request('/api/community/logout', {});
+      resetPrivate();
+      announceSessionChange();
+      go('today');
+    } catch (error) {
+      if (marker === sessionVersion && !error.sessionChanged && error.status !== 401) reportError(error.message);
+    } finally {
+      setLoggingOut(false);
+    }
   }
   const special = {
     'delete-record': [
@@ -608,14 +688,10 @@ function App() {
       'connections/disconnect',
       '确认断开',
     ],
-    logout: [
-      '退出当前账号',
-      '退出后将关闭此设备上的个人档案。',
-      'community/logout',
-      '退出账号',
-    ],
   };
   function open(id, row, ledger) {
+    if (!identity.current) { openLogin(); return; }
+    setPageError(null);
     const r = row || {};
     if (id === 'task') {setEntry({task:r.id ? r : {dueDate:r.dueDate}});return;}
     if (special[id]) {
@@ -642,12 +718,6 @@ function App() {
     setEntry(spec);
   }
   async function formWrite(route, body, key) {
-    if (route === 'community/logout') {
-      const v = await request('/api/community/logout', {});
-      resetPrivate();
-      announceSessionChange();
-      return v;
-    }
     const ledger = entry?.ledger;
     if (!ledger) return write(route, body, key);
     const month = route === 'ledger/save' ? body.localDate.slice(0, 7) : ledger.month;
@@ -659,16 +729,11 @@ function App() {
     }
   }
   async function complete(result) {
-    const ended = entry.route === 'community/logout';
     setEntry(current => current === entry ? null : current);
-    if (ended) {
-      go('today');
-      notify('已退出账号。');
-    } else if (entry.route === 'domains/course.save') {
+    if (entry.route === 'domains/course.save') {
       await refresh();
     } else if (entry.ledger && result.ledger) {
       entry.ledger.receive(result.ledger);
-      notify('已保存。');
       // The very first write also creates a persisted player and enables player events.
       if (!s.player?.persisted) await refresh();
     } else {
@@ -691,19 +756,44 @@ function App() {
   const backLabel = mobile ? pageTitle(previous) : sections[previous];
   const sessionUnavailable = sessionCheck === 'unavailable';
   const profileError = session && profileUnavailable && !s.player;
-  const voiceTarget = inChat ? conversationId || null : null;
+  const voiceTarget = conversationId || activeConversationId;
   const hand = s.player?.preferences?.handedness === 'left' ? 'left' : 'right';
   function enterChat(kind) {
     if (kind) shadowDesk.update(voiceTarget, { entryAction: kind });
     if (!inChat) go('chat');
   }
+  function newConversation() {
+    const id = newKey();
+    shadowDesk.update(id, { ready:true, newConversation:true });
+    shadowDesk.activate(id);
+    setHistoryOpen(false);
+    setContextPrompt(null);
+    go('chat', {conversationId:id});
+  }
+  function queueMessage(entry) {
+    const id = shadowDesk.active() || newKey();
+    const current = shadowDesk.get(id);
+    shadowDesk.update(id, {
+      ...(!shadowDesk.active() && { ready:true, newConversation:true }),
+      queuedEntries:[...(current.queuedEntries || []), entry],
+      failedEntry:null,
+    });
+    shadowDesk.activate(id);
+    setContextPrompt(null);
+    go('chat', {conversationId:id});
+    if (sessionCheck === 'ready' && !session) openLogin();
+  }
   const pageOwnsHeaderAction = page === 'settings' || page === 'interconnect' || page === 'settings-skills';
   const isTopLevel = nav.some(([id]) => id === page);
-  const pageVoice = <PageVoice key={epoch + '-' + page} owner={session?.id} desk={shadowDesk}
+  const pageVoice = <PageVoice key={epoch + '-' + page} owner={session?.id}
     disabled={sessionCheck !== 'ready' || Boolean(profileError)} onText={recording => {
-      shadowDesk.update(null, { entryVoice:recording });
-      setContextPrompt(null);
-      go('chat');
+      if (recording.send && !recording.notice && session) queueMessage({ recording });
+      else {
+        const id = shadowDesk.active() || newKey();
+        shadowDesk.update(id, { ...(!shadowDesk.active() && { ready:true, newConversation:true }), entryVoice:recording });
+        shadowDesk.activate(id);
+        go('chat', {conversationId:id});
+      }
     }}/>;
   const navigation = (
     <nav className="bottom" aria-label="一级导航">
@@ -750,10 +840,11 @@ function App() {
           {inChat ? <button type="button" className={mobile ? 'icon-button top-settings' : undefined} aria-label="对话设置"
             aria-haspopup="dialog" onClick={() => enterChat('permissions')}><Icon name={mobile ? 'gear' : 'settings'} size={mobile ? 26 : 20}/></button> :
             page === 'today' ? <button type="button" className="icon-button top-settings" aria-label="日历" title="日历"
-              {...pageIntent('tasks')} onClick={()=>go('tasks')}><Icon name="calendar" size={26}/></button> :
-            page === 'tasks' ? <button type="button" className="icon-button top-settings" aria-label="新建计划" title="新建计划"
-              disabled={sessionCheck==='checking' || Boolean(session && !s.player)}
-              onClick={()=>session ? open('task', {dueDate:taskRoute.date || (taskRoute.view === 'timeline' ? day(s.player?.timezone) : '')}) : openLogin()}><Icon name="plus" size={26}/></button> :
+              disabled={sessionCheck==='checking'} {...pageIntent('tasks')} onClick={()=>go('tasks')}><Icon name="calendar" size={26}/></button> :
+            page === 'tasks' ? <TaskAddMenu disabled={sessionCheck==='checking' || Boolean(session && !s.player)}
+              login={session ? null : openLogin}
+              onCreate={()=>open('task', {dueDate:taskRoute.date || (taskRoute.view === 'timeline' ? day(s.player?.timezone) : '')})}
+              onImport={()=>go('schedule')}/> :
             pageOwnsHeaderAction ? null : <button type="button" className="icon-button top-settings" aria-label="设置" title="设置" {...pageIntent('settings')}
               onClick={() => go('settings')}><Icon name="gear" size={26} /></button>}
         </div>
@@ -762,6 +853,46 @@ function App() {
       <PageToolHost.Provider value={pageOwnsHeaderAction || (mobile && parentOf[page]) ? toolHost : null}>
       <PageBackHost.Provider value={backHost}>
       <main ref={mainRef} data-motion={motion} key={pageKey}>
+        <div className="page-feedback">
+          {sessionUnavailable ? (
+            <div className="page-error" role="alert">
+              <span>暂时无法确认登录状态，请检查网络连接。</span>
+              <button type="button" onClick={() => reconnect.current?.()}>重新连接</button>
+            </div>
+          ) : pageError && (
+            <div className="page-error" role="alert">
+              <span>{pageError.text}</span>
+              {pageError.retry && <button type="button" onClick={() => refresh(undefined,false,taskIssue?.traceId)}>重新加载</button>}
+              <button type="button" onClick={() => setPageError(null)}>关闭提示</button>
+            </div>
+          )}
+          {undoTask && session && <div className="task-undo">
+            <button type="button" onClick={async()=>{
+              if (await changeTaskTrash(undoTask,false)) setUndoTask(current=>current===undoTask ? null : current);
+            }}>撤销</button>
+            <button type="button" onClick={()=>setUndoTask(null)}>关闭撤销</button>
+          </div>}
+          {taskIssue && !entry && !taskRecovery.length && session && <aside className="task-recovery" aria-label="计划诊断">
+            <span>{taskIssue.result==='refresh_failed' ? '计划已提交，列表待刷新。' : '计划操作需要核对。'}</span>
+            <button onClick={async()=>{try {await navigator.clipboard.writeText(JSON.stringify(taskIssue));}
+              catch {reportError('诊断编号 '+taskIssue.traceId);}}}>复制诊断信息</button>
+            <button onClick={()=>setTaskIssue(null)}>关闭诊断提示</button>
+          </aside>}
+          {(taskRecovery.length > 0 || recoveredTasks.length > 0) && session && <aside className="task-recovery" aria-label="计划操作核对">
+            {recoveredTasks.map(item=><button key={item.key} onClick={()=>{
+              setRecoveredTasks(rows=>rows.filter(r=>r.key!==item.key));
+              if (item.inTrash) go('tasks',{taskView:'pending'});
+              else if (item.task) open('task',item.task);
+              else if (item.conversationId) go('chat',{conversationId:item.conversationId});
+            }}>{item.inTrash ? '返回待处理' : item.task ? '查看已找回的计划 · '+item.task.title : '查看已找回的对话'}</button>)}
+            {recoveredTasks.length>0 && <button onClick={()=>setRecoveredTasks([])}>关闭已找回提示</button>}
+            {taskRecovery.length>0 && <><span role="status">{taskRecovery.some(row=>row.confirmed) ? '已核对到提交，详情暂未刷新。' : '尚未核对到 '+taskRecovery.length+' 项操作的结果'}</span>
+              <button onClick={()=>reconcileTasks(session.id)}>再次核对</button>
+              <button onClick={()=>go('tasks')}>查看计划</button>
+              <button onClick={async()=>{try {await navigator.clipboard.writeText(JSON.stringify(taskRecovery.map(row=>taskReport(row,'lookup','unconfirmed'))));}
+                catch {reportError('诊断编号 '+taskRecovery[0].traceId);}}}>复制诊断信息</button></>}
+          </aside>}
+        </div>
         {profileError && page !== 'today' && page !== 'tasks' && page !== 'operations' ? (
           <div className="page-body">
             <p role="status">暂时无法读取这个账号的档案，请检查网络连接。</p>
@@ -770,8 +901,8 @@ function App() {
         ) : (
           <Pages
             {...{
-              page, mobile, returnFromChat, chatBackLabel, skillId,
-              planMenu, setPlanMenu,
+              page, mobile, showDailyReport, returnFromChat, chatBackLabel, skillId,
+              delivery, planMenu, setPlanMenu,
               taskRoute, taskRevision, changeTaskStatus, changeTaskTrash, sessionCheck,
               s,
               open,
@@ -787,6 +918,8 @@ function App() {
               openingLedger,
               runner,
               session,
+              logout,
+              loggingOut,
             }}
             taskReadState={sessionCheck==='checking' ? 'loading' : sessionCheck==='unavailable' || taskReadFailed ? 'error' : !session ? 'guest' : s.taskSummary ? 'ready' : 'loading'}
             retryTaskRead={()=>reconnect.current?.()}
@@ -798,10 +931,11 @@ function App() {
             homeNavigation={homeNavigation}
             enterChat={enterChat}
             voiceDisabled={sessionCheck !== 'ready' || Boolean(profileError)}
-            conversationId={conversationId}
+            entryReady={sessionCheck === 'ready' && s.player?.id === session?.id}
+            conversationId={conversationId || (inChat ? activeConversationId : null)}
             desk={shadowDesk}
             contextPrompt={contextPrompt}
-            askShadow={draft=>{setContextPrompt(draft);go('chat');}}
+            askShadow={draft=>{if(draft.send) queueMessage({text:draft.prompt});else {setContextPrompt(draft);go('chat');}}}
             consumePrompt={()=>setContextPrompt(null)}
             login={openLogin}
           />
@@ -809,18 +943,19 @@ function App() {
       </main>
       </PageBackHost.Provider>
       </PageToolHost.Provider>
-      {!isTopLevel && !inChat && <div className="page-dock" role="group" aria-label="页面操作">
+      {!inChat && !homeNavigation && <div className={'page-dock' + (isTopLevel ? ' page-dock--with-nav' : '')} role="group" aria-label="页面操作">
         <div className="dock-back" ref={setBackHost}>{backButton}</div>
         {page === 'interconnect' && <button type="button" className="page-action" id="connect-mcp-action"
-          aria-label="添加自定义 MCP" title="MCP 连接" {...pageIntent('interconnect-mcp')}
-          onClick={() => go('interconnect-mcp', {originId:'connect-mcp-action'})}><Icon name="mcp" size={22}/></button>}
+          aria-label="MCP" title="MCP" {...pageIntent('settings-mcp')}
+          onClick={() => go('settings-mcp', {originId:'connect-mcp-action'})}><Icon name="mcp" size={22}/></button>}
         {pageVoice}
 
       </div>}
       {isTopLevel && !homeNavigation && navigation}
-      <FocusAlarm focus={s.focus} reload={reload} notify={notify} />
+      <FocusAlarm focus={s.focus} reload={reload} />
       {historyOpen && <ShadowHistory key={'history-'+(session?.id || 'guest')} mobile={mobile} owner={session?.id} displayName={session?.name} appearance={s.player?.id === session?.id ? s.player?.avatar : undefined}
-        zone={s.player?.timezone} close={()=>setHistoryOpen(false)} login={openLogin} write={write} desk={shadowDesk} currentId={conversationId}
+        zone={s.player?.timezone} close={()=>setHistoryOpen(false)} login={openLogin} write={write} desk={shadowDesk} currentId={conversationId || activeConversationId}
+        onNewConversation={newConversation}
         onInspiration={()=>{setHistoryOpen(false);go('inspiration');}}
         onSettings={()=>{setHistoryOpen(false);go('settings');}} onDeleted={ids=>{if(ids.includes(conversationId))go('chat',{replace:true});}}
         select={id=>{setHistoryOpen(false);setContextPrompt(null);go('chat', { conversationId: id });}}/>}
@@ -839,47 +974,8 @@ function App() {
           go={go}
         />
       )}
-      <div className="player-notices">
-      {sessionUnavailable ? (
-        <div className="toast" role="status">
-          <span>暂时无法确认登录状态，请检查网络连接。</span>
-          <button type="button" onClick={() => reconnect.current?.()}>重新连接</button>
-        </div>
-      ) : notice && (
-        <div className="toast" role="status">
-          <span>{notice.text}</span>
-          {notice.action && <button type="button" onClick={()=>{tell(null);notice.action.run();}}>{notice.action.label}</button>}
-          {notice.retry && (
-            <button type="button" onClick={() => refresh('已刷新。',false,taskIssue?.traceId)}>
-              重新加载
-            </button>
-          )}
-        </div>
-      )}
-      {taskIssue && !entry && !taskRecovery.length && session && <aside className="task-recovery" aria-label="计划诊断">
-        <span>{taskIssue.result==='refresh_failed' ? '计划已提交，列表待刷新。' : '计划操作需要核对。'}</span>
-        <button onClick={async()=>{try {await navigator.clipboard.writeText(JSON.stringify(taskIssue));notify('诊断信息已复制。');}
-          catch {notify('诊断编号 '+taskIssue.traceId);}}}>复制诊断信息</button>
-        <button onClick={()=>setTaskIssue(null)}>关闭诊断提示</button>
-      </aside>}
-      {(taskRecovery.length > 0 || recoveredTasks.length > 0) && session && <aside className="task-recovery" aria-label="计划操作核对">
-        {recoveredTasks.map(item=><button key={item.key} onClick={()=>{
-          setRecoveredTasks(rows=>rows.filter(r=>r.key!==item.key));
-          if (item.inTrash) go('tasks',{taskView:'pending'});
-          else if (item.task) open('task',item.task);
-          else if (item.conversationId) go('chat',{conversationId:item.conversationId});
-        }}>{item.inTrash ? '返回待处理' : item.task ? '查看已找回的计划 · '+item.task.title : '查看已找回的对话'}</button>)}
-        {recoveredTasks.length>0 && <button onClick={()=>setRecoveredTasks([])}>关闭已找回提示</button>}
-        {taskRecovery.length>0 && <><span role="status">{taskRecovery.some(row=>row.confirmed) ? '已核对到提交，详情暂未刷新。' : '尚未核对到 '+taskRecovery.length+' 项操作的结果'}</span>
-        <button onClick={()=>reconcileTasks(session.id)}>再次核对</button>
-        <button onClick={()=>go('tasks')}>查看计划</button>
-        <button onClick={async()=>{try {await navigator.clipboard.writeText(JSON.stringify(taskRecovery.map(row=>taskReport(row,'lookup','unconfirmed'))));
-          notify('诊断信息已复制。');} catch {notify('诊断编号 '+taskRecovery[0].traceId);}}}>复制诊断信息</button></>}
-      </aside>}
-      </div>
-      {entry?.task && <TaskEditor key={JSON.stringify([epoch,entry.task.id || '',entry.task.goalId || ''])}
-        row={entry.task} s={s} taskIssue={taskIssue} saveTask={saveTask} changeTaskStatus={changeTaskStatus} changeTaskTrash={changeTaskTrash} open={open} onClose={()=>setEntry(null)}
-        onDiscuss={row=>{setEntry(null);setContextPrompt({task:{id:row.id,title:row.title}});go('chat');}}/>}
+      {entry?.task && <TaskEditor key={JSON.stringify([epoch,entry.task.id || ''])}
+        row={entry.task} zone={s.player?.timezone} taskIssue={taskIssue} saveTask={saveTask} changeTaskTrash={changeTaskTrash} onClose={()=>setEntry(null)}/>}
       {entry && !entry.task && (
         <EntryForm
           key={entry.title}

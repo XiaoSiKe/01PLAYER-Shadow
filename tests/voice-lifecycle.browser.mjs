@@ -129,12 +129,13 @@ test('慢授权与静音不结束录音，较慢的分段应答可追上采集�
   assert.equal(starts, 2, '已取消的迟到授权不会另建识别会话');
   assert.equal(await input.inputValue(), '');
 
-  await button('日历').click();
+  await page.evaluate(() => { location.hash = 'me'; });
+  await page.waitForURL('**/#me');
   await button('录音').tap();
   await dialog.getByText('正在听', {exact:true}).waitFor();
   await button('发送').tap();
-  await page.waitForURL('**/#chat');
+  await page.waitForURL(/#chat\?conversation=/);
   await page.waitForFunction(() => document.querySelector('.shadow-compose textarea')?.value === '第二段');
-  await button('返回计划').click();
-  await page.waitForURL('**/#tasks');
+  await button('返回我的').click();
+  await page.waitForURL('**/#me');
 });

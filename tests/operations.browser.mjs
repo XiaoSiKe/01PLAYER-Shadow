@@ -169,8 +169,16 @@ test('管理员从 Shadow 桌面和手机进入监控后台，采样、筛选依
   assert.ok((await approved.json()).some(row=>row.name==='校园导览' && row.status==='approved'));
   const returned=await desktop.request.get(origin+'/api/community/staff/projects?status=returned');
   assert.ok((await returned.json()).some(row=>row.name==='河岸步道' && row.reviewNote==='请标注交叉点。'));
-  await phone.goto(origin+'/player/#me');
-  await phone.getByRole('button',{name:/运营后台/}).click();
+  for (const view of [page,phone]) {
+    await view.goto(origin+'/player/#me');
+    await view.getByRole('region',{name:'个人资料',exact:true}).waitFor();
+    assert.equal(await view.getByRole('heading',{name:'站点管理',exact:true}).count(),0);
+    assert.equal(await view.getByRole('button',{name:/运营后台/}).count(),0);
+  }
+  await phone.getByRole('banner').getByRole('button',{name:'设置',exact:true}).click();
+  await phone.getByRole('button',{name:'Agent 与记忆'}).waitFor();
+  assert.equal(await phone.getByRole('button',{name:'运营后台'}).count(),0);
+  await phone.goto(origin+'/player/#operations');
   await phone.getByRole('heading',{name:'服务器与数据库'}).waitFor();
   await phone.getByRole('heading',{name:'数据库与备份'}).waitFor();
   assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));

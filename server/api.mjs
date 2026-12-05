@@ -1,3 +1,5 @@
+import { dailyReport, deliverReport, readReport } from './daily-report.mjs';
+import { reportDelivery } from './report-delivery.mjs';
 import { exportTurnImages, readTurnImage, removeTurnImage } from './shadow-media.mjs';
 import { shadowTurn, shadowHistory, shadowExcerpt, acceptProposal, changePlanSource, dismissProposal } from './shadow.mjs';
 import { createVoiceGateway, voiceOwner } from './voice.mjs';
@@ -185,7 +187,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
   checkStorageLocation(p.dir);
   checkStorageLocation(p.backupRoot);
   const release = lockDirectory(p.dir);
-  let db, community, key, shadowJobs, whoop, courseFeeds;
+  let db, community, key, shadowJobs, whoop, courseFeeds, reports;
   const operations = createOpsHost(() => createOperations(p,env,db,opsOptions), opsOptions?.retryMs);
   const ops = operations.get;
   const stopOperations = operations.stop;
@@ -201,6 +203,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
     voice.close();
     whoop?.close();
     courseFeeds?.close();
+    reports?.close();
     try {
       shadowJobs?.close();
       db?.close();
@@ -233,6 +236,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
     verifyConnectionKey(db, key, { sample: true });
     whoop = createWhoop({ db, key, env, demo: p.demo, transport: whoopFetch, accountRevision: community.activeAccountRevision });
     courseFeeds = createCourseSubscriptions({ db, key, accountRevision: community.activeAccountRevision, fetchFeed:courseFeedFetch });
+    reports = reportDelivery({db,key,accountRevision:community.activeAccountRevision});
     purgeExpiredRhythm(db);
     rhythmCleanup = setInterval(() => purgeExpiredRhythm(db), 60_000).unref();
     resetLampConnections(db);
@@ -460,12 +464,12 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
         if (route === 'practice') return send(res, 200, practiceDetail(db, user.id, url.searchParams.get('id')));
         if (route === 'shadow/task-source') {
           const task = taskRow(db, user.id, url.searchParams.get('id'));
-          if (!task) problem(404, '待办不存在或已移入回收站。');
+          if (!task) problem(404, '计划不存在或已移入回收站。');
           return send(res, 200, { source: shadowJobs.taskSource(user.id, task.id) });
         }
         if (route === 'shadow/task') {
           const task = taskRow(db, user.id, url.searchParams.get('id'));
-          if (!task) problem(404, '待办不存在或已移入回收站。');
+          if (!task) problem(404, '计划不存在或已移入回收站。');
           task.goalTitle = task.goalId ? db.prepare('SELECT title FROM goals WHERE owner_id=? AND id=?').get(user.id, task.goalId)?.title : null;
           task.courseTitle = task.courseId ? db.prepare('SELECT title FROM courses WHERE owner_id=? AND id=?').get(user.id, task.courseId)?.title : null;
           task.practiceTitle = task.practiceId ? db.prepare('SELECT title FROM practices WHERE owner_id=? AND id=?').get(user.id, task.practiceId)?.title : null;
@@ -483,9 +487,12 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
         }
         const compact = req.headers['x-player-view'] === 'compact';
         if (route === 'state' || route === 'timeline') res.setHeader('Vary', 'X-Player-View');
+        if (route === 'daily-report') return send(res, 200, deliverReport(db,dailyReport(db, publicProfile(db, user, deviceZone))));
+        if (route === 'daily-report/push-key') return send(res, 200, {publicKey:reports.publicKey()});
         if (route === 'state') {
-          const state = readPlayerState(db, user, deviceZone, p.demo, Date.now(), { compact });
-          return send(res, 200, { ...state, whoopNotice:whoop.notice(user.id,state.player.timezone) });
+          const stamp = Date.now();
+          const state = readPlayerState(db, user, deviceZone, p.demo, stamp, { compact });
+          return send(res, 200, { ...state, dailyReport: deliverReport(db,dailyReport(db, state.player, stamp, state.taskSummary),stamp), whoopNotice:whoop.notice(user.id,state.player.timezone) });
         }
         if (route === 'ledger') return send(res, 200, readFundPage(db, user.id, url.searchParams.get('month'), {
           cursor: url.searchParams.get('cursor'), version: url.searchParams.get('version'),
@@ -783,7 +790,7 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
       }
       if (route !== 'domains/task.save' && body.projectId && !community.canLinkProject(body.projectId, user))
         problem(404, '社区项目不存在或未开放。');
-      if (!['rhythm', 'lamp', 'ledger', 'personal', 'health', 'domains', 'profile', 'shadow', 'providers', 'ai'].includes(group))
+      if (!['rhythm', 'lamp', 'ledger', 'personal', 'health', 'domains', 'profile', 'shadow', 'providers', 'ai','daily-report'].includes(group))
         problem(404, '操作不存在。');
       // Store only a fingerprint of API-key changes in the idempotency layer.
       const fingerprint = Object.hasOwn(body, 'apiKey')
@@ -795,6 +802,8 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
       executingCommand = true;
       const result = command(db, user.id, reqKey, payload, () => {
         ensureProfile();
+        if (route === 'daily-report/read') return readReport(db,user.id,body.day);
+        if (route === 'daily-report/subscribe') return reports.subscribe(user.id,body);
         if (group === 'rhythm') return changeRhythm(db,user.id,action,body,{accountRevision:accountRevision()});
         if (route === 'lamp/schedule' || route === 'lamp/cancel-schedule')
           return changeLampSchedule(db,user.id,action,body,{accountRevision:accountRevision()});

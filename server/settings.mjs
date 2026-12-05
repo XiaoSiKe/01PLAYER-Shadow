@@ -1,3 +1,4 @@
+import { validReportTime, validReportTopics } from '../shared/daily-report.js';
 import { bioLimit, shortBio } from '../shared/profile-bio.js';
 export { loadKey, seal, unseal } from './secrets.mjs';
 import { effectiveProvider, providerRevision, saveProvider } from './model-providers.mjs';
@@ -67,6 +68,13 @@ export function saveProfile(db, user, body) {
       settings.nickname = patch.nickname.trim();
     }
     if (field === 'preferences') {
+      for (const key of ['notifications','background']) {
+        if (Object.hasOwn(patch,key) && typeof patch[key] !== 'boolean') problem(400, '请选择有效的开关状态。');
+      }
+      if (Object.hasOwn(patch, 'reportTime') && !validReportTime(patch.reportTime))
+        problem(400, '请选择有效的日报送达时间。');
+      if (Object.hasOwn(patch, 'reportTopics') && !validReportTopics(patch.reportTopics))
+        problem(400, '请选择有效的日报内容。');
       if (Object.hasOwn(patch, 'noticeFocus') && resolveNoticeFocus(patch.noticeFocus) !== patch.noticeFocus)
         problem(400, '请选择有效的首页通知关注模块。');
       if (Object.hasOwn(patch, 'handedness') && !['right', 'left'].includes(patch.handedness))

@@ -51,7 +51,7 @@ test('只提示语音片段中建待办的同音词，保留键入、代办业�
   const phrase = attachVoice({text:'语音记录'}, '帮我寄个代办， 明天下午三点前把方案发给小林', source);
   const suggestion = taskWordCorrection(phrase);
   assert.equal(phrase.text.slice(suggestion.start, suggestion.end), '寄个代办');
-  assert.equal(suggestion.replacement, '记个待办');
+  assert.equal(suggestion.replacement, '记个计划');
   assert.equal(taskWordCorrection(attachVoice({text:''}, '帮我寄个代办业务的表格', source)), null);
   assert.equal(taskWordCorrection(attachVoice({text:''}, '帮我记个代办业务的联系方式', source)), null);
   for (const word of ['代办','代版','带办','带版','带板']) {

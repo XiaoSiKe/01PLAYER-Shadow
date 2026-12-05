@@ -131,7 +131,7 @@ export default function SkillLibrary({page, skillId, s, session, login, go, writ
         </div></>;
   } else {
     body=<>
-      <PageTool><div className="skill-add-wrap" ref={menuHost}><button className="icon-button top-settings" title="添加技能" aria-label="添加技能" ref={menuButton}
+      <PageTool headerOnly><div className="skill-add-wrap" ref={menuHost}><button type="button" className="icon-button top-settings" title="添加技能" aria-label="添加技能" ref={menuButton}
         aria-expanded={menu} onClick={()=>setMenu(!menu)}><Icon name="plus" size={26}/></button>
         {menu && <div className="skill-add-panel"><button onClick={()=>edit(null)} disabled={session && (!prefs || skills.length>=16)}><Icon name="write"/>创建技能</button>
           <button onClick={()=>{setMenu(false);go('settings-skill-community');}}><Icon name="download"/>安装社区技能</button></div>}

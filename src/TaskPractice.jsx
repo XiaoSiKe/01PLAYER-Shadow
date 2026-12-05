@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { playerPath, request } from './api';
 
-export function completionLabel(task) {
-  return { manual: '手动完成', practice: '由练习完成', both: '手动和练习均已完成' }[task.completionSource];
-}
-
 export function PracticeLink({ task, open }) {
   const pending = useRef(null);
   const [busy, setBusy] = useState(false);

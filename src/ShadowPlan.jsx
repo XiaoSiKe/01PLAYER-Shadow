@@ -1,8 +1,60 @@
 import { calendarText } from './calendar-labels';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from './kit';
+import { Icon } from './icons';
 import { newKey, playerPath, request } from './api';
 import './shadow-plan.css';
+
+// A reading interval for the card only. The write, refresh and next message run independently.
+const creationReadingMs = 750;
+
+export function PlanCardHeading({label, dueDate, plannedTime, live = false, children}) {
+  const when = [dueDate,plannedTime].filter(Boolean);
+  return <div className="shadow-plan-heading" role={live ? 'status' : undefined}>
+    <span className="shadow-plan-marker" aria-hidden="true">{children}</span>
+    <span className="shadow-plan-label">{label}</span>
+    {when.length > 0 && <time dateTime={when.join('T')}><span aria-hidden="true">· </span>{when.join(' · ')}</time>}
+  </div>;
+}
+
+export function PlanReceipt({ task, preview, creation, alreadyPlanned, taskAction, pendingLabel, stop, openTask }) {
+  const [intro, setIntro] = useState(() => {
+    if (!creation || alreadyPlanned || taskAction || document.hidden) return null;
+    const deadline = creation.visibleUntil ?? creation.startedAt + creationReadingMs;
+    return !task || performance.now() < deadline ? creation : null;
+  });
+  useEffect(() => {
+    if (!intro) return;
+    let timer;
+    const leave = () => { if (document.hidden) setIntro(null); };
+    document.addEventListener('visibilitychange', leave);
+    const frame = requestAnimationFrame(() => {
+      // Start at the card's first frame, including a fast reply during navigation into chat.
+      intro.visibleUntil ??= performance.now() + creationReadingMs;
+      timer = setTimeout(() => setIntro(null), Math.max(0, intro.visibleUntil - performance.now()));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', leave);
+    };
+  }, [intro]);
+
+  const creating = !task || Boolean(intro && !alreadyPlanned && !taskAction);
+  const label = alreadyPlanned ? '已在计划中' : taskAction ? '计划已更新' : '已创建计划';
+  const plan = task || preview;
+  return <div className={'shadow-result shadow-plan-card ' + (creating ? 'shadow-processing-turn' : 'shadow-committed')}
+    data-state={creating ? 'creating' : 'saved'}>
+    <PlanCardHeading live label={creating ? pendingLabel || '正在创建' : label} dueDate={plan?.dueDate} plannedTime={plan?.plannedTime}>
+      <span className="shadow-plan-working"><span className="shadow-status-mark" /></span>
+      <span className="shadow-receipt-check shadow-plan-check"><Icon name="check" size={14} /></span>
+    </PlanCardHeading>
+    {plan?.title && <strong>{plan.title}</strong>}
+    {task ? <button type="button" className="shadow-open-receipt" aria-label="查看 / 修改" title="查看 / 修改"
+      onClick={() => openTask(task.id)}><Icon name="chevron" size={16} /></button> :
+      stop && <button type="button" className="text-action" onClick={stop}>停止</button>}
+  </div>;
+}
 
 export function PlanEvidence({ plan }) {
   if (!plan) return null;
@@ -21,7 +73,7 @@ export function PlanFields({ proposal, busy, confirm }) {
     e.preventDefault();
     if (!busy && title.trim()) confirm({title:title.trim(), dueDate:dueDate || null});
   }}>
-    <label>待办标题<input required maxLength={300} value={title} onChange={e => setTitle(e.target.value)}/></label>
+    <label>计划标题<input required maxLength={300} value={title} onChange={e => setTitle(e.target.value)}/></label>
     <label>截止日期<input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)}/></label>
     <button type="submit" disabled={busy || !title.trim()}>确认保存</button>
   </form>;
@@ -43,7 +95,7 @@ function JobCard({job, busy, change, openTask}) {
     {job.error && <p role="status">{job.error}</p>}
     {job.state === 'ready' && <PlanFields proposal={job.proposal} busy={busy}
       confirm={edits => submit('confirm', edits)}/>}
-    {job.taskId && <button type="button" disabled={busy} onClick={() => openTask(job.taskId)}>查看已保存待办</button>}
+    {job.taskId && <button type="button" disabled={busy} onClick={() => openTask(job.taskId)}>查看已保存计划</button>}
     {['failed','ready'].includes(job.state) && <button type="button" disabled={busy} onClick={() => submit('retry')}>{job.state === 'ready' ? '按最新课表重新拟定' : '重试委托'}</button>}
     {canChange && <details><summary>原文与授权</summary>
       {correcting ? <form onSubmit={async e => {
@@ -104,7 +156,7 @@ export function BackgroundPlans({ context, write, reload, openTask, onClose, cle
   }
   return <Modal title="后台委托" onClose={onClose}>
     {context && <section className="shadow-job">
-      <strong>按课表拟待办</strong><p>{context.text}</p>
+      <strong>按课表拟计划</strong><p>{context.text}</p>
       <p>授权本次委托读取课表。接单后可以离开，回来核对建议再保存。</p>
       <button type="button" disabled={busy} onClick={() => change('delegate', context)}>确认委托</button>
     </section>}

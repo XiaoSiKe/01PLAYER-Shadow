@@ -11,9 +11,9 @@ export async function subscriptionJourney(browser, address, captures) {
     page.on('request', request => {
       if (request.method() !== 'GET' && request.url().includes('/api/')) writes.push(request.url());
     });
-    await page.goto(address + '#settings');
-    await page.getByRole('button', { name: /^订阅/ }).click();
-    await page.getByRole('banner').getByRole('heading', { name: '订阅', exact: true }).waitFor();
+    await page.goto(address + '#me');
+    await page.getByRole('button', { name: /^零一订阅/ }).click();
+    await page.getByRole('banner').getByRole('heading', { name: '零一订阅', exact: true }).waitFor();
     const cards = page.getByRole('article');
     await cards.first().waitFor();
     const prices = cards.locator('.pricing-amount > [aria-hidden]');
@@ -25,7 +25,7 @@ export async function subscriptionJourney(browser, address, captures) {
     assert.deepEqual(await cards.getByRole('heading').allTextContents(), ['基础版', '进阶版', '互联版']);
     assert.doesNotMatch(await page.locator('.subscription-page').innerText(), /[a-z]/i, '订阅页全部使用中文');
     assert.deepEqual(await cards.locator('ul').evaluateAll(lists => lists.map(list => list.children.length)), [3, 3, 3], '每档只展示三条核心权益');
-    await cards.nth(0).getByText('待办、课表与专注', { exact: true }).waitFor();
+    await cards.nth(0).getByText('计划、课表与专注', { exact: true }).waitFor();
     await cards.nth(1).getByText('个人知识库', { exact: true }).waitFor();
     await cards.nth(2).getByText('飞书知识库与设备接入', { exact: true }).waitFor();
     assert.deepEqual(await prices.allTextContents(), ['$50', '$99', '$299']);
@@ -63,6 +63,13 @@ export async function subscriptionJourney(browser, address, captures) {
           return { x: rect.x, y: rect.y, width: rect.width, bottom: rect.bottom };
         }));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${theme} ${width} 无横向溢出`);
+        if (width <= 699) {
+          assert.ok(await cards.evaluateAll(nodes => nodes.every(card => {
+            const summary = card.querySelector('.pricing-summary').getBoundingClientRect();
+            const features = card.querySelector('ul').getBoundingClientRect();
+            return Math.abs(summary.top-features.top) < 1 && features.left >= summary.right;
+          })), '手机卡片的名称和价格在左，功能清单与它们顶部对齐');
+        }
         if (width >= 1024) {
           assert.ok(boxes[0].x < boxes[1].x && boxes[1].x < boxes[2].x, '桌面三卡并排');
           assert.ok(Math.abs(boxes[0].y - boxes[1].y - 20) <= 1, '桌面推荐卡上提 20px');
@@ -92,8 +99,8 @@ export async function subscriptionJourney(browser, address, captures) {
     await page.reload();
     await monthly.waitFor();
     assert.deepEqual(await prices.allTextContents(), ['$50', '$99', '$299'], '重开页面默认月付');
-    await page.getByRole('button', { name: '返回设置' }).click();
-    await page.waitForURL(/#settings$/);
+    await page.getByRole('button', { name: '返回个人档案馆', exact: true }).click();
+    await page.waitForURL(/#me$/);
     assert.deepEqual(writes, [], '方案预览与选择不提交业务或扣费请求');
     assert.deepEqual(errors, [], '订阅、刷新与返回没有脚本错误');
   } finally {

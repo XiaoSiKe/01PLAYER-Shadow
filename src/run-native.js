@@ -11,6 +11,10 @@ export function isNativeRunner() {
 }
 
 export function runNative(action, owner, extra = {}) {
+  return deviceRequest('lingyi-run-v1', action, owner, extra);
+}
+
+export function deviceRequest(kind, action, owner = '', extra = {}) {
   if (!isNativeRunner())
     return Promise.reject(Error('锁屏跑步记录需要在零一玩家手机 App 内打开。'));
   const id = newKey();
@@ -26,14 +30,14 @@ export function runNative(action, owner, extra = {}) {
     const timer = setTimeout(
       () => {
         window.removeEventListener('lingyi-run-reply', receive);
-        reject(Error('未收到本机回应，请重新查看当前跑步。'));
+        reject(Error('未收到本机回应，请重试。'));
       },
-      action === 'start' || action === 'resume' ? 180000 : 30000,
+      ['start','resume','authorize'].includes(action) ? 180000 : 30000,
     );
     window.addEventListener('lingyi-run-reply', receive);
     window.ReactNativeWebView.postMessage(
       JSON.stringify({
-        kind: 'lingyi-run-v1',
+        kind,
         token: window.__lingyiRunToken,
         id,
         action,

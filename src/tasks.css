@@ -211,10 +211,6 @@
 .task-form .field { min-width: 0; }
 .task-form .field input[type="date"] { width: 100%; min-width: 0; min-height: 44px; }
 .task-form .field textarea { min-height: 60px; field-sizing: content; }
-.task-associations summary, .task-record-actions summary { cursor: pointer; padding-block: 11px; }
-.task-record-actions { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
-.task-record-actions p { margin: 8px 0; overflow-wrap: anywhere; }
-.task-record-actions .task-text-button { margin-inline-end: 14px; }
 .task-form-footer {
   display: flex;
   justify-content: flex-end;

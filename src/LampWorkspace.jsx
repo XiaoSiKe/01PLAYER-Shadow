@@ -105,7 +105,7 @@ function Workspace({owner,go}) {
           {plan.reasons.length>0 && <ul>{plan.reasons.map((reason,i)=><li key={reason.kind+i}>{reason.text}</li>)}</ul>}
           {plan.cautions.map((text,i)=><p className="hint" key={i}>{text}</p>)}
           <RhythmTradeoff key={plan.windDownAt} plan={plan} timezone={data.timezone} openTasks={()=>go('tasks')}/>
-          <div className="actions"><Button onClick={()=>go('tasks')}>查看待办安排</Button>
+          <div className="actions"><Button onClick={()=>go('tasks')}>查看计划</Button>
             {device?.grants.control && !device.manualOverride &&
               <Button disabled={busy} onClick={()=>run('lamp/scene',{deviceId:device.id,scene:'relax'})}>预演收尾灯光</Button>}</div>
           {data.settings.regionKey && <div className="lamp-weather">
@@ -127,7 +127,7 @@ function Workspace({owner,go}) {
         {data.settings.grants.voice && <><h3>语音观察</h3>
           {data.observations.length ? data.observations.map(row=><ObservationRow key={row.id+':'+row.version} row={row} run={run} busy={busy} zone={data.timezone}/>) :
             <p>打开语音所在的对话，在「对话设置 → 选取作息观察」中选择原话。</p>}</>}
-        <div className="actions"><Button onClick={()=>go('connections')}>数据连接与导出</Button></div>
+        <div className="actions"><Button onClick={()=>go('connections')}>个人数据与导出</Button></div>
         <Panel label="清除作息数据"><p>清除这份作息设置、数据授权和语音观察。源对话和原有健康记录仍可在各自的入口管理。</p>
           <Button disabled={busy} onClick={()=>run('rhythm/clear',{version:data.settings.version})}>清除我的作息数据</Button></Panel>
       </section>}

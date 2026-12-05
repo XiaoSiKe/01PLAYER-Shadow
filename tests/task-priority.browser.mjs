@@ -11,7 +11,7 @@ import { createSuite } from '../server/api.mjs';
 import { serveAssets } from '../server/static.mjs';
 import { playerBuild } from '../server/paths.mjs';
 
-test('桌面输入多项待办，手机勾选与改级，两端同时确认只写入一次', {timeout:30000}, async t => {
+test('桌面输入多项计划，手机勾选与改级，两端同时确认只写入一次', {timeout:30000}, async t => {
   const dir=await mkdtemp(join(tmpdir(),'shadow-priority-'));
   const suite=createSuite({env:{PLAYER_DATA_DIR:dir}}), assets=serveAssets(playerBuild);
   const server=createServer((req,res)=>suite.handle(req,res,()=>assets(req.url==='/player/' ? '/index.html' : req.url.slice(7),req,res)));
@@ -32,11 +32,11 @@ test('桌面输入多项待办，手机勾选与改级，两端同时确认只�
   await desktop.getByRole('heading',{name:credentials.name,exact:true}).waitFor();
   await desktop.getByLabel('给 Shadow 发消息').fill('帮我整理今天的待办：有空再买绘图纸；必须交实验报告；整理参考书。');
   await desktop.getByRole('button',{name:'发送',exact:true}).click();
-  await desktop.getByRole('form',{name:'核对待办清单'}).waitFor();
+  await desktop.getByRole('form',{name:'核对计划清单'}).waitFor();
   await mobile.goto(desktop.url());
-  const preview=mobile.getByRole('form',{name:'核对待办清单'});
+  const preview=mobile.getByRole('form',{name:'核对计划清单'});
   await preview.getByLabel('保存第 3 项').uncheck();
-  await preview.getByLabel('待办内容').first().fill('买一包绘图纸');
+  await preview.getByLabel('计划内容').first().fill('买一包绘图纸');
   await preview.getByRole('group',{name:'第 1 项优先级'}).getByRole('button',{name:'普通',exact:true}).click();
   let peerStatus;
   await mobile.route('**/shadow/accept',async route=>{
@@ -44,8 +44,8 @@ test('桌面输入多项待办，手机勾选与改级，两端同时确认只�
     peerStatus=peer.status();
     await route.fulfill({response:first});
   },{times:1});
-  await preview.getByRole('button',{name:'确认保存 2 项待办'}).click();
-  await mobile.getByRole('region',{name:'已保存的待办'}).waitFor();
+  await preview.getByRole('button',{name:'确认保存 2 项计划'}).click();
+  await mobile.getByRole('region',{name:'已保存的计划'}).waitFor();
   assert.equal(peerStatus,200);
   const page=await (await pc.request.get(origin+'/api/player/v1/tasks?view=today&group=today')).json();
   assert.deepEqual(page.groups[0].items.map(row=>[row.title,row.priority]),[['交实验报告',0],['买一包绘图纸',1]]);

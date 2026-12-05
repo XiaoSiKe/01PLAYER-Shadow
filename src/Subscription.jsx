@@ -9,7 +9,7 @@ const plans = [
   {
     name: '基础版', price: 50, yearlyPrice: 40,
     description: '安排好每一天',
-    features: ['待办、课表与专注', '健康与生活费记录', '个人档案与时间线'],
+    features: ['计划、课表与专注', '健康与生活费记录', '个人档案与时间线'],
   },
   {
     name: '进阶版', price: 99, yearlyPrice: 79, isPopular: true,
@@ -55,8 +55,8 @@ export default function Subscription({ s }) {
   const [annual, setAnnual] = useState(false);
   const [selected, setSelected] = useState(null);
   return <div className="page-body subscription-page">
-    <section className="pricing-section" aria-label="订阅" lang="zh-CN">
-      {s?.membership && <p className="pricing-membership"><Membership membership={s.membership} zone={s.player?.timezone}/></p>}
+    <section className="pricing-section" aria-label="零一订阅" lang="zh-CN">
+      {s?.membership && <p className="pricing-membership"><Membership membership={s.membership}/></p>}
       <div className="pricing-toggle" role="group" aria-label="付费周期">
         <span className="pricing-toggle-pill" data-annual={annual} aria-hidden="true" />
         <button type="button" aria-pressed={!annual} onClick={() => setAnnual(false)}>月付</button>
@@ -67,9 +67,11 @@ export default function Subscription({ s }) {
         {plans.map((plan, index) => <article key={plan.name} aria-labelledby={`plan-${index}`}
           className={'pricing-card' + (plan.isPopular ? ' pricing-card-popular' : '')}>
           {plan.isPopular && <div className="pricing-popular">推荐</div>}
-          <h2 id={`plan-${index}`}>{plan.name}</h2>
-          <p className="pricing-description">{plan.description}</p>
-          <div className="pricing-price"><Price value={annual ? plan.yearlyPrice : plan.price} /><span>/ 月</span></div>
+          <div className="pricing-summary">
+            <h2 id={`plan-${index}`}>{plan.name}</h2>
+            <p className="pricing-description">{plan.description}</p>
+            <div className="pricing-price"><Price value={annual ? plan.yearlyPrice : plan.price} /><span>/ 月</span></div>
+          </div>
           <ul className="pricing-features">
             {plan.features.map(feature => <li key={feature}><Icon name="check" size={20} /><span>{feature}</span></li>)}
           </ul>

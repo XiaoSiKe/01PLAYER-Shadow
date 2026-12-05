@@ -100,13 +100,13 @@ test(
     }
     async function sendWithEnter(input) {
       const page = input.page();
-      await btn(page, /^发送(?:并保存待办)?$/).and(page.locator(':enabled')).waitFor();
+      await btn(page, /^发送(?:并保存计划)?$/).and(page.locator(':enabled')).waitFor();
       await input.press('Enter');
     }
     await open(phone, 'today');
     await openSettings(phone);
     const index=phone.locator('.shadow-settings');
-    const account = btn(index,'账号'), invite = btn(index,'邀请玩家');
+    const account = btn(index,'玩家账号'), invite = btn(index,'邀请玩家');
     await invite.waitFor();
     const [accountBox, inviteBox] = await Promise.all([account.boundingBox(), invite.boundingBox()]);
     assert.equal(inviteBox.y, accountBox.y);
@@ -116,13 +116,32 @@ test(
     await btn(phone,'复制链接').waitFor();
     await btn(phone,'返回设置').click();
     await account.waitFor();
-    assert.deepEqual(await index.getByRole('heading',{level:2}).allTextContents(),['连接','通用','系统']);
+    assert.equal(await index.getByRole('button',{name:/玩家服务|文档解析器/}).count(),0);
+    await btn(index,'MCP').click();
+    await phone.waitForURL('**/#settings-mcp');
+    await btn(phone,'返回设置').click();
+    await account.waitFor();
+    assert.deepEqual(await index.getByRole('heading',{level:2}).allTextContents(),['通用','系统']);
+    assert.equal(await index.getByRole('button',{name:/零一订阅|模型接入|零一互联|玩家技能/}).count(),0);
     for (const [group,items] of [
-      ['连接',['订阅','模型接入','零一互联','玩家技能']],
-      ['通用',['外观','接收通知','后台服务']],
+      ['通用',['应用外观','接收通知','后台服务','Agent 与记忆','上下文与压缩','MCP']],
       ['系统',['关于 Shadow','联系零一']],
     ]) {
-      assert.deepEqual(await index.getByRole('region',{name:group,exact:true}).locator('button > span').allTextContents(),items);
+      assert.deepEqual(await index.getByRole('region',{name:group,exact:true}).locator('.setting-title').allTextContents(),items);
+    }
+    for (const width of [320, 390]) {
+      await phone.setViewportSize({width,height:844});
+      const descriptions = index.locator('.setting-description');
+      assert.deepEqual(await descriptions.evaluateAll(nodes => nodes.map(node =>
+        node.closest('button').getAttribute('aria-label'))), ['接收通知','后台服务']);
+      assert.ok(await descriptions.evaluateAll(nodes => nodes.every(node => {
+        const rect = node.getBoundingClientRect();
+        const title = node.previousElementSibling.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        return node.closest('button').getBoundingClientRect().height >= 62 &&
+          rect.top >= title.bottom && rect.left === title.left &&
+          rect.height <= Math.ceil(parseFloat(style.lineHeight)) && Math.abs(parseFloat(style.fontSize) - 11.7) < 0.01;
+      })), '仅两个开关显示单行小字简介');
     }
     assert.ok(
       await phone.evaluate(
@@ -142,6 +161,8 @@ test(
     const [backBox, toggleBox] = await Promise.all([btn(phone,'返回我的').boundingBox(), searchToggle.boundingBox()]);
     assert.ok(toggleBox.x > backBox.x + backBox.width && backBox.y > toggleBox.y + toggleBox.height);
     await searchToggle.click();
+    await searchBox.focus();
+    assert.equal(await searchBox.evaluate(input=>getComputedStyle(input.closest('label'),'::after').content),'none');
     await searchBox.fill('不存在的设置');
     await phone.getByText('没有找到匹配的设置。').waitFor();
     await searchBox.press('Escape');
@@ -172,6 +193,8 @@ test(
     await save(pc);
 
     await open(pc, 'settings-parser');
+    await pc.waitForURL('**/#settings');
+    await open(pc, 'knowledge');
     const file = pc.locator('input[type=file]');
     for (const [name, mimeType, buffer, body] of [
       [
@@ -223,7 +246,8 @@ test(
     assert.equal(await methodInput.inputValue(), '/毛选方法 ');
     await methodInput.fill('/毛选方法 我的小组作业总是拖到最后一天');
     await sendWithEnter(methodInput);
-    await btn(pc, '连接模型').waitFor();
+    await btn(pc, /在「我的 → 模型接入」配置 API/).waitFor();
+    await btn(pc, /前往「零一订阅」查看会员方案/).waitFor();
     assert.equal(await methodInput.inputValue(), '/毛选方法 我的小组作业总是拖到最后一天');
     await btn(pc, '对话设置').click();
     assert.equal(await btn(pc.getByRole('dialog'), '主动学习').count(), 0);
@@ -243,11 +267,11 @@ test(
     await pcInput.fill('/记事 去北入口踏勘');
     await sendWithEnter(pcInput);
     await btn(pc, '确认保存').click();
-    await pc.getByRole('log').getByText('已创建待办').waitFor();
+    await pc.getByRole('log').getByText('已创建计划').waitFor();
     await phone.reload();
     await btn(phone, '聊天记录').click();
     await phone.getByRole('dialog', { name: '聊天记录' }).getByRole('button', { name: /记事 去北入口踏勘/ }).click();
-    await phone.getByRole('log').getByText('已创建待办').waitFor();
+    await phone.getByRole('log').getByText('已创建计划').waitFor();
     await input.fill('改到明天');
     await sendWithEnter(input);
     const changeTurn = phone.getByRole('log').locator('article').filter({hasText:'改到明天'});
@@ -324,6 +348,11 @@ test(
     await pc.getByLabel('MCP 端点').fill(url);
     await btn(pc, '加入服务列表').click();
     await save(pc);
+    await open(pc,'interconnect');
+    const savedService = pc.getByRole('button',{name:/测试文库/});
+    await savedService.locator('[data-connected=true]').waitFor();
+    await savedService.click();
+    await pc.waitForURL('**/#settings-mcp');
     await btn(pc, '连接').click();
     await pc.getByText(/连接成功。可读取 1 份资源/).waitFor();
     const toolChoice = pc.getByRole('combobox', { name: '只读工具' });

@@ -7,6 +7,7 @@ import { completion } from './shadow-protocol.mjs';
 import { runShadowHarness } from './shadow-harness.mjs';
 import { shadowJsonTool } from './shadow-tool-definition.mjs';
 import { scheduleActionText, tentativeTask } from '../shared/shadow-task.js';
+import { shadowIdentity } from '../shared/shadow-identity.js';
 
 function courseRows(db, owner, zone, day) {
   const [start, end] = localDayBounds(day, zone);
@@ -60,11 +61,11 @@ export async function planScheduleTask({db, key, owner, zone, text, mode, provid
   const runs = [];
   const decline = reason => ({declined:true, reason, runs});
   check();
-  if (tentativeTask(text)) return decline('已保留你的原话。等你确定要安排时，再拟待办。');
+  if (tentativeTask(text)) return decline('已保留你的原话。等你确定要安排时，再拟计划。');
   const actionText = scheduleActionText(text);
   const day = requestedDay(text, zone, acceptedAt);
   if (day && day < localDay(Date.now(), zone)) return decline('原定日期已经过去，请写明新的安排日期。');
-  if (!day) return decline('请写明要查课表并安排待办的日期，例如「明天」。');
+  if (!day) return decline('请写明要查课表并安排计划的日期，例如「明天」。');
   let calendar = checkpoint?.calendar;
   if (calendar && (calendar.evidenceDate !== day || calendar.evidenceRevision !== schedulePlanRevision(db, owner, zone, day))) calendar = null;
   const read = () => {
@@ -73,13 +74,13 @@ export async function planScheduleTask({db, key, owner, zone, text, mode, provid
   };
   if (mode === 'local') {
     const title = actionText.match(/(?:找(?:一)?段?(?:空闲)?时间|腾出时间|安排时间)(?:来|去)?(.+?)(?=[，,。；;！!]|帮我|给我|$)/u)?.[1]?.trim();
-    if (!title || title.length > 300) return decline('请说清要做哪件事，例如「看看明天的课表，找段时间画动线图，帮我拟一条待办」。');
+    if (!title || title.length > 300) return decline('请说清要做哪件事，例如「看看明天的课表，找段时间画动线图，帮我拟一条计划」。');
     calendar ??= read();
     return { ...calendar, title, dueDate:day, runs };
   }
-  if (mode !== 'model') problem(400, '待办规划模式无效。');
+  if (mode !== 'model') problem(400, '计划模式无效。');
   const service = modelService(db, key, check, undefined, owner);
-  if (!service || service.revision !== providerRevision) problem(409, '请重新核对待办规划使用的模型。');
+  if (!service || service.revision !== providerRevision) problem(409, '请重新核对拟定计划使用的模型。');
   const lifetime = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
   const complete = completion(service);
   const run = (id, system, prompt, tools, maxSteps) => {
@@ -113,23 +114,23 @@ export async function planScheduleTask({db, key, owner, zone, text, mode, provid
     planning = true;
     goal = quote;
     const child = {id:randomUUID(), parentId:runId, role:'planning'};
-    await run(child.id, '你是行动规划 Agent。仅根据这份行动目标、日期与可用时段拟一项待办。用 propose_task 提交原文中的行动标题。',
-      JSON.stringify({goal, day, slot:calendar.slot}), [tool('propose_task','拟一项待确认待办。', ({title:candidate}) => {
+    await run(child.id, '你是行动规划 Agent。仅根据这份行动目标、日期与可用时段拟一项计划。用 propose_task 提交原文中的行动标题。',
+      JSON.stringify({goal, day, slot:calendar.slot}), [tool('propose_task','拟一项待确认的计划。', ({title:candidate}) => {
         service.check();
-        if (!candidate.trim() || !goal.includes(candidate.trim())) problem(400,'待办标题应来自玩家的行动原文。');
+        if (!candidate.trim() || !goal.includes(candidate.trim())) problem(400,'计划标题应来自玩家的行动原文。');
         title = candidate.trim();
         return {title, dueDate:day, slot:calendar.slot};
       }, {title:{type:'string'}})], 3);
     service.check();
-    if (!title) problem(502, '行动规划 Agent 尚未返回待办。');
+    if (!title) problem(502, '行动规划 Agent 尚未返回计划。');
     runs.push(child);
     return {title, dueDate:day, slot:calendar.slot};
   }, {goal:{type:'string'}});
-  await run(runId, '你是 Shadow 主 Agent。只在玩家明确要求拟待办时先调用 delegate_schedule，拿到结果后再单独调用 delegate_plan，最后等待玩家确认。保留条件、否定和不确定性，不明确时请玩家补充。',
+  await run(runId, shadowIdentity + '只在玩家明确要求拟计划时先调用 delegate_schedule，拿到结果后再单独调用 delegate_plan，最后等待玩家确认。保留条件、否定和不确定性，不明确时请玩家补充。',
     text, [schedule, planningTool], 5);
   service.check();
-  if (!title || runs.length !== 2) return decline('尚未形成有依据的待办，请核对行动、日期和授权后重试。');
-  if (calendar.evidenceRevision !== schedulePlanRevision(db, owner, zone, day)) problem(409, '课表已变更，请重新拟定待办。');
+  if (!title || runs.length !== 2) return decline('尚未形成有依据的计划，请核对行动、日期和授权后重试。');
+  if (calendar.evidenceRevision !== schedulePlanRevision(db, owner, zone, day)) problem(409, '课表已变更，请重新拟定计划。');
   return {...calendar, title, dueDate:day, runs};
 }
 

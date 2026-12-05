@@ -1,4 +1,4 @@
-import { settingsTitles, serviceSettings } from './shadow-settings-nav';
+import { connectionSettings, settingsTitles } from './shadow-settings-nav';
 import { profileVitals } from '../shared/profile-vitals';
 
 export const nav = [
@@ -7,8 +7,15 @@ export const nav = [
   ['me', '我的'],
 ];
 
+const publicPages = new Set([
+  'today','inspiration','me','chat','settings','subscription',
+  'settings-appearance','settings-about','settings-support',
+  'settings-skills','settings-skill-community','settings-skill-detail',
+]);
+export const requiresLogin = page => !publicPages.has(page);
+
 const vitalNames = Object.fromEntries(Object.entries(profileVitals).map(([id, {label}]) => [id, label]));
-const sectionNames = { ...Object.fromEntries(nav), ...vitalNames, focus:'专注闹钟', tasks:'计划', growth: '生活', interconnect: '零一互联', goals: '主线', settings: '设置', subscription:'订阅', 'settings-skills':settingsTitles['settings-skills'] };
+const sectionNames = { ...Object.fromEntries(nav), ...vitalNames, focus:'专注闹钟', tasks:'计划', growth: '生活', interconnect: '零一互联', goals: '主线', settings: '设置', subscription:settingsTitles.subscription, 'settings-skills':settingsTitles['settings-skills'] };
 export function pageTitle(page) {
   return sectionNames[page] || sections[page];
 }
@@ -46,7 +53,7 @@ export const moduleGroups = [
     title: '个人档案',
     items: [
       { id: 'knowledge', icon: 'book', label: '个人知识库' },
-      { id: 'connections', icon: 'disk', label: '数据连接' },
+      { id: 'connections', icon: 'disk', label: '个人数据' },
     ],
   },
 ];
@@ -72,9 +79,9 @@ for (const id of Object.keys(settingsTitles)) parentOf[id] = 'settings';
 sections.operations = '运营后台';
 parentOf.operations = 'me';
 sections.subscription = sectionNames.subscription;
-parentOf.subscription = 'settings';
+for (const [id] of connectionSettings) parentOf[id] = 'me';
+parentOf['settings-notices'] = 'me';
 parentOf['settings-chat'] = 'settings-appearance';
-for (const [id] of serviceSettings) parentOf[id] = 'settings-services';
 parentOf['settings-skill-detail'] = 'settings-skills';
 parentOf['settings-skill-community'] = 'settings-skills';
 sections.me = '个人档案馆';
@@ -89,10 +96,11 @@ sections.focus = sectionNames.focus;
 parentOf.focus = 'me';
 sections.tasks = '计划';
 parentOf.tasks = 'today';
-export const taskViews = { timeline: '时间线', pending: '待处理', completed: '已完成', timetable: '课表' };
+export const taskViews = { timeline: '时间线', pending: '待处理', completed: '已完成' };
+parentOf.schedule = 'tasks';
 Object.assign(sections, {
-  interconnect: '零一互联', 'interconnect-mcp': 'MCP 连接', 'interconnect-whoop': 'WHOOP',
+  interconnect: '零一互联', 'interconnect-whoop': 'WHOOP',
   'interconnect-feishu': '飞书',
 });
-parentOf.interconnect = 'growth';
-for (const id of ['interconnect-mcp','interconnect-whoop','interconnect-feishu']) parentOf[id] = 'interconnect';
+parentOf.interconnect = 'me';
+for (const id of ['interconnect-whoop','interconnect-feishu']) parentOf[id] = 'interconnect';

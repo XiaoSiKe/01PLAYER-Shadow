@@ -271,7 +271,8 @@ export default function Home({ page, mobile, s, open, go, runner, askShadow, hom
             <HomeNotice state={s} schedule={schedule} noticeHostRef={actions.noticeHostRef}
               checkin={{ owner: actions.session?.id, sessionCheck: actions.sessionCheck, profileError: actions.profileError,
                 attempt: actions.dailyCheckin, login: actions.login, retry: actions.retryTaskRead, stamp: actions.checkInToday }} />
-            <HomeTabs mobile={compact} focus={s.focus} summary={s.taskSummary} schedule={schedule} readState={actions.taskReadState} retry={actions.retryTaskRead}
+            <HomeTabs key={actions.showDailyReport ? 'report' : 'home'} player={player} report={s.dailyReport} askShadow={askShadow}
+              write={actions.write} reload={actions.reload} initialReport={actions.showDailyReport} mobile={compact} focus={s.focus} summary={s.taskSummary} schedule={schedule} readState={actions.taskReadState} retry={actions.retryTaskRead}
               open={open} go={go} login={actions.login} changeTaskStatus={actions.changeTaskStatus} signedIn={signedIn} />
           </div>}
           <Shadow compact={compact} conversation={conversation} {...actions} open={open} go={go} config={s.config} preferences={s.shadow} focus={s.focus} timezone={player.timezone}/>

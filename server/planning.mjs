@@ -46,15 +46,20 @@ export function goalProgress(db, owner, goalId) {
     FROM active_tasks t WHERE t.owner_id=? AND t.goal_id=?`).get(owner, goalId);
 }
 
+export function timedTasksForDay(db, owner, day, from, until = '23:59', limit = 12) {
+  return db.prepare('SELECT t.id,t.title,t.planned_time AS plannedTime FROM active_tasks t WHERE t.owner_id=? AND t.due_date=? ' +
+    'AND t.planned_time BETWEEN ? AND ? AND NOT ' + done + ' ORDER BY t.planned_time,t.id LIMIT ?').all(owner,day,from,until,limit);
+}
+
 function taskConflict(reason, message) {
   throw Object.assign(new Error(message), { status: 409, reason });
 }
 
 export function taskSave(db, owner, body) {
   const old = owned(db, owner, 'tasks', body.id);
-  if (old?.deleted_at) taskConflict('task_version_conflict', '这条待办已移入回收站，请先恢复再编辑。');
+  if (old?.deleted_at) taskConflict('task_version_conflict', '这条计划已移入回收站，请先恢复再编辑。');
   if (old && body.expectedUpdatedAt !== old.updated_at)
-    taskConflict('task_version_conflict', '这条待办已更新，请核对后再保存。');
+    taskConflict('task_version_conflict', '这条计划已更新，请核对后再保存。');
   const field = (key, column) => Object.hasOwn(body, key) ? body[key] : old?.[column];
   const link = (key, column, table) => owned(db, owner, table, field(key, column))?.id ?? null;
   let status = choice(body.status ?? old?.status ?? 'open', ['open', 'done'], '任务状态');
@@ -63,19 +68,24 @@ export function taskSave(db, owner, body) {
     const current = taskRow(db, owner, old.id);
     if ((body.expectedStatus !== undefined && current.status !== body.expectedStatus) ||
         (body.expectedCompletionSource !== undefined && current.completionSource !== body.expectedCompletionSource))
-      taskConflict('task_version_conflict', '这条待办的完成依据已更新，请核对最新状态。');
-    const hasFields = ['title', 'dueDate', 'priority', 'goalId', 'courseId', 'practiceId', 'projectId'].some(key => Object.hasOwn(body, key));
+      taskConflict('task_version_conflict', '这条计划的完成依据已更新，请核对最新状态。');
+    const hasFields = ['title', 'dueDate', 'plannedTime', 'priority', 'goalId', 'courseId', 'practiceId', 'projectId'].some(key => Object.hasOwn(body, key));
     if (changesStatus && (current.completionSource === 'practice' || current.completionSource === 'both')) {
       // Older editors posted all fields, including the projected completion status.
       if (hasFields && status === current.status && body.expectedStatus === undefined && body.expectedCompletionSource === undefined)
         status = old.status;
-      else taskConflict('task_practice_completed', '这条待办由练习完成，请先更正练习反馈。');
+      else taskConflict('task_practice_completed', '这条计划由练习完成，请先更正练习反馈。');
     } else if (changesStatus && !hasFields && status === old.status) {
-      taskConflict('task_version_conflict', '这条待办已更新，请核对最新状态。');
+      taskConflict('task_version_conflict', '这条计划已更新，请核对最新状态。');
     }
   }
   const priority = currentPriority(Object.hasOwn(body, 'priority') ? body.priority : old?.priority ?? normalPriority);
-  if (!validPriority(priority)) problem(400, '请选择有效的待办优先级。');
+  if (!validPriority(priority)) problem(400, '请选择有效的计划优先级。');
+  const dueDate = date(field('dueDate', 'due_date'));
+  const plannedTime = field('plannedTime','planned_time') ?? null;
+  if (plannedTime !== null && (typeof plannedTime !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(plannedTime))) {
+    problem(400,'计划时间须为有效的小时和分钟。');
+  }
   const result = save(db, owner, 'tasks', old, {
     priority,
     goal_id: link('goalId', 'goal_id', 'goals'),
@@ -84,25 +94,26 @@ export function taskSave(db, owner, body) {
     project_id: string(field('projectId', 'project_id'), '社区项目编号', 160) || null,
     title: string(field('title', 'title'), '任务', 300, true),
     status,
-    due_date: date(field('dueDate', 'due_date')),
+    due_date: dueDate,
+    planned_time: dueDate ? plannedTime : null,
   });
   const stored = taskRow(db, owner, result.id);
   if (old?.status === 'done' && body.status === 'open' && stored.status !== 'open')
-    taskConflict('task_practice_completed', '关联练习仍有有效反馈，无法恢复为待办。');
+    taskConflict('task_practice_completed', '关联练习仍有有效反馈，无法恢复为计划。');
   return { ...result, updatedAt: stored.updatedAt };
 }
 
 export function changeTaskDeletion(db, owner, body, remove) {
-  const id = string(body.id, '待办编号', 100, true);
+  const id = string(body.id, '计划编号', 100, true);
   const row = owned(db, owner, 'tasks', id);
-  if (!row) problem(404, '待办不存在。');
+  if (!row) problem(404, '计划不存在。');
   if (row.updated_at !== body.expectedUpdatedAt || Boolean(row.deleted_at) === remove)
-    taskConflict('task_version_conflict', '这条待办已改变，请刷新后重试。');
+    taskConflict('task_version_conflict', '这条计划已改变，请刷新后重试。');
   const updatedAt = nextStamp(row.updated_at);
   const deletedAt = remove ? updatedAt : null;
   const { changes } = db.prepare('UPDATE tasks SET deleted_at=?,updated_at=? WHERE owner_id=? AND id=? AND updated_at=?')
     .run(deletedAt, updatedAt, owner, id, row.updated_at);
-  if (!changes) taskConflict('task_version_conflict', '这条待办已改变，请刷新后重试。');
+  if (!changes) taskConflict('task_version_conflict', '这条计划已改变，请刷新后重试。');
   return { id, updatedAt, deletedAt };
 }
 
@@ -125,12 +136,12 @@ const groups = {
 // continue to belong to their original task or calendar occurrence.
 const planRows = `(
   SELECT id,owner_id,title,status,due_date,priority,created_at,updated_at,deleted_at,
-    goal_id,course_id,practice_id,project_id,NULL AS starts_at,NULL AS ends_at,
+    goal_id,course_id,practice_id,project_id,planned_time,NULL AS starts_at,NULL AS ends_at,
     NULL AS location,NULL AS important,NULL AS expected_travel_minutes
   FROM active_tasks WHERE owner_id=$owner
   UNION ALL
   SELECT id,owner_id,title,plan_status,plan_local_day(starts_at,$zone),CASE WHEN important=1 THEN 0 ELSE 1 END,
-    created_at,updated_at,NULL,NULL,NULL,NULL,NULL,starts_at,ends_at,location,important,expected_travel_minutes
+    created_at,updated_at,NULL,NULL,NULL,NULL,NULL,NULL,starts_at,ends_at,location,important,expected_travel_minutes
   FROM courses WHERE owner_id=$owner AND cancelled=0)`;
 
 function taskCounts(db, owner, today, goalId, throughToday = false, planZone) {
@@ -223,11 +234,11 @@ function readCursor(cursor, scope) {
   try {
     if (cursor.length > 1200) throw new Error();
     value = JSON.parse(Buffer.from(cursor, 'base64url').toString());
-  } catch { problem(400, '待办分页位置无效。'); }
+  } catch { problem(400, '计划分页位置无效。'); }
   if (!value || typeof value.id !== 'string' || typeof value.createdAt !== 'string' ||
-      (value.dueDate !== null && typeof value.dueDate !== 'string')) problem(400, '待办分页位置无效。');
-  if (value.scope !== scope) taskConflict('task_cursor_expired', '日期或筛选已变更，请重新读取待办。');
-  if (!validPriority(value.priority)) taskConflict('task_cursor_expired', '排序已更新，请重新读取待办。');
+      (value.dueDate !== null && typeof value.dueDate !== 'string')) problem(400, '计划分页位置无效。');
+  if (value.scope !== scope) taskConflict('task_cursor_expired', '日期或筛选已变更，请重新读取计划。');
+  if (!validPriority(value.priority)) taskConflict('task_cursor_expired', '排序已更新，请重新读取计划。');
   return value;
 }
 
@@ -274,7 +285,7 @@ function orderedTaskPage(db, owner, kind, value, goalId, cursor, clock) {
   return readTaskView(db, owner, goalId, clock, (today, timezone) => {
     const scope = createHash('sha256').update(JSON.stringify([owner, kind, value, goalId || null, timezone, today])).digest('base64url');
     const after = readCursor(cursor, scope);
-    if (after && ![0, 1].includes(after.completed)) problem(400, '待办分页位置无效。');
+    if (after && ![0, 1].includes(after.completed)) problem(400, '计划分页位置无效。');
     const condition = kind === 'day' ? 't.due_date=?' : 'instr(lower(t.title),lower(?))>0';
     const filter = `t.owner_id=? AND ${condition} ${goalId ? 'AND t.goal_id=?' : ''}`;
     const params = [owner, value, ...(goalId ? [goalId] : [])];
@@ -294,20 +305,20 @@ function orderedTaskPage(db, owner, kind, value, goalId, cursor, clock) {
 
 export function taskDay(db, owner, { date: selectedDate, goalId, cursor } = {}, clock = {}) {
   const day = date(selectedDate);
-  if (!day) problem(400, '请选择待办日期。');
+  if (!day) problem(400, '请选择计划日期。');
   const page = orderedTaskPage(db, owner, 'day', day, goalId, cursor, clock);
   const schedules = !goalId && !cursor ? coursesInRange(db, owner, page.timezone, day, 1) : [];
   return { ...page, date: day, ...(schedules.length ? { schedules } : {}) };
 }
 
 export function taskSearch(db, owner, { q, goalId, cursor } = {}, clock = {}) {
-  const query = string(q, '待办搜索词', 300, true);
+  const query = string(q, '计划搜索词', 300, true);
   return { ...orderedTaskPage(db, owner, 'search', query, goalId, cursor, clock), query, goalId: goalId || null };
 }
 
 export function taskPage(db, owner, { view = 'today', group, goalId, cursor, includeScheduled } = {}, { zone, stamp = Date.now() } = {}) {
   if (!Object.hasOwn(views, view) || (group != null && !views[view].includes(group)) || (cursor && !group))
-    problem(400, '待办视图或分组无效。');
+    problem(400, '计划视图或分组无效。');
   return readTaskView(db, owner, goalId, { zone, stamp }, (today, timezone) => {
     const planZone = includeScheduled && !goalId && ['pending','completed'].includes(view) ? timezone : undefined;
     const counts = view === 'deleted' ? db.prepare(`SELECT count(*) AS deleted FROM tasks WHERE owner_id=? AND deleted_at IS NOT NULL

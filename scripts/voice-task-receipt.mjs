@@ -84,7 +84,7 @@ try {
     if (!index) {
       await button(page,'对话设置').click();
       const permissions = page.getByRole('dialog', { name:'对话设置' });
-      await permissions.getByLabel('主线、待办与课表', { exact:true }).check();
+      await permissions.getByLabel('主线、计划与课表', { exact:true }).check();
       await button(permissions,'关闭').click();
       await button(page,'录音').click();
       await page.getByText('正在听',{exact:true}).waitFor();
@@ -92,7 +92,7 @@ try {
       await page.waitForFunction(()=>window.measurement.played);
       assert.equal(rows.all(owner).length,index);
       await button(page.getByRole('dialog', { name:'语音输入' }),'发送').click();
-      const correction = button(page,/^将「.+」改为「.*待办」$/);
+      const correction = button(page,/^将「.+」改为「.*计划」$/);
       const confirmation = button(page,'确认保存');
       await page.locator('.shadow-committed').or(confirmation).or(correction).first().waitFor({timeout:125000});
       if (await correction.isVisible()) {
@@ -111,14 +111,14 @@ try {
           editedByKeyboard = true;
         }
         reviewed = await field.inputValue();
-        await button(page,'发送并保存待办').click();
+        await button(page,'发送并保存计划').click();
       }
     } else {
       await field.fill(reviewed);
-      const grantAgenda = button(page,'允许查阅主线、待办与课表');
+      const grantAgenda = button(page,'允许查阅主线、计划与课表');
       if (await grantAgenda.isVisible()) await grantAgenda.click();
       assert.equal(rows.all(owner).length,index);
-      await button(page,'发送并保存待办').click();
+      await button(page,'发送并保存计划').click();
     }
     const sent = await response;
     assert.ok(sent.ok());

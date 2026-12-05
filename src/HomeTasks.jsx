@@ -44,7 +44,7 @@ export default function HomeTasks({ summary, readState, retry, open, changeTaskS
     {items.map(task => <TaskSwipeRow key={task.id} data-flip-key={mobile ? task.id : undefined} action="完成">
       <button type="button" className="home-task-detail" id={homeTaskDetailId(task.id)}
         onClick={() => open('task', task)}>
-        <span className="plan-entry" data-color={planColor(task)}>{task.title}{task.priority === 0 &&
+        <span className="plan-entry" data-color={planColor(task)}>{task.plannedTime && <time>{task.plannedTime} </time>}{task.title}{task.priority === 0 &&
           <small> · {priorityLabels[task.priority]}</small>}{!task.dueDate && <small> · 未定日期</small>}</span>
       </button>
       <CompleteTaskButton task={task} square changeTaskStatus={changeTaskStatus} />

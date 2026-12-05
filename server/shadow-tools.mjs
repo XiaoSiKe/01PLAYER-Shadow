@@ -133,24 +133,25 @@ export function shadowTools({
   }
   function prepareTask(args) {
     check();
-    if (draft) problem(400, '每轮最多处理一件待办。');
+    if (draft) problem(400, '每轮最多处理一项计划。');
     // Preserve the operation and values explicitly entered by the player across model tool calls.
     if (taskCommand?.kind === 'reschedule') {
-      if (!previousTask) problem(404, '没有找到本轮可改期的待办。');
+      if (!previousTask) problem(404, '没有找到本轮可改期的计划。');
       args = { id: previousTask.id, dueDate: taskDueDate(taskCommand, today) };
     } else if (taskCommand?.kind === 'create') {
       args = { title: taskCommand.title, dueDate: taskDueDate(taskCommand, today), goalId: args.goalId };
     }
     if (referenceSelected && args.id && args.id !== previousTask?.id)
-      problem(409, '本次修改只可用于从历史中选中的待办。');
+      problem(409, '本次修改只可用于从历史中选中的计划。');
     let target = args.id === previousTask?.id ? previousTask : null;
     if (args.id && taskCommand?.kind !== 'reschedule') target = seenTasks.get(args.id) || target;
-    if (args.id && !target) problem(404, '请先读取要修改的本人待办。');
+    if (args.id && !target) problem(404, '请先读取要修改的本人计划。');
     if (args.goalId && args.goalId !== seenGoal) problem(404, '请先读取要关联的当前主线。');
-    const title = string(args.title ?? target?.title, '待办标题', 300, true);
+    const title = string(args.title ?? target?.title, '计划标题', 300, true);
     const dueDate = date(Object.hasOwn(args, 'dueDate') ? args.dueDate : target?.dueDate);
     draft = {
       title,
+      ...(taskCommand?.plannedTime && {plannedTime:taskCommand.plannedTime}),
       ...(args.goalId && { goalId: args.goalId }),
       dueDate,
       ...(target ? {
@@ -175,7 +176,7 @@ export function shadowTools({
   if (scopes.includes('agenda'))
     add(
       'read_agenda',
-      '读取本人的未完成待办、主线和课表。查指定日期时传玩家时区的 YYYY-MM-DD，含已经结束和跨日的课，最多 24 节；省略日期查看接下来的 12 节。',
+      '读取本人的未完成计划、主线和课表。查指定日期时传玩家时区的 YYYY-MM-DD，含已经结束和跨日的课，最多 24 节；省略日期查看接下来的 12 节。',
       schema({ date: str }),
       agenda,
     );
@@ -196,7 +197,7 @@ export function shadowTools({
   if (scopes.includes('agenda'))
     add(
       'prepare_task',
-      '准备新增或修改一件待办；与主线相关时可提供已读的 goalId，修改时提供已读任务编号；日期 YYYY-MM-DD。最终是否写入由服务端决定。',
+      '准备新增或修改一项计划；与主线相关时可提供已读的 goalId，修改时提供已读任务编号；日期 YYYY-MM-DD。最终是否写入由服务端决定。',
       schema({ id: str, title: str, dueDate: str, goalId: str }),
       prepareTask,
     );

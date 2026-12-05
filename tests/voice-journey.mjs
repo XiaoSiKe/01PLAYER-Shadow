@@ -300,5 +300,46 @@ export async function checkVoiceInput(browser, origin, post) {
     await page.getByRole('button',{name:'返回今天',exact:true}).click();
     await taskPanel.waitFor();
     assert.equal(await pinned.count(), 0);
+
+    await page.goto(originPage);
+    const unsent = '留给下一次的草稿，不随页面录音发送';
+    await input.fill(unsent);
+    const visit = async route => {
+      await page.evaluate(value => { location.hash = value; },route);
+      await page.locator('.app[data-page="' + route + '"]').waitFor();
+    };
+    const conversationIds = new Set();
+    for (const route of ['me','inspiration','settings','tasks','growth','interconnect','providers','settings-about','reflection','connections']) {
+      await visit(route);
+      await mic.and(page.locator(':enabled')).waitFor();
+      fullText = '查找笔记：来自' + route + '的录音';
+      await mic.click();
+      await dial.getByText('正在校对尾句').waitFor();
+      const before = sends.length;
+      await waitForVoiceTurn(() => dial.getByRole('button', {name:'发送',exact:true}).click(), fullText);
+      await page.waitForURL(/#chat\?conversation=/);
+      assert.equal(sends.length,before+1,route + ' 的录音一次点击直接发送一次');
+      conversationIds.add(sends.at(-1).conversationId);
+      assert.equal(conversationIds.size,1,'未新建对话时，各页面录音继续当前会话');
+      await visit('today');
+      assert.equal(await input.inputValue(),unsent,'保留未发送的原草稿');
+    }
+    for (const spoken of ['微软文档：React 状态','明天也许去跑步，先别给我建代办。']) {
+      await visit('me');
+      fullText = spoken;
+      await mic.click();
+      await dial.getByText('正在校对尾句').waitFor();
+      const before = sends.length;
+      const submitted = page.waitForResponse(response => response.url().endsWith('/shadow/send'));
+      await dial.getByRole('button', {name:'发送',exact:true}).click();
+      await submitted;
+      await page.waitForURL(/#chat\?conversation=/);
+      assert.equal(sends.length,before+1,'检索或同音词不再拦截发送');
+      assert.equal(sends.at(-1).text,spoken);
+      assert.equal(sends.at(-1).allowWrite,false,'提交原话不扩大业务写入授权');
+      await page.locator('.shadow-processing').waitFor({state:'hidden'});
+      await visit('today');
+      assert.equal(await input.inputValue(),unsent);
+    }
   } finally { await page.close(); }
 }

@@ -77,7 +77,9 @@ export default function VoiceRecordingPanel({ status, elapsed, parts, levels, er
       {stage}
       <div className="voice-actions">
         <Button className="voice-action-icon" aria-label="取消" title="取消录音" onClick={cancel}><Icon name="close" size={22} /></Button>
-        {failed && <Button kind={hasFinal ? '' : 'primary'} onClick={retry}>重试</Button>}
+        {failed && <Button kind={hasFinal ? '' : 'primary'} className="voice-action-icon" aria-label="重试" title="重新录音" onClick={retry}>
+          <Icon name="refresh" size={22} />
+        </Button>}
         {(!failed || hasFinal) && <Button kind="primary" className={failed ? 'voice-finish' : 'voice-finish voice-action-icon voice-send-icon'}
           aria-label={failed ? undefined : '发送'} title={failed ? undefined : '发送'} disabled={!live && !failed} onClick={finish}>
           {failed ? '保留已识别文字' : <Icon name="arrow" size={22} />}
