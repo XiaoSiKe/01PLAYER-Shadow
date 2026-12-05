@@ -238,7 +238,7 @@ test(
       const requestedTheme = width === 390 ? 'light' : 'dark';
       if (await phone.locator('html').getAttribute('data-theme') !== requestedTheme) {
         await openSettings(phone);
-        await btn(phone, /^外观/).click();
+        await btn(phone, /^应用外观/).click();
         await btn(phone, requestedTheme === 'light' ? '切换到浅色背景' : '切换到深色背景').click();
         await phone.goto(origin + '/player/#today');
       }
@@ -328,7 +328,6 @@ test(
 
     await capture(pc, 'Shadow-电脑');
     await btn(pc.getByRole('navigation'), '我的').click();
-    await btn(pc.locator('header'), '设置').click();
     await btn(pc, /^模型接入/).click();
     await btn(pc, '站点默认').click();
     await pc.getByText('名称、协议与请求路径', {exact:true}).click();
@@ -374,7 +373,6 @@ test(
       const personal = await member.newPage();
       personal.setDefaultTimeout(8500);
       await personal.goto(origin + '/player/#me');
-      await btn(personal.locator('header'), '设置').click();
       await btn(personal, /^模型接入/).click();
       await personal.getByText('站点默认 · shadow-second', { exact:true }).waitFor();
       assert.equal(await personal.getByRole('alert').count(), 0, '首次添加个人模型时可直接填写');
@@ -408,7 +406,7 @@ test(
     const grant = async (page, categories) => {
       await btn(page, '对话设置').click();
       const panel = page.getByRole('dialog', {name:'对话设置'});
-      for (const name of ['主线、待办与课表', '笔记', '决定', '健康、生活费与专注'])
+      for (const name of ['主线、计划与课表', '笔记', '决定', '健康、生活费与专注'])
         assert.equal(await panel.getByLabel(name, {exact:true}).isChecked(), false, name);
       for (const name of categories) {
         if (name === '历史对话') await choose(panel.getByRole('combobox', { name }), '本段已授权的全部记录');
@@ -416,12 +414,12 @@ test(
       }
       await btn(panel, '关闭').click();
     };
-    await grant(pc, ['主线、待办与课表', '笔记']);
+    await grant(pc, ['主线、计划与课表', '笔记']);
     const messageField = pc.getByLabel('给 Shadow 发消息');
     await messageField.click();
     assert.equal(await messageField.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
     await messageField.fill('翻一下踏勘笔记，帮我选一件事，加到今天待办。');
-    assert.match(pc.url(), /#chat$/, '从对话设置进入的草稿仍可编辑');
+    assert.match(pc.url(), /#chat(?:\?conversation=[^&]+)?$/, '从对话设置进入的草稿仍可编辑');
     let resumeSend;
     const pendingSend = new Promise(resolve => { resumeSend = resolve; });
     const requestKeys = [];
@@ -479,17 +477,17 @@ test(
     await phone.locator('.shadow-form').getByRole('button', { name: '录音' }).waitFor();
     assert.ok(await phone.evaluate(() => document.querySelector('.shadow-form').getBoundingClientRect().bottom <= innerHeight + 1));
     await phone.getByLabel('给 Shadow 发消息').fill('改到明天');
-    await phone.getByText('当前对话没有本轮可引用的待办。').waitFor();
-    assert.equal(await btn(phone, '发送并保存待办').count(), 0);
+    await phone.getByText('当前对话没有本轮可引用的计划。').waitFor();
+    assert.equal(await btn(phone, '发送并保存计划').count(), 0);
     await phone.getByLabel('给 Shadow 发消息').fill('');
 
     // The source turn used notes as well as agenda. Authorize both to refer to that turn.
-    await grant(phone, ['主线、待办与课表', '笔记', '历史对话']);
+    await grant(phone, ['主线、计划与课表', '笔记', '历史对话']);
     await btn(phone, '聊天记录').click();
     await history.getByRole('button',{name:/翻一下踏勘笔记/}).click();
     await phone.getByLabel('给 Shadow 发消息').fill('改到明天');
     const tomorrow = new Date(Date.parse(dueToday) + 86400000).toISOString().slice(0, 10);
-    await phone.getByText('当前对话中的待办「画北入口人流草图」 · 目标日期 ' + tomorrow, { exact: true }).waitFor();
+    await phone.getByText('当前对话中的计划「画北入口人流草图」 · 目标日期 ' + tomorrow, { exact: true }).waitFor();
     const modelCallsBeforeChange = fixture.requests.length;
     await btn(phone, '发送').click();
     await btn(phone, '确认改期').click();

@@ -10,6 +10,11 @@ function hourLayout(plans,date,zone) {
     return Number(local.slice(11,13))*60 + Number(local.slice(14,16));
   };
   const slots=plans.map(plan=>{
+    if (plan.plannedTime) {
+      const [hour, minutes] = plan.plannedTime.split(':').map(Number);
+      const start = hour * 60 + minutes;
+      return {plan, start, end:start + 48};
+    }
     const start=minute(plan.startsAt);
     return {plan,start,end:Math.max(start+48,minute(plan.endsAt))};
   }).sort((a,b)=>a.start-b.start || b.end-a.end);

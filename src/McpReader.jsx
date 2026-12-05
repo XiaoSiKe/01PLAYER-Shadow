@@ -33,7 +33,7 @@ async function connect(address, signal) {
   }
 }
 
-export default function McpReader({ servers, change, write, askShadow, saveImmediately = false }) {
+export default function McpReader({ servers, change, write, askShadow }) {
   const [label, setLabel] = useState(''),
     [url, setUrl] = useState(''),
     [method, setMethod] = useState('url'), [code, setCode] = useState(''), [preview, setPreview] = useState(null),
@@ -93,7 +93,7 @@ export default function McpReader({ servers, change, write, askShadow, saveImmed
       lock(true);
       await change(updated);
       setCode(''); setLabel(''); setUrl(''); setPreview(null);
-      show(saveImmediately ? 'MCP 服务已保存。' : '已加入列表，保存设置后可在下次使用。');
+      show('已加入列表，保存设置后可在下次使用。');
     } catch (error) { show(error.message); }
     finally { lock(false); }
   }
@@ -244,7 +244,7 @@ export default function McpReader({ servers, change, write, askShadow, saveImmed
           />
         </label>
         <button type="button" className="settings-secondary" disabled={busy} onClick={submitUrl}>
-          {saveImmediately ? '保存 MCP 服务' : '加入服务列表'}
+          加入服务列表
         </button></> : <>
           <label>配置 JSON<textarea value={code} maxLength={8192} spellCheck={false}
             placeholder={'{"mcpServers":{"我的服务":{"url":"https://example.com/mcp"}}}'}

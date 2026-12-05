@@ -45,7 +45,14 @@
   height: auto;
   animation: intro-player var(--intro-time) both;
 }
-html[data-theme='dark'] .brand-intro-player { filter: invert(1); }
+.brand-intro-motto {
+  display: block;
+  width: min(100%, max(272px, 80%), 390px);
+  height: auto;
+  transform: translateY(4px);
+  animation: intro-motto var(--intro-time) both;
+}
+html[data-theme='dark'] :is(.brand-intro-player, .brand-intro-motto) { filter: invert(1); }
 
 .brand-intro-type {
   position: relative;
@@ -85,6 +92,10 @@ html[data-theme='dark'] .brand-intro-player { filter: invert(1); }
 @keyframes intro-ink {
   0%, 26% { clip-path: polygon(0 0, 0 0, -8% 100%, 0 100%); }
   50%, 100% { clip-path: polygon(0 0, 108% 0, 100% 100%, 0 100%); }
+}
+@keyframes intro-motto {
+  0%, 16% { opacity: 0; }
+  38%, 100% { opacity: 1; }
 }
 @keyframes intro-player {
   0%, 16% { opacity: 0; transform: translateY(32%); clip-path: inset(0 0 100%); }

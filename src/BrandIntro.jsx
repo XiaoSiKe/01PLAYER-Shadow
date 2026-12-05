@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import ShadowWordmark from '@official/components/ShadowWordmark';
 import playerLogo from '../public/brand/01player.svg?inline';
+import flagMotto from './assets/flag-motto.svg?inline';
 import './brand-intro.css';
 
 const playedKey = '01player-shadow-intro';
@@ -44,6 +45,8 @@ export default function BrandIntro() {
           <ShadowWordmark className="brand-intro-echo brand-intro-echo--lower" aria-hidden="true" />
           <ShadowWordmark className="brand-intro-shadow" aria-hidden="true" />
         </div>
+        <img className="brand-intro-motto" src={flagMotto} width="484" height="75" draggable="false"
+          alt="让一切，从此刻发生！ Let it all happen, starting now!" />
       </div>
     </div>
   );

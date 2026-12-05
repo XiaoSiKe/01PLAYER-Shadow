@@ -40,9 +40,9 @@ export function homeNotices(state, schedule) {
   const tasks = state.taskSummary?.today === today ? state.taskSummary : null;
   const busy = tasks?.todayCount >= 3 && courses.length >= 2;
   if (tasks?.importantOverdueCount > 0) {
-    add('tasks', 'overdue', tasks.importantOverdueCount + ' 件重要待办已逾期');
+    add('tasks', 'overdue', tasks.importantOverdueCount + ' 项重要计划已逾期');
   } else if (focus === 'tasks' && !busy && tasks?.todayCount > 0) {
-    add('tasks', 'today-tasks', '今天还有 ' + tasks.todayCount + ' 件待办', tasks.preview?.[0]?.title);
+    add('tasks', 'today-tasks', '今天还有 ' + tasks.todayCount + ' 项计划', tasks.preview?.[0]?.title);
   }
 
   const funds = state.attention?.funds || (focus === 'funds' && state.supplyReport);
@@ -66,7 +66,7 @@ export function homeNotices(state, schedule) {
   if (whoop?.day === today && whoop.text) add('health', 'whoop-' + whoop.category, whoop.text);
 
   if (busy) {
-    add(focus === 'tasks' ? 'tasks' : 'schedule', 'busy', '今天的待办和课表较满',
+    add(focus === 'tasks' ? 'tasks' : 'schedule', 'busy', '今天的计划和课表较满',
       '待做 ' + tasks.todayCount + ' 件 · 接下来有' + (schedule.moreCourses ? '至少 ' : ' ') + courses.length + ' 节课');
   }
   const course = courses[0];

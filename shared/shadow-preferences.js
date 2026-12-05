@@ -14,7 +14,7 @@ export const shadowDefaults = {
 };
 
 export const builtinSkills = [
-  { name: '今日安排', originalName:'read_agenda', brief:'选出今天先做的事', description: '看看今天有哪些待办，选出先做的一件事。', prompt: '今天先做什么？' },
+  { name: '今日安排', originalName:'read_agenda', brief:'选出今天先做的事', description: '看看今天有哪些计划，选出先做的一件事。', prompt: '今天先做什么？' },
   { name: '找笔记', originalName:'search_notes', brief:'按关键词找回笔记', description: '用关键词从自己的笔记中找回相关记录。', prompt: '查找笔记：' },
   { name: '回看决定', originalName:'find_decisions', brief:'回看决定与理由', description: '重读最近的决定，回顾当时的理由和后续结果。', prompt: '帮我回看最近的决定。' },
   { name: '毛选方法', method: 'practice', brief:'用小实践检验判断', description: '用调查、主要矛盾和一次小实践拆解学习或工作难题。' },

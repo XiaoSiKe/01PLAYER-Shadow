@@ -79,17 +79,67 @@ export async function guestHomeJourney(browser, address) {
       await dialog.waitFor();
       await dialog.getByRole('button', { name: '关闭', exact: true }).click();
       await checkinOpensLogin(page, dialog);
-      assert.equal(await panel.getByRole('tablist').count(), 0);
+      await panel.getByRole('button',{name:'计划',exact:true}).click();
+      assert.equal(await dialog.count(), 0);
+      for (const name of ['计划', '日报']) {
+        await page.getByRole('group', {name:'首页内容'}).getByRole('button', {name, exact:true}).click();
+        const region = page.getByRole('region', {name, exact:true});
+        const login = region.getByRole('button', {name:'登录「Shadow」，让一切，从此刻发生！', exact:true});
+        await login.click();
+        await dialog.waitFor();
+        await dialog.getByRole('button', {name:'关闭', exact:true}).click();
+        const row = await region.locator('.home-panel').boundingBox();
+        const button = await login.boundingBox();
+        assert.ok(Math.abs(row.width - button.width) <= 1 && button.height >= 44);
+      }
+      await page.getByRole('button',{name:'计划',exact:true}).click();
+      assert.equal(new URL(page.url()).hash,'#today');
       assert.equal(await panel.getByRole('button', {name:'今日概览'}).count(), mobile ? 0 : 1);
-      await calendar.click();
-      await page.waitForURL(/#tasks$/);
-      await page.getByRole('button',{name:'返回今天',exact:true}).click();
+      for (const entry of [calendar,profile.getByRole('button',{name:/零一互联/}),
+        page.getByRole('region',{name:'人生主线'}).getByRole('button'),panel.getByRole('button',{name:'今日概览',exact:true})].slice(0,mobile?3:4)) {
+        await entry.click();
+        await dialog.waitFor();
+        assert.equal(new URL(page.url()).hash,'#today','未登录时直接打开登录，不进入个人模块');
+        await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+      }
+      const composerControls = await page.locator('.shadow-form').evaluate(el => [...el.children].map(control => {
+        const {top,height,bottom} = control.getBoundingClientRect();
+        return {top,height,bottom};
+      }));
+      assert.ok(composerControls.every(control => control.height === 44),'首页单行输入栏三个控件等高');
       await navigation.getByRole('button', { name: '我的', exact: true }).click();
       await page.getByRole('region', { name:'个人资料', exact:true }).waitFor();
+      const personalVoice = await page.getByRole('button',{name:'录音',exact:true}).boundingBox();
+      assert.equal(personalVoice.height,44);
+      if (mobile) assert.ok(composerControls.every(control => Math.abs(control.top-personalVoice.y)<=1),
+        '首页输入栏与我的页录音按钮位于同一水平');
+      const vitals = page.getByRole('navigation',{name:'身体状态'});
+      for (const entry of [
+        ...['睡眠','情绪','心率','步数'].map(label=>vitals.getByRole('link',{name:new RegExp(label)})),
+        page.getByRole('button',{name:/^专注闹钟/}),
+        ...['人生主线','玩家生活','个人数据'].map(label=>page.getByRole('button',{name:label,exact:true})),
+      ]) {
+        await entry.click();
+        await dialog.waitFor();
+        assert.equal(new URL(page.url()).hash,'#me','未登录时个人功能直接打开登录');
+        await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+      }
       assert.equal(await page.getByRole('button', {name:'今日打卡'}).count(), 0);
+      await navigation.getByRole('button', { name:'灵感',exact:true }).click();
+      await page.getByRole('region',{name:'对话灵感'}).waitFor();
+      const inspirationVoice = await page.getByRole('button',{name:'录音',exact:true}).boundingBox();
+      assert.equal(inspirationVoice.height,44);
+      if (mobile) assert.ok(composerControls.every(control => Math.abs(control.top-inspirationVoice.y)<=1),
+        '首页输入栏与灵感页录音按钮位于同一水平');
       await navigation.getByRole('button', { name: '今天', exact: true }).click();
       await name.waitFor();
       assert.equal(await page.locator('.brand-intro').count(), 0, '同一标签页返回首页不会重播');
+      const direct = await context.newPage();
+      try {
+        await direct.goto(address+'#vital-sleep');
+        await direct.getByRole('dialog',{name:'登录「零一玩家 Shadow」'}).waitFor();
+        assert.equal(await direct.getByRole('region',{name:'睡眠记录'}).count(),0,'直接链接也不展示未登录的个人详情');
+      } finally { await direct.close(); }
 
       if (mobile) {
         const fresh = await context.newPage();
@@ -97,7 +147,8 @@ export async function guestHomeJourney(browser, address) {
           await fresh.goto(address, { waitUntil: 'commit' });
           await fresh.waitForFunction(() => Boolean(window.startupBrand));
           await fresh.getByRole('button', { name: '日历', exact: true }).click();
-          await fresh.waitForURL(url => url.hash === '#tasks');
+          await fresh.getByRole('dialog',{name:'登录「零一玩家 Shadow」'}).waitFor();
+          assert.equal(new URL(fresh.url()).hash,'#today');
           await fresh.locator('.brand-intro').waitFor({ state: 'detached' });
           const elapsed = await fresh.evaluate(() => window.startupBrand.removedAfter);
           assert.ok(Number.isFinite(elapsed) && elapsed < 1650, '点击实际控件可提前收起开场，并正常导航');

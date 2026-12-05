@@ -38,7 +38,7 @@ const remaining = (focus) =>
     focus.active.endsAt - focus.serverNow - (Date.now() - focus.receivedAt),
   );
 
-export function FocusAlarm({ focus, reload, notify }) {
+export function FocusAlarm({ focus, reload }) {
   const observed = useRef(null);
   useEffect(() => {
     if (!focus) {
@@ -47,7 +47,6 @@ export function FocusAlarm({ focus, reload, notify }) {
     }
     if (focus.latest?.completed && focus.latest.id === observed.current) {
       ring();
-      notify('专注时间到，休息一下吧。');
     }
     observed.current = focus.active?.id ?? null;
     if (!focus.active) return;
@@ -78,7 +77,7 @@ export function FocusAlarm({ focus, reload, notify }) {
       window.removeEventListener('online', check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [focus, reload, notify]);
+  }, [focus, reload]);
   return null;
 }
 

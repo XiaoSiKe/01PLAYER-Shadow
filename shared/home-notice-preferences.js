@@ -4,7 +4,7 @@ export const noticeModules = {
   [noticeFocusDefault]: '均衡',
   health: '健康',
   funds: '理财',
-  tasks: '待办',
+  tasks: '计划',
   schedule: '课表',
   goals: '主线',
 };

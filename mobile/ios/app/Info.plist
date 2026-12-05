@@ -19,7 +19,7 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>$(MARKETING_VERSION)</string>
     <key>CFBundleSignature</key>
     <string>????</string>
     <key>CFBundleURLTypes</key>
@@ -32,7 +32,7 @@
       </dict>
     </array>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
     <key>LSRequiresIPhoneOS</key>
@@ -58,6 +58,8 @@
     <string>跑步时使用本机定位记录距离和运动轨迹。</string>
     <key>RCTNewArchEnabled</key>
     <true/>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array><string>com.lingyiplayer.mobile.daily-report</string></array>
     <key>UIBackgroundModes</key>
     <array>
       <string>location</string>

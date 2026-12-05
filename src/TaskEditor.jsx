@@ -1,15 +1,13 @@
 import { dateLabel, deadlineLabel } from './calendar-labels';
 import { PriorityChoices } from './TaskChoices';
 import { useEffect, useRef, useState } from 'react';
-import { day, newKey, playerPath, request, sessionVersion } from './api';
-import { Button, Fields, formDrafts, Modal, rememberDraft, TaskSource } from './kit';
-import { taskAssociationFields } from './specs';
-import { completionLabel, PracticeLink } from './TaskPractice';
+import { day, playerPath, request, sessionVersion } from './api';
+import { Button, Modal } from './kit';
 import { normalPriority, currentPriority } from '../shared/task-priority.js';
 import './tasks.css';
 
 const createKeys = ['title', 'dueDate', 'priority'];
-const fieldKeys = [...createKeys, 'goalId', 'courseId', 'practiceId', 'projectId'];
+const fieldKeys = [...createKeys, 'plannedTime'];
 const fieldValues = row => Object.fromEntries(fieldKeys.map(key => [key, key === 'priority' ? String(currentPriority(row.priority) ?? normalPriority) : row[key] ?? '']));
 function taskReturnFocus(origin) {
   const item = origin?.closest('.task-list-row');
@@ -19,7 +17,8 @@ function taskReturnFocus(origin) {
 }
 
 function DueDate({ zone, value, setValue }) {
-  const [custom, setCustom] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickedDate, setPickedDate] = useState(null);
   const [clock, tick] = useState(0);
   useEffect(() => {
     const update = () => tick(n => n + 1);
@@ -29,35 +28,39 @@ function DueDate({ zone, value, setValue }) {
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update); };
   }, [clock]);
   const today = day(zone), tomorrow = day(zone, 1);
+  const specific = Boolean(value && (pickedDate === value || (value !== today && value !== tomorrow)));
+  const customSelected = pickerOpen || specific;
+  function select(value, fromPicker = false) {
+    setPickedDate(fromPicker && value ? value : null);
+    setPickerOpen(false);
+    setValue(value);
+  }
   return <fieldset className="task-date">
     <legend>截止日期</legend>
     <div className="task-date-choices">
       {[[today, '今天'], [tomorrow, '明天']].map(([date, label]) =>
-        <button key={label} type="button" aria-pressed={value === date} onClick={() => {setValue(date);setCustom(false);}}>{label}</button>)}
-      <button type="button" aria-expanded={custom} aria-pressed={Boolean(value && value !== today && value !== tomorrow)}
-        onClick={() => setCustom(!custom)}>{value && value !== today && value !== tomorrow ? dateLabel(value,true) : '选择日期'}</button>
-      <button type="button" aria-pressed={!value} onClick={() => {setValue('');setCustom(false);}}>不设日期</button>
+        <button key={label} type="button" aria-pressed={!customSelected && value === date} onClick={() => select(date)}>{label}</button>)}
+      <button type="button" aria-expanded={pickerOpen} aria-pressed={customSelected}
+        onClick={() => setPickerOpen(open => !open)}>{specific ? dateLabel(value,true) : '选择日期'}</button>
+      <button type="button" aria-pressed={!customSelected && !value} onClick={() => select('')}>不设日期</button>
     </div>
-    {custom && <input className="task-custom-date" aria-label="选择日期" name="dueDate" type="date" value={value}
-      onChange={e=>{setValue(e.target.value);setCustom(false);}}/>}
+    {pickerOpen && <input className="task-custom-date" aria-label="选择日期" name="dueDate" type="date" value={value}
+      onChange={e => select(e.target.value, true)}/>}
   </fieldset>;
 }
 
-function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, readLatest, onClose, open, onDiscuss, setBusy, busy, taskIssue }) {
-  const draftKey = s.player?.id && JSON.stringify([s.player.id, 'task', record.id || 'new', record.id ? null : record.goalId || null]);
-  const [prior, setPrior] = useState(() => formDrafts.get(draftKey));
+function TaskFields({ record, zone, saveTask, changeTaskTrash, readLatest, onClose, setBusy, busy, taskIssue }) {
   const [base, setBase] = useState(record);
-  const [edits, setEdits] = useState(prior?.edits || {});
-  const [message, setMessage] = useState(prior?.version && prior.version !== record.updatedAt ? '这条计划已更新，请核对最新内容和刚才的填写。' : '');
+  const [edits, setEdits] = useState({});
+  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [needsRead, setNeedsRead] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [unconfirmed, setUnconfirmed] = useState(!!prior?.attempt?.unconfirmed);
+  const [unconfirmedBody, setUnconfirmedBody] = useState(null);
   const [copyStatus, setCopyStatus] = useState('');
-  const [localIssue, setLocalIssue] = useState(prior?.attempt?.issue || null);
-  const [statusFailed, setStatusFailed] = useState(false);
-  const beforeStatus = useRef(null);
-  const retry = useRef(prior?.attempt || null);
+  const [localIssue, setLocalIssue] = useState(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const beforeDelete = useRef(null);
   const submitting = useRef(false);
   const mounted = useRef(true);
   const title = useRef(null);
@@ -65,9 +68,7 @@ function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, re
   const compositionEnded = useRef(0);
   const initial = fieldValues(base);
   const values = { ...initial, ...edits, priority:String(currentPriority(Number(edits.priority ?? initial.priority))) };
-  const associationFields = base.id ? taskAssociationFields(s.domains || {}, base) : [];
-  const hasPractice = base.practiceId && ['both', 'practice'].includes(base.completionSource);
-  const issue = localIssue || (statusFailed && taskIssue !== beforeStatus.current ? taskIssue : null);
+  const issue = localIssue || (deleteFailed && taskIssue !== beforeDelete.current ? taskIssue : null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     const dialog = title.current?.closest('dialog');
@@ -87,34 +88,13 @@ function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, re
       viewport.removeEventListener('scroll', fitKeyboard);
     };
   }, []);
-  function remember(changes, attempt, version = base.updatedAt) {
-    if (!Object.keys(changes).length && !attempt) formDrafts.delete(draftKey);
-    else rememberDraft(draftKey, {
-      // Store the concrete date of a new draft even when the title is its only edit.
-      edits: base.id ? changes : { ...initial, ...changes }, version, attempt,
-    });
-  }
   function set(key, value) {
     const next = { ...edits, [key]: value };
     if (value === initial[key]) delete next[key];
     setEdits(next);
-    retry.current = null;
-    remember(next, null);
     setError('');
     setLocalIssue(null);
-    setStatusFailed(false);
-  }
-  function discard() {
-    formDrafts.delete(draftKey);
-    setEdits({});
-    retry.current = null;
-    setPrior(null);
-    setMessage('');
-    setError('');
-    setUnconfirmed(false);
-    setCopyStatus('');
-    setLocalIssue(null);
-    setStatusFailed(false);
+    setDeleteFailed(false);
   }
   async function reconcile() {
     const session = sessionVersion;
@@ -125,8 +105,6 @@ function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, re
       setBase(latest);
       setMissing(false);
       setError('');
-      retry.current = null;
-      remember(edits, null, latest.updatedAt);
       const changed = latest.updatedAt !== base.updatedAt || latest.completionSource !== base.completionSource;
       if (changed) setMessage('这条计划已更新，请核对最新内容和当前填写后再保存。');
       else setError('计划操作未确认。已重新读取当前状态，可再次提交。');
@@ -147,41 +125,29 @@ function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, re
       const value = values[key].trim();
       if (base.id ? value !== initial[key] : value !== '') payload[key] = key === 'priority' ? Number(value) : value || null;
     }
-    if (unconfirmed) payload = retry.current.body;
+    if (unconfirmedBody) payload = unconfirmedBody;
     if (base.id && Object.keys(payload).length === 2) {
-      formDrafts.delete(draftKey);
       onClose();
       return;
     }
-    const signature = JSON.stringify(payload);
-    if (retry.current?.signature !== signature) retry.current = { signature, key: newKey(), body: payload };
-    remember(edits, retry.current);
     setError('');
     setCopyStatus('');
     setLocalIssue(null);
-    setStatusFailed(false);
+    setDeleteFailed(false);
     setBusy(true);
     submitting.current = true;
     const session = sessionVersion;
     try {
-      await saveTask(payload, retry.current.key);
-      if (session !== sessionVersion) return;
-      if (formDrafts.get(draftKey)?.attempt === retry.current) formDrafts.delete(draftKey);
-      if (!mounted.current) return;
-      onClose();
+      const saved = await saveTask(payload);
+      if (saved && mounted.current && session === sessionVersion) onClose();
     } catch (e) {
       if (!mounted.current || session !== sessionVersion || e.sessionChanged) return;
       setLocalIssue(e.taskReport || null);
       if (e.taskReport && (!e.status || e.status >= 500)) {
-        retry.current.unconfirmed = true;
-        retry.current.issue = e.taskReport;
-        remember(edits, retry.current);
-        setUnconfirmed(true);
+        setUnconfirmedBody(payload);
         setError('尚未核对到本次保存的回执。可以重试同一次保存。');
       } else {
-        setUnconfirmed(false);
-        retry.current.unconfirmed = false;
-        remember(edits, retry.current);
+        setUnconfirmedBody(null);
         if (base.id && (e.status === 409 || e.status === 404)) await reconcile();
         else setError(e.message);
       }
@@ -190,22 +156,21 @@ function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, re
       setBusy(false);
     }
   }
-  async function changeRecord(deleting = false) {
-    if (submitting.current) return;
+  async function deleteRecord() {
+    if (submitting.current || unconfirmedBody || needsRead) return;
     submitting.current = true;
-    beforeStatus.current = taskIssue;
-    setStatusFailed(false);
+    beforeDelete.current = taskIssue;
+    setDeleteFailed(false);
     setLocalIssue(null);
     setBusy(true);
     setError('');
     const session = sessionVersion;
     try {
-      const saved = deleting ? await changeTaskTrash(base, true) :
-        await changeTaskStatus(base, base.canComplete ? 'done' : 'open');
+      const saved = await changeTaskTrash(base, true);
       if (!mounted.current || session !== sessionVersion) return;
       if (saved) onClose();
       else {
-        setStatusFailed(true);
+        setDeleteFailed(true);
         await reconcile();
       }
     } finally {
@@ -214,11 +179,9 @@ function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, re
     }
   }
   return <form className="task-form" onSubmit={submit} aria-busy={busy}>
-    <fieldset className="entry-fields" disabled={busy || unconfirmed || needsRead}>
-      {prior && <div className="draft-restore"><small role="status">已恢复刚才填写的草稿。</small>
-        <button type="button" onClick={discard}>舍弃草稿</button></div>}
+    <fieldset className="entry-fields" disabled={busy || Boolean(unconfirmedBody) || needsRead}>
       {message && <div className="task-conflict" role="status"><p>{message}</p>
-        <p>最新计划 · {base.title}</p><p>{deadlineLabel(base.dueDate)} · {completionLabel(base) || '待处理'}</p></div>}
+        <p>最新计划 · {base.title}</p><p>{deadlineLabel(base.dueDate)}</p></div>}
       <PriorityChoices value={values.priority} onChange={rank=>set('priority',String(rank))}/>
       <label className="community-field field">
         <span>计划内容</span><textarea name="title" ref={title} data-task-focus="" required maxLength={300} rows={2}
@@ -232,35 +195,26 @@ function TaskFields({ record, s, saveTask, changeTaskStatus, changeTaskTrash, re
             event.currentTarget.form.requestSubmit();
           }}/>
       </label>
-      <DueDate zone={s.player?.timezone} value={values.dueDate} setValue={value => set('dueDate', value)} />
-      {base.id && <details className="advanced task-associations"><summary>关联</summary>
-        <Fields fields={associationFields} values={values} set={set} />
-      </details>}
-      {base.id && <section className="task-record-actions" aria-label="计划操作">
-        <p>{completionLabel(base) || '待处理'}</p>
-        {hasPractice && <><p className="hint">此项有有效练习反馈。更正练习反馈后可核对完成状态。</p>
-          <PracticeLink task={base} open={open} /></>}
-        {(base.canComplete || base.canRestore) && <button type="button" className="task-text-button" disabled={needsRead}
-          onClick={() => changeRecord()}>{base.canComplete ? '完成' : '恢复为计划'}</button>}
-        <button type="button" className="task-text-button" onClick={() => onDiscuss(base)}>和 Shadow 聊这件事</button>
-        <TaskSource id={base.id} />
-        <button type="button" className="task-text-button" onClick={() => changeRecord(true)}>删除计划</button>
-      </section>}
+      <DueDate zone={zone} value={values.dueDate} setValue={value => set('dueDate', value)} />
+      {base.plannedTime && values.dueDate && <label className="community-field field">
+        <span>计划时间</span><input type="time" name="plannedTime" value={values.plannedTime} onChange={e=>set('plannedTime',e.target.value)}/>
+      </label>}
     </fieldset>
     {error && <div className="error" role="alert">{error} {needsRead && !missing && <button type="button" onClick={reconcile}>重试</button>}</div>}
-    {unconfirmed && !error && <p role="status">上次保存的结果尚待核对。可以重试同一次保存。</p>}
-    {(error || message || unconfirmed) && issue && <div className="task-form-diagnostic">
+    {(error || message) && issue && <div className="task-form-diagnostic">
       <button type="button" className="task-text-button" onClick={async () => {
         try { await navigator.clipboard.writeText(JSON.stringify(issue)); setCopyStatus('诊断信息已复制。'); }
         catch { setCopyStatus('诊断编号 ' + issue.traceId); }
       }}>复制诊断信息</button><span role="status">{copyStatus}</span>
     </div>}
-    <div className="task-form-footer"><Button disabled={busy} onClick={onClose}>取消</Button>
+    <div className="task-form-footer">
+      {base.id ? <Button disabled={busy || needsRead || Boolean(unconfirmedBody)} onClick={deleteRecord}>删除</Button> :
+        <Button disabled={busy} onClick={onClose}>取消</Button>}
       <Button type="submit" kind="primary" disabled={busy || needsRead}>{busy ? '正在提交…' : '保存'}</Button></div>
   </form>;
 }
 
-export default function TaskEditor({ row, s, ...actions }) {
+export default function TaskEditor({ row, ...actions }) {
   const [record, setRecord] = useState(row.id ? null : row);
   const [error, setError] = useState('');
   const [retry, refresh] = useState(0);
@@ -287,7 +241,7 @@ export default function TaskEditor({ row, s, ...actions }) {
   }, [row.id, retry]);
   return <Modal title={row.id ? '修改计划' : '新建计划'} onClose={actions.onClose} busy={busy}
     className="task-editor" initialFocus="[data-task-focus]" returnFocusFallback={taskReturnFocus}>
-    {record ? <TaskFields record={record} s={s} {...actions} busy={busy} setBusy={setBusy} readLatest={readLatest} />
+    {record ? <TaskFields record={record} {...actions} busy={busy} setBusy={setBusy} readLatest={readLatest} />
       : error ? <div className="task-feedback" role="alert">{error}
         <button type="button" onClick={() => refresh(n => n + 1)}>重试</button></div>
       : <p role="status">正在读取计划…</p>}

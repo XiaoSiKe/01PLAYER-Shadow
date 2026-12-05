@@ -9,6 +9,27 @@ import { createSuite } from '../server/api.mjs';
 import { serveAssets } from '../server/static.mjs';
 import { playerBuild } from '../server/paths.mjs';
 import { launchBrowser } from './browser.mjs';
+import { openNewPlan } from './player-ui.mjs';
+import { adjacentDay } from '../shared/calendar-week.js';
+
+async function checkDateSwitch(dialog, date) {
+  const choices = dialog.locator('.task-date-choices');
+  const custom = choices.locator('button[aria-expanded]');
+  const selected = choices.locator('button[aria-pressed=true]');
+  for (const label of ['今天','不设日期','明天']) {
+    await choices.getByRole('button',{name:label,exact:true}).click();
+    assert.deepEqual(await selected.allTextContents(),[label]);
+    await custom.click();
+    assert.equal(await custom.getAttribute('aria-expanded'),'true');
+    assert.equal(await custom.getAttribute('aria-pressed'),'true');
+    assert.equal(await selected.count(),1);
+    assert.ok(await dialog.getByLabel('选择日期',{exact:true}).isVisible());
+  }
+  await dialog.getByLabel('选择日期',{exact:true}).fill(date);
+  assert.equal(await custom.getAttribute('aria-expanded'),'false');
+  assert.equal(await custom.getAttribute('aria-pressed'),'true');
+  assert.equal(await selected.count(),1);
+}
 
 test('首页计划与日历共用时间线，统一表单保存新计划并回看已有日程',async t=>{
   const dir = await mkdtemp(join(tmpdir(),'shadow-unified-agenda-'));
@@ -45,7 +66,7 @@ test('首页计划与日历共用时间线，统一表单保存新计划并回�
   await input.fill('');
   assert.equal(await inputHeight(),emptyHeight);
   assert.equal(await button(home,'查看所有').count(),0);
-  await button(home,'计划').click();
+  await button(banner,'日历').click();
   await page.waitForURL('**/#tasks');
   const tabs=page.getByRole('navigation',{name:'计划视图'});
   for (const [label,view] of [['待处理','pending'],['已完成','completed']]) {
@@ -61,24 +82,31 @@ test('首页计划与日历共用时间线，统一表单保存新计划并回�
     assert.equal((await groups.innerText()).trim(),'');
   }
   await button(tabs,'时间线').click();
-  const add = button(banner,'新建计划');
+  const add = button(banner,'添加计划');
   assert.equal(await add.innerText(),'');
   const dock = page.getByRole('group',{name:'页面操作'});
   assert.equal(await button(dock,'新建计划').count(),0);
   await button(dock,'录音').waitFor();
   assert.equal(await button(banner,'设置').count(),0);
-  await add.click();
+  await openNewPlan(page);
   const form = page.getByRole('dialog',{name:'新建计划',exact:true});
   assert.equal(await form.getByRole('group',{name:'时间安排'}).count(),0);
   assert.deepEqual(await form.locator('legend, label > span').allTextContents(),['优先级','计划内容','截止日期']);
   assert.equal(await form.getByText('关联',{exact:true}).count(),0);
   assert.equal(await form.locator('input[type=date]').count(),0);
+  assert.deepEqual(await form.locator('.task-form-footer button').allTextContents(),['取消','保存']);
+  await form.getByLabel('计划内容').fill('这次新建不保存');
+  await button(form,'取消').click();
+  await openNewPlan(page);
+  assert.equal(await form.getByLabel('计划内容').inputValue(),'');
+  assert.equal(await form.locator('.draft-restore').count(),0);
+  const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
+  await checkDateSwitch(form,today);
   await form.getByLabel('计划内容').fill('打印周报');
   await button(form,'重要').click();
   const cross = button(form,'关闭');
   const frame = await cross.boundingBox(), glyph = await cross.locator('svg').boundingBox();
   assert.ok(Math.abs(frame.x+frame.width/2-glyph.x-glyph.width/2)<1 && Math.abs(frame.y+frame.height/2-glyph.y-glyph.height/2)<1);
-  const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
   const scheduled = await page.request.post(origin+'/api/player/v1/domains/course.save',{
     headers:{Origin:origin,'X-Player-Request':'1','Idempotency-Key':randomUUID()},
     data:{title:'课程讨论',important:1,startsAt:today+'T10:00:00+08:00',endsAt:today+'T11:00:00+08:00'},
@@ -88,6 +116,7 @@ test('首页计划与日历共用时间线，统一表单保存新计划并回�
   await button(form,'保存').click();
   const saved = (await send).postDataJSON();
   for (const key of ['goalId','courseId','practiceId','projectId']) assert.ok(!(key in saved));
+  assert.equal(saved.dueDate,today);
   assert.equal(saved.priority,0);
   await form.waitFor({state:'hidden'});
   const day = page.locator('#agenda-day-'+saved.dueDate);
@@ -107,11 +136,37 @@ test('首页计划与日历共用时间线，统一表单保存新计划并回�
   assert.ok(dayBands,'相邻日期色块无缝衔接并保持不同底色');
   await day.getByText('课程讨论',{exact:true}).waitFor();
   await day.click();
+  const task = page.locator('.agenda-detail:not([inert]) .task-open').filter({hasText:'打印周报'});
+  const edit = page.getByRole('dialog',{name:'修改计划',exact:true});
+  await task.click();
+  await edit.getByLabel('计划内容').fill('这次修改不保存');
+  await button(edit,'不设日期').click();
+  await button(edit,'关闭').click();
+  await task.click();
+  assert.equal(await edit.getByLabel('计划内容').inputValue(),'打印周报');
+  assert.equal(await button(edit,'今天').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await edit.locator('.task-form-footer button').allTextContents(),['删除','保存']);
+  const [remove,save] = await Promise.all(['删除','保存'].map(label=>button(edit,label).boundingBox()));
+  assert.ok(remove.x+remove.width<=save.x && Math.abs(remove.y-save.y)<1);
+  assert.doesNotMatch(await edit.innerText(),/关联|查看计划来源|待处理|恢复为计划|舍弃草稿|已恢复刚才填写|和 Shadow 聊这件事/);
+  const later = adjacentDay(today,2);
+  await checkDateSwitch(edit,later);
+  const changed = page.waitForResponse(r=>r.url().endsWith('/domains/task.save') && r.ok());
+  await button(edit,'保存').click();
+  const editBody = (await changed).request().postDataJSON();
+  assert.equal(editBody.dueDate,later);
+  assert.deepEqual(Object.keys(editBody).sort(),['dueDate','expectedUpdatedAt','id']);
+  await edit.waitFor({state:'hidden'});
   await page.locator('.agenda-detail .task-open').filter({hasText:'课程讨论'}).click();
   const important = button(page.getByRole('dialog'),'重要');
   await important.waitFor();
   assert.equal(await important.getAttribute('aria-pressed'),'true');
+  await edit.getByLabel('计划名称').fill('课程的未保存修改');
   await button(page.getByRole('dialog'),'关闭').click();
+  await page.locator('.agenda-detail .task-open').filter({hasText:'课程讨论'}).click();
+  assert.equal(await edit.getByLabel('计划名称').inputValue(),'课程讨论');
+  assert.equal(await edit.locator('.draft-restore').count(),0);
+  await button(edit,'关闭').click();
   const detail=page.locator('.agenda-detail');
   assert.equal(await detail.locator('.agenda-day-head svg').count(),0);
   await button(detail,'按时间查看').click();

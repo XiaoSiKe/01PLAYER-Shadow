@@ -3,7 +3,7 @@ import { Icon } from './icons';
 function Progress({ goal }) {
   if (!(goal?.totalTasks > 0)) return null;
   return <span className="mainline-progress">
-    <progress aria-label="主线待办进度" value={goal.completedTasks} max={goal.totalTasks} />
+    <progress aria-label="主线计划进度" value={goal.completedTasks} max={goal.totalTasks} />
     {goal.completedTasks}/{goal.totalTasks}
   </span>;
 }

@@ -92,6 +92,12 @@ export function verifyConnectionKey(db, key, { sample = false } = {}) {
       for (const row of db.prepare(sql).iterate()) unseal(key, row.secret, secretScope(row.id, row.owner_id));
     }
     if (hasTable.get('course_subscriptions')) verifyCourseKeys(db,key,sample);
+    if (hasTable.get('report_push_identity')) {
+      const identity = db.prepare('SELECT sealed_private_key FROM report_push_identity WHERE id=1').get();
+      if (identity) unseal(key,identity.sealed_private_key,'report-vapid');
+      for (const device of db.prepare('SELECT id,owner_id,subscription FROM report_push_devices' + (sample ? ' LIMIT 1' : '')).iterate())
+        unseal(key,device.subscription,device.owner_id+':'+device.id);
+    }
     if (hasTable.get('whoop_connections')) verifyWhoopKey(db, key, sample);
     if (hasTable.get('feishu_connections')) verifyFeishuKey(db, key, sample);
     if (hasTable.get('shadow_saved_images')) verifyImageKey(db, key, sample);

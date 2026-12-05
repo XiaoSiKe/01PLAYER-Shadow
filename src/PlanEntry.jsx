@@ -13,6 +13,7 @@ export function entriesForDay(day) {
 }
 
 export function planTime(item, zone) {
+  if (item.plannedTime) return item.plannedTime;
   return item.startsAt ? wallTime(item.startsAt,zone).slice(11) + ' – ' + wallTime(item.endsAt,zone).slice(11) : '';
 }
 

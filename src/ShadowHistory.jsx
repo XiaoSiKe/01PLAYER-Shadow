@@ -15,7 +15,7 @@ function subscribeToDate(notify) {
   };
 }
 
-export default function ShadowHistory({ mobile, owner, displayName, appearance, close, login, select, zone, desk, currentId, write, onSettings, onInspiration, onDeleted }) {
+export default function ShadowHistory({ mobile, owner, displayName, appearance, close, login, select, zone, desk, currentId, write, onSettings, onInspiration, onDeleted, onNewConversation }) {
   const [items, setItems] = useState([]);
   const [before, setBefore] = useState(null);
   const [busy, setBusy] = useState(Boolean(owner));
@@ -23,7 +23,6 @@ export default function ShadowHistory({ mobile, owner, displayName, appearance, 
   const [query, setQuery] = useState('');
   const [manage, setManage] = useState(false);
   const [selection, setSelection] = useState([]);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const controller = useRef(null);
   const attempt = useRef(null);
@@ -53,7 +52,7 @@ export default function ShadowHistory({ mobile, owner, displayName, appearance, 
     }
   }
   useEffect(() => {
-    setItems([]); setBefore(null); setSelection([]); setConfirmDelete(false);
+    setItems([]); setBefore(null); setSelection([]);
     if (!owner) return;
     setBusy(true);
     const timer = setTimeout(() => load(null, query), query ? 160 : 0);
@@ -79,12 +78,12 @@ export default function ShadowHistory({ mobile, owner, displayName, appearance, 
         desk.forget(selection);
         onDeleted?.(selection);
       }
-      setSelection([]); setConfirmDelete(false); setManage(false);
+      setSelection([]); setManage(false);
       await load(null, query);
     } catch (e) {
       if (!e.sessionChanged) {
         if (e.status === 404) {
-          setSelection([]); setConfirmDelete(false);
+          setSelection([]);
           await load(null, query);
         }
         setError(e.message);
@@ -92,13 +91,11 @@ export default function ShadowHistory({ mobile, owner, displayName, appearance, 
     } finally { setSaving(false); }
   }
   function toggle(id) {
-    setConfirmDelete(false);
     setSelection(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   }
   function exitManage() {
     setManage(false);
     setSelection([]);
-    setConfirmDelete(false);
   }
 
   function startSwipe(event) {
@@ -126,9 +123,11 @@ export default function ShadowHistory({ mobile, owner, displayName, appearance, 
   const playerName = [appearance?.nickname, displayName].find(name =>
     typeof name === 'string' && name.trim() && !/^[^\s@]+@[^\s@]+$/.test(name.trim())) || '已登录玩家';
   const title = manage ? '选择对话' : '聊天记录';
-  const searchField = !manage && <div className="history-search"><Icon name="search" size={18}/>
+  const searchField = !manage && <div className="history-search-row"><div className="history-search"><Icon name="search" size={18}/>
     <input type="search" aria-label="搜索对话内容" placeholder="搜索对话内容…" maxLength={200}
-      value={query} disabled={!owner || saving} onChange={e => setQuery(e.target.value)}/></div>;
+      value={query} disabled={!owner || saving} onChange={e => setQuery(e.target.value)}/></div>
+    <button type="button" className="icon-button history-icon-action" aria-label="新建对话" title="新建对话"
+      disabled={saving} onClick={onNewConversation}><Icon name="new-chat" size={26}/></button></div>;
 
   function mobileHeader(titleId) {
     return <header className="history-mobile-header">
@@ -145,20 +144,14 @@ export default function ShadowHistory({ mobile, owner, displayName, appearance, 
     {...(mobile && {onTouchStart:startSwipe, onTouchMove:trackSwipe, onTouchEnd:finishSwipe, onTouchCancel:()=>{touch.current=null;}})}
     initialFocus={mobile ? 'h2' : undefined} renderHeader={mobile ? mobileHeader : undefined}>
     {!mobile && searchField}
-    {mobile && !manage && canManage && <div className="history-management-entry">
-      <button type="button" className="history-manage" onClick={() => setManage(true)}><Icon name="manage-list" size={18}/>管理</button>
-    </div>}
     <div className="history-scroll">
-      {!owner && <p>登录后可以查看自己的对话。</p>}
+      {!owner && <p>登录后可以查看与 Shadow 的对话。</p>}
       {!busy && !error && !visible.length && (query.trim() ? <p>没有匹配的对话。</p> :
         <Button kind="wide" className="history-inspiration" onClick={onInspiration}>暂无记录，尝试灵感！</Button>)}
-      {populated.map(([label, rows], index) => (
+      {populated.map(([label, rows]) => (
         <section key={label}>
           <div className="history-group-heading">
             <h3>{label}</h3>
-            {!mobile && !manage && index === 0 && <button type="button" className="history-manage" onClick={()=>setManage(true)}>
-              <Icon name="manage-list" size={18}/>管理
-            </button>}
           </div>
           <ul className="history-items">
           {rows.map(item => <li key={item.id}><button type="button" aria-current={item.id === currentId ? 'true' : undefined}
@@ -173,15 +166,16 @@ export default function ShadowHistory({ mobile, owner, displayName, appearance, 
       {busy && <p role="status">正在读取聊天记录…</p>}
       {error && <p role="alert" className="error">{error} <button onClick={() => load(null, query)}>重试</button></p>}
     </div>
-    {manage ? <footer className={'history-footer' + (confirmDelete ? '' : ' history-bulk-actions')}>{confirmDelete ?
-      <><span>删除选中的 {selection.length} 段对话？</span>
-        <button disabled={saving} onClick={() => setConfirmDelete(false)}>取消</button>
-        <button disabled={saving} onClick={() => apply('delete')}>确认删除</button></> :
-      <><button disabled={!selection.length || saving} onClick={() => apply(allPinned ? 'unpin' : 'pin')}><Icon name="pin" size={18}/>{allPinned ? '取消置顶' : '置顶'}</button>
-        <button disabled={!selection.length || saving} onClick={() => setConfirmDelete(true)}><Icon name="trash" size={18}/>删除</button></>}</footer> :
+    {manage ? <footer className="history-footer history-bulk-actions">
+      <button disabled={!selection.length || saving} onClick={() => apply(allPinned ? 'unpin' : 'pin')}><Icon name="pin" size={18}/>{allPinned ? '取消置顶' : '置顶'}</button>
+      <button disabled={!selection.length || saving} onClick={() => apply('delete')}><Icon name="trash" size={18}/>删除</button>
+    </footer> :
       <footer className="history-footer history-account">{owner ? <Avatar appearance={appearance}/> : <Icon name="me"/>}{owner ? <span>{playerName}</span> :
-        <button onClick={() => { close(); login(); }}>登录玩家档案</button>}
-        <button className="history-settings" aria-label="设置" onClick={onSettings}><Icon name="gear"/></button>
+        <button onClick={() => { close(); login(); }}>登录「零一玩家」</button>}
+        <div className="history-account-actions">
+          {canManage && <button type="button" className="icon-button history-icon-action" aria-label="管理" onClick={() => setManage(true)}><Icon name="manage-list" size={26}/></button>}
+          <button type="button" className="icon-button history-icon-action" aria-label="设置" title="设置" onClick={onSettings}><Icon name="gear" size={26}/></button>
+        </div>
       </footer>}
   </Modal>;
 }

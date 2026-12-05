@@ -85,7 +85,7 @@ test('手机发送课表待办、编辑并确认，电脑查回；后台接单�
     await page.goto(origin+'/player/#chat');
     await button(page,'对话设置').click();
     const permissions = page.getByRole('dialog', { name:'对话设置' });
-    await permissions.getByLabel('主线、待办与课表', { exact:true }).check();
+    await permissions.getByLabel('主线、计划与课表', { exact:true }).check();
     await button(permissions,'关闭').click();
     await button(page,'录音').click();
     await page.getByText('正在听',{exact:true}).waitFor().catch(async error => {
@@ -95,7 +95,7 @@ test('手机发送课表待办、编辑并确认，电脑查回；后台接单�
     await page.waitForFunction(()=>window.measurement.played,null,{timeout:25_000});
     assert.ok((await page.locator('.voice-transcript').innerText()).length >= 18);
     await button(page.getByRole('dialog', { name:'语音输入' }),'发送').click();
-    const correction = button(page,/^将「.+」改为「.*待办」$/);
+    const correction = button(page,/^将「.+」改为「.*计划」$/);
     await card.or(correction).first().waitFor({timeout:deployed ? 130_000 : 12_000});
     if (await correction.isVisible()) {
       await correction.click();
@@ -103,18 +103,18 @@ test('手机发送课表待办、编辑并确认，电脑查回；后台接单�
     }
   } else {
     await draft.fill(instruction);
-    await button(page,'允许查阅主线、待办与课表').click();
+    await button(page,'允许查阅主线、计划与课表').click();
     await button(page,'发送').click();
   }
   await card.getByText('查看课表依据').click({timeout:deployed ? 130_000 : 12_000});
   await card.getByText(/没有已登记的课程/).waitFor();
   assert.equal(tasks().length,0);
-  await card.getByLabel('待办标题').fill('画一层动线图');
+  await card.getByLabel('计划标题').fill('画一层动线图');
   const frontKeys = [];
   page.on('request',req=>{if (new URL(req.url()).pathname.endsWith('/shadow/accept')) frontKeys.push(req.headers()['idempotency-key']);});
   await page.route('**/shadow/accept',async route=>{await route.fetch();await route.abort('failed');},{times:1});
   await button(card,'确认保存').click();
-  await page.getByText(/已创建待办/).waitFor();
+  await page.getByText(/已创建计划/).waitFor();
   assert.equal(frontKeys.length,2);
   assert.ok(frontKeys[0] && frontKeys[0] === frontKeys[1]);
   const turn = db.prepare('SELECT prompt,attachments FROM shadow_turns WHERE owner_id=?').get(owner);
@@ -141,26 +141,27 @@ test('手机发送课表待办、编辑并确认，电脑查回；后台接单�
   await draft.fill(instruction);
   assert.equal(await button(page,'交给后台拟待办').count(), 0);
   await openSettings(page);
-  await page.getByRole('button',{name:/^后台服务/}).click();
+  await page.getByRole('button',{name:/^Agent 与记忆/}).click();
   await button(page,'后台委托').click();
   await button(page,'确认委托').click();
+  await button(page,'确认委托').waitFor({state:'hidden'});
   await page.locator('.shadow-job strong').filter({hasText:/已接单|正在核对|待确认/}).first().waitFor();
   await page.close();
   await button(pc,'返回首页').click();
   await openSettings(pc);
-  await pc.getByRole('button',{name:/^后台服务/}).click();
+  await pc.getByRole('button',{name:/^Agent 与记忆/}).click();
   await button(pc,'后台委托').click();
   const dialog = pc.getByRole('dialog',{name:'后台委托'});
   await dialog.getByText('待确认',{exact:true}).waitFor({timeout:deployed ? 130_000 : 12_000});
   await dialog.getByText('查看课表依据').click();
   await dialog.getByText(/09:00–10:00 验收排课/).waitFor();
-  await dialog.getByLabel('待办标题').fill('核对二层动线图');
+  await dialog.getByLabel('计划标题').fill('核对二层动线图');
   assert.equal(tasks().length,1);
   const backKeys = [];
   pc.on('request',req=>{if (new URL(req.url()).pathname.endsWith('/shadow/job-confirm')) backKeys.push(req.headers()['idempotency-key']);});
   await pc.route('**/shadow/job-confirm',async route=>{await route.fetch();await route.abort('failed');},{times:1});
   await button(dialog,'确认保存').click();
-  await button(dialog,'查看已保存待办').waitFor();
+  await button(dialog,'查看已保存计划').waitFor();
   assert.equal(backKeys.length,2);
   assert.ok(backKeys[0] && backKeys[0] === backKeys[1]);
   assert.equal(await dialog.getByRole('alert').count(),0);
@@ -173,7 +174,7 @@ test('手机发送课表待办、编辑并确认，电脑查回；后台接单�
   t.diagnostic(JSON.stringify({transport:new URL(origin).protocol, owner, firstTask:first.id, secondTask:jobs[0].taskId,
     slots:[attachments.schedule.slot,jobs[0].proposal.slot], rowCounts:[0,1,tasks().length],
     confirmedRuns:jobs[0].proposal.runs, browser:browser.version()}));
-  await button(dialog,'查看已保存待办').click();
+  await button(dialog,'查看已保存计划').click();
   assert.equal(await pc.getByLabel('计划内容').inputValue(),'核对二层动线图');
   assert.deepEqual(errors,[]);
 });

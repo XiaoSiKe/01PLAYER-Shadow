@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Button} from './kit';
 import {playerPath,request} from './api';
 
-const grants={sleep:'近期睡眠记录',wellbeing:'近期精力与恢复自评',training:'近七天训练',tasks:'今天和逾期的待办',voice:'我确认的短期语音观察'};
+const grants={sleep:'近期睡眠记录',wellbeing:'近期精力与恢复自评',training:'近七天训练',tasks:'今天和逾期的计划',voice:'我确认的短期语音观察'};
 export default function RhythmProfile({data,owner,run,busy}) {
   const [settings,setSettings]=useState(data.settings);
   const [sleepHours,setSleepHours]=useState(String(Math.floor(data.settings.sleepMinutes/60)));

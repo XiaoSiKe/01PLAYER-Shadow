@@ -31,3 +31,26 @@ test('原生入口拒绝非 HTTPS、凭据、路径、查询和片段', () => {
     assert.match(result.stderr, /PLAYER_APP_ORIGIN/);
   }
 });
+
+test('完整版本、原生营销版本与构建编号一致，非法日期或阶段会阻止构建', async () => {
+  const { default: release } = await import('../../shared/app-version.cjs');
+  const { readFileSync } = await import('node:fs');
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const cfg = JSON.parse(load().stdout);
+  assert.equal(cfg.extra.shadowVersion, release.version);
+  assert.equal(cfg.android.version, release.version);
+  assert.equal(cfg.version, release.core);
+  for (const file of ['../package.json','../package-lock.json','../../package-lock.json']) {
+    const manifest = JSON.parse(read(file));
+    assert.equal(manifest.version, release.version);
+    if (manifest.packages) assert.equal(manifest.packages[''].version, release.version);
+  }
+  const ios = read('../ios/app.xcodeproj/project.pbxproj');
+  for (const match of ios.matchAll(/MARKETING_VERSION = ([^;]+);/g)) assert.equal(match[1],release.core);
+  for (const match of ios.matchAll(/CURRENT_PROJECT_VERSION = ([^;]+);/g)) assert.equal(match[1],cfg.ios.buildNumber);
+  assert.match(read('../android/app/build.gradle'), new RegExp('versionCode ' + cfg.android.versionCode + '\\b'));
+  for (const phase of ['alpha','beta','rc']) assert.equal(release.parseVersion('2.0.0-'+phase+'.1+20280229.b').phase,phase);
+  assert.equal(release.parseVersion('2.0.0+20261205.a').phase,'release');
+  for (const invalid of ['1.0.0','01.0.0+20261205.a','1.0.0-better.1+20261205.a','1.0.0-rc.01+20261205.a','1.0.0+20260229.a'])
+    assert.throws(()=>release.parseVersion(invalid));
+});

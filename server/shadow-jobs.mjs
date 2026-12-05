@@ -23,7 +23,7 @@ function view(row) {
     voiceSource: row.voice_source && JSON.parse(row.voice_source),
     text: row.source_text, sourceAt: row.source_at, createdAt: row.created_at, updatedAt: row.updated_at,
     proposal: row.proposal ? JSON.parse(row.proposal) : null, taskId: row.task_id,
-    stage: row.stage, error: row.error,
+    stage: row.stage?.replaceAll('待办', '计划') ?? row.stage, error: row.error,
   };
 }
 
@@ -97,7 +97,7 @@ export function createShadowJobs({ db, key, accountRevision, plan, calendarRevis
         onProgress(stage) {
           check();
           const stages = { delegate_schedule: '委派日程查询', read_course_slots: '核对课程时段',
-            delegate_plan: '委派行动规划', propose_task: '拟定待办' };
+            delegate_plan: '委派行动规划', propose_task: '拟定计划' };
           if (Object.hasOwn(stages, stage))
             db.prepare('UPDATE shadow_jobs SET stage=?,updated_at=? WHERE id=?').run(stages[stage], now(), row.id);
         },
@@ -107,7 +107,7 @@ export function createShadowJobs({ db, key, accountRevision, plan, calendarRevis
         problem(409, '课表发生变化，请重新拟定建议。');
       db.prepare(`UPDATE shadow_jobs SET state=?,stage=?,proposal=?,checkpoint=NULL,error=NULL,
         version=version+1,updated_at=? WHERE id=?`).run(result.declined ? 'declined' : 'ready',
-        result.declined ? '未拟定待办' : '等待确认', JSON.stringify(result), now(), row.id);
+        result.declined ? '未拟定计划' : '等待确认', JSON.stringify(result), now(), row.id);
     } catch (error) {
       if (!closed && !controller.signal.aborted) {
         let revoked = false;
@@ -166,7 +166,7 @@ export function createShadowJobs({ db, key, accountRevision, plan, calendarRevis
       if (!confirmation || body.version !== confirmation.version ||
           (body.title !== undefined && body.title !== confirmation.title) ||
           (body.dueDate !== undefined && date(body.dueDate) !== confirmation.dueDate))
-        problem(409, '已在另一项操作中保存，请重新读取待办。');
+        problem(409, '已在另一项操作中保存，请重新读取计划。');
       return { id: row.id, version: row.version };
     }
     if (!Number.isSafeInteger(body.version) || body.version !== row.version)
@@ -192,7 +192,7 @@ export function createShadowJobs({ db, key, accountRevision, plan, calendarRevis
       db.prepare(`UPDATE shadow_jobs SET state='saved',task_id=?,proposal=?,stage='已保存',version=version+1,updated_at=? WHERE id=?`)
         .run(task.id, JSON.stringify(proposal), stamp, row.id);
     } else if (action === 'job-cancel') {
-      if (row.task_id) problem(409, '待办已经保存。');
+      if (row.task_id) problem(409, '计划已经保存。');
       db.prepare(`UPDATE shadow_jobs SET state='cancelled',stage='已取消',proposal=NULL,checkpoint=NULL,error=NULL,
         version=version+1,updated_at=? WHERE id=?`).run(stamp, row.id);
     } else if (action === 'job-correct' || action === 'job-retry') {

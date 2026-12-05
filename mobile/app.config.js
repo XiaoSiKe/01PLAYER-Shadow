@@ -1,3 +1,4 @@
+const release = require('../shared/app-version.cjs');
 const origin = new URL(process.env.PLAYER_APP_ORIGIN || 'https://shadow.01aiedu.com');
 if (
   origin.protocol !== 'https:' ||
@@ -14,12 +15,13 @@ module.exports = {
   name: '零一玩家',
   slug: 'lingyi-player',
   icon: './icon.png',
-  version: '1.0.0',
+  version: release.core,
   platforms: ['ios', 'android'],
   orientation: 'portrait',
   ios: {
     bundleIdentifier: 'com.lingyiplayer.mobile',
     supportsTablet: false,
+    buildNumber: '2',
     infoPlist: {
       NSCameraUsageDescription: '你选择拍照时，用相机为当前对话添加一张照片。',
       NSMicrophoneUsageDescription: '你开始语音输入时，用麦克风录入待校对的草稿。',
@@ -27,12 +29,15 @@ module.exports = {
       NSLocationWhenInUseUsageDescription: '跑步时使用本机定位记录距离和运动轨迹。',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         '仅在你开始跑步后持续记录运动，便于锁屏时保存轨迹，暂停或结束后停止采集。',
-      UIBackgroundModes: ['location'],
+      UIBackgroundModes: ['location','fetch'],
+      BGTaskSchedulerPermittedIdentifiers: ['com.lingyiplayer.mobile.daily-report'],
     },
   },
   android: {
     package: 'com.lingyiplayer.mobile',
     allowBackup: false,
+    versionCode: 2,
+    version: release.version,
     permissions: ['android.permission.RECORD_AUDIO'],
     blockedPermissions: [
       'android.permission.SYSTEM_ALERT_WINDOW',
@@ -54,5 +59,5 @@ module.exports = {
     'expo-sqlite',
     './plugins/withUsbRunner',
   ],
-  extra: { playerOrigin: origin.origin },
+  extra: { playerOrigin: origin.origin, shadowVersion: release.version },
 };

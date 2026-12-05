@@ -14,6 +14,7 @@ const day = '2026-11-30';
 const text = '帮我整理待办：明天有空再买纸；明天必须交报告；整理资料。';
 
 test('分清原话中的轻重和日期，保留不确定项及逐字出处', async () => {
+  assert.deepEqual(taskIntake(text.replace('待办','计划'), day), taskIntake(text, day));
   assert.equal(taskIntake('翻一下踏勘笔记，帮我选一件事，加到今天待办。', day), null);
   const spoken = taskIntake('明早先交稿，顺手取快递，周五前准备答辩', day);
   assert.deepEqual(spoken.items.map(i => [i.priority, i.dueDate]), [[0,'2026-12-01'],[1,null],[1,'2026-12-04']]);

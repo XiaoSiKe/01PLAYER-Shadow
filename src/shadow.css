@@ -59,7 +59,10 @@
 .shadow-form .shadow-send {
   color: var(--paper);
   background: var(--ink);
+  box-shadow: var(--white-button-shadow);
 }
+.shadow-form .shadow-send:not(:disabled):active { box-shadow: var(--white-button-pressed-shadow); }
+.shadow-form .shadow-send:disabled { box-shadow: none; }
 .shadow-send svg { transform: rotate(-90deg); }
 .shadow-disclosure:empty { display: none; }
 .shadow-form .shadow-input-button:active:not(:disabled) { opacity: .7; }
@@ -358,7 +361,10 @@
 .provider-buttons .primary-action {
   background: var(--ink);
   color: var(--paper);
+  box-shadow: var(--white-button-shadow);
 }
+.provider-buttons .primary-action:not(:disabled):active { box-shadow: var(--white-button-pressed-shadow); }
+.provider-buttons .primary-action:disabled { box-shadow: none; }
 .provider-test {
   margin-top: 18px;
   border-top: 1px solid var(--line);
@@ -785,7 +791,7 @@ dialog.shadow-history-drawer {
     overflow: auto;
     margin-top: auto;
     margin-inline: -6px;
-    padding: 4px 6px 6px;
+    padding: 4px 6px 17px;
   }
   .shadow-composer .shadow-disclosure {
     font-size: 12px;
@@ -864,9 +870,6 @@ dialog.shadow-history-drawer {
   .shadow-chat-bar .chat-header-actions { width: max-content; }
   .shadow-chat-bar .top-settings { width: var(--control-h-lg); height: var(--control-h-lg); color: var(--ink); }
   .shadow-chat-bar .history-toggle { color: var(--ink); }
-  .app[data-hand='left'] .history-manage { align-self: flex-start; }
-  .app[data-hand='left'] .history-footer:has(.history-settings) { flex-direction: row-reverse; }
-  .app[data-hand='left'] .history-settings { margin-inline: 0 auto; }
 }
 .app[data-page='chat'] main {
   flex: 1;
@@ -913,6 +916,16 @@ dialog.shadow-history-drawer {
   border-radius: 17px 17px 4px 17px;
 }
 .shadow-chat-body .shadow-pending { margin-block: 18px 6px; }
+.shadow-model-notice {
+  display:grid; margin-block:8px 16px; padding:2px 12px;
+  border:1px solid var(--line); border-radius:var(--radius-md); background:var(--fill);
+}
+.shadow-model-notice > button {
+  min-height:44px; padding:4px 0; text-align:start;
+  color:var(--ink); font-size:var(--fs-subhead); line-height:1.5;
+}
+.shadow-model-notice > button + button { border-block-start:1px solid var(--line); }
+.shadow-model-notice > button:focus-visible { outline-offset:-2px; }
 .shadow-chat-body .shadow-composer {
   flex: none;
   max-height: 60%;

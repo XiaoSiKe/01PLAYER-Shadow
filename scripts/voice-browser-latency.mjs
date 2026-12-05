@@ -69,7 +69,7 @@ try {
       transcript: document.querySelector('.shadow-compose textarea').value,
     }));
     if (process.env.PLAYER_ASR_TEST_CORRECTION === '1') {
-      const suggestion = page.getByRole('button', {name:/^将「.+」改为「.*待办」$/});
+      const suggestion = page.getByRole('button', {name:/^将「.+」改为「.*计划」$/});
       result.correction = await suggestion.count() ? await suggestion.innerText() : null;
       if (result.correction) {
         await suggestion.click();

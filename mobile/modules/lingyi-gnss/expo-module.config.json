@@ -5,12 +5,17 @@
   ],
   "android": {
     "modules": [
-      "com.lingyiplayer.gnss.RunGnssModule"
+      "com.lingyiplayer.gnss.RunGnssModule",
+      "com.lingyiplayer.gnss.ShadowDeliveryModule"
     ]
   },
   "apple": {
     "modules": [
-      "RunProcessModule"
+      "RunProcessModule",
+      "ShadowDeliveryModule"
+    ],
+    "appDelegateSubscribers": [
+      "ShadowRefreshSubscriber"
     ]
   }
 }

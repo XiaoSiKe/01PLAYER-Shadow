@@ -321,7 +321,7 @@ function planTonight(db, owner, settings, timezone, selected, stamp, wakeChoice)
     const counts = taskSummary(db, owner, cycleDay, timezone, 0);
     const pending = counts.todayCount + counts.overdueCount;
     moreTime ||= pending >= 3;
-    reasons.push({ kind: 'tasks', text: cycleDay + ' 到期的待办剩 ' + counts.todayCount + ' 项，另有 ' + counts.overdueCount + ' 项更早到期。' +
+    reasons.push({ kind: 'tasks', text: cycleDay + ' 到期的计划剩 ' + counts.todayCount + ' 项，另有 ' + counts.overdueCount + ' 项更早到期。' +
       (pending >= 3 ? '可以先选出起床后再做的事。' : '') });
   }
   if (settings.grants.voice) {

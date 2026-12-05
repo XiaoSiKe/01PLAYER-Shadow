@@ -43,7 +43,7 @@
 
 ## 借鉴 Today 和 Muse
 
-结合个人分身和软硬件的语境，此处采用 Today 个人 AI 助理与 Meta Muse 的公开产品作为设计参照。同名产品存在，文档只引用公开可核对的产品行为。Today 展示了目标、偏好与健康记录如何在一次具体决定中相遇；Shadow 把首次预设收敛到启用当前能力所需的两项。Muse 公开说明了逐个连接应用、查看执行结果和编辑记忆的做法；Shadow 把这些控制落实到分项授权、语音来源和设备回执。两款产品的内部数据库结构及首次启动必填字段未经证实。[Today 产品介绍](https://todayai.cn/) · [Muse 官方说明](https://about.fb.com/news/2026/11/muse-now-available-in-the-uk-muse-does-the-work-you-stay-in-control/)
+结合个人分身和软硬件的语境，此处采用 Today 与 Meta Muse 的公开产品作为设计参照。同名产品存在，文档只引用公开可核对的产品行为。Today 展示了目标、偏好与健康记录如何在一次具体决定中相遇；Shadow 把首次预设收敛到启用当前能力所需的两项。Muse 公开说明了逐个连接应用、查看执行结果和编辑记忆的做法；Shadow 把这些控制落实到分项授权、语音来源和设备回执。两款产品的内部数据库结构及首次启动必填字段未经证实。[Today 产品介绍](https://todayai.cn/) · [Muse 官方说明](https://about.fb.com/news/2026/11/muse-now-available-in-the-uk-muse-does-the-work-you-stay-in-control/)
 
 ## 接下一盏实物灯时用什么
 

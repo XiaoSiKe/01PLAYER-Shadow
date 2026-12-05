@@ -8,6 +8,15 @@ export function waitForSession(page, state) {
   return page.waitForFunction(expected => document.querySelector('.app')?.dataset.sessionState === expected, state);
 }
 
+export async function openNewPlan(page) {
+  if (await page.locator('.app').getAttribute('data-page') === 'tasks') {
+    await page.getByRole('banner').getByRole('button',{name:'添加计划',exact:true}).click();
+    await page.getByRole('group',{name:'添加内容'}).getByRole('button',{name:'新建计划',exact:true}).click();
+  } else {
+    await page.getByRole('button',{name:'新建计划',exact:true}).click();
+  }
+}
+
 // Mobile no longer advertises the overview. Exercise its retained legacy route
 // directly for record/check-in regressions; desktop still uses the visible entry.
 export async function openOverview(page) {

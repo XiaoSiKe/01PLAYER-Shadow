@@ -5,6 +5,8 @@ import { FundsLedger } from './LivingFunds';
 import { Button } from './kit';
 import { Icon } from './icons';
 import { pageModuleFor } from './page-modules';
+import { requiresLogin } from './navigation';
+import { inspirationGroups } from './inspiration';
 // The composer and provider forms share the settings controls.
 import './shadow-settings.css';
 
@@ -31,28 +33,44 @@ function DeferredPage({ pageModule, props }) {
   </div>;
 }
 
-const prompts = [
-  ['calendar', '今天先做什么？'],
-  ['flag', '我的主线，下一步可以做什么？'],
-  ['book', '帮我找找知识库里的相关笔记。'],
-  ['branch', '回看我最近做过的决定。'],
-];
+function Inspiration({ askShadow }) {
+  const [category, setCategory] = useState('推荐');
+  const visible = category === '推荐'
+    ? inspirationGroups.map(group => ({ ...group, prompts:group.prompts.slice(0, group.recommendedCount) }))
+    : inspirationGroups.filter(group => group.title === category);
+  return <>
+    <nav className="page-tabs" aria-label="灵感分类">
+      {['推荐', ...inspirationGroups.map(group => group.title)].map(title =>
+        <button key={title} type="button" aria-pressed={category === title} onClick={() => setCategory(title)}>{title}</button>
+      )}
+    </nav>
+    <section className="inspiration-groups" aria-label="对话灵感">
+      {visible.map(({ title, icon, prompts }) => <section key={title} aria-label={title}>
+        <h2 className="hub-title"><Icon name={icon} size={18}/>{title}</h2>
+        <div className="module-list inspiration-list">
+          {prompts.map(prompt => <button key={prompt} type="button" className="module-link"
+            onClick={() => askShadow({ prompt, send:true })}>
+            <span className="module-name">{prompt}</span>
+          </button>)}
+        </div>
+      </section>)}
+    </section>
+  </>;
+}
 
 export function Pages(props) {
   const { page, s, go, open, login, applyFunds, askShadow } = props;
+  if (requiresLogin(page) && !props.session) return <div className="page-body">
+    {props.sessionCheck === 'checking' ? <p role="status">正在确认登录状态…</p> :
+      <Button onClick={login}>登录后继续</Button>}
+  </div>;
   if (page === 'today' || page === 'overview' || page === 'chat') return <Home {...props} />;
   const screen = pageModuleFor(page);
   const deferred = screen && <DeferredPage pageModule={screen} props={props} />;
   if (screen?.ownsHeading) return deferred;
   return <div className="page-body">
-    {page === 'inspiration' ? <section className="module-list inspiration-list" aria-label="对话灵感">
-      {prompts.map(([icon, prompt]) => <button key={prompt} type="button" className="module-link"
-        onClick={() => askShadow({ prompt })}>
-        <span className="module-icon"><Icon name={icon} /></span>
-        <span className="module-copy"><strong className="module-name">{prompt}</strong></span>
-        <Icon name="chevron" size={16} />
-      </button>)}
-    </section> : page === 'growth' ? (props.mobile ? <LifeOverview s={s} /> : <ModuleDirectory go={go} />) : page === 'ledger'
+    {page === 'inspiration' ? <Inspiration askShadow={askShadow}/>
+      : page === 'growth' ? (props.mobile ? <LifeOverview s={s} /> : <ModuleDirectory go={go} />) : page === 'ledger'
       ? <FundsLedger key={s.player?.id || 'guest'} state={s} open={open} login={login} applyFunds={applyFunds} openingLedger={props.openingLedger} />
       : deferred}
   </div>;

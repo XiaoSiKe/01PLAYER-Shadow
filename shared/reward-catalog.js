@@ -18,7 +18,7 @@ const metrics = {
   ],
   goals: ['成长', 'flag', '建立 {n} 条自己的主线。'],
   finishedGoals: ['成长', 'trophy', '将 {n} 条主线标记为已完成。'],
-  goalTasks: ['成长', 'flag', '完成 {n} 项已关联主线的待办。'],
+  goalTasks: ['成长', 'flag', '完成 {n} 项已关联主线的计划。'],
   reflections: ['思考', 'write', '在 {n} 个不同日期留下每日思考。'],
   fullDays: [
     '思考',
@@ -113,7 +113,7 @@ const firstConditions = {
   workoutDays: '留下第一场训练记录。',
   annotatedExcerpts: '第一次在摘录旁写下自己的批注。',
   tripModes: '记一次出行，留下交通方式。',
-  goalTasks: '完成第一项关联到主线的待办。',
+  goalTasks: '完成第一项关联到主线的计划。',
   decisionsWithOptions: '为一个决定列出至少两个选项，再记下选择。',
   fullDays: '在同一天确认计划并完成回顾。',
   reviewedDecisions: '为一个决定写下选择和后来的结果。',
@@ -645,7 +645,7 @@ const tiers = [
       'goalTasks',
       35,
       '长长的楼梯',
-      '把三十五项主线待办排开，是一段走过的路。',
+      '把三十五项主线计划排开，是一段走过的路。',
     ],
     [
       'decision-almanac',

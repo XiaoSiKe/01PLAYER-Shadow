@@ -43,6 +43,10 @@ export async function shadowProvider(t) {
         const result = output.length ? JSON.parse(output.at(-1).content || output.at(-1).output) : null;
         text = result?.sources?.[0]?.excerpt || '未核验到公开来源。';
       }
+    } else if (names.includes('capture_plan') && prompt === '我跟小周约好了明天下午三点碰头看展') {
+      call = ['capture_plan',{activity:'碰头看展',title:'与小周看展',day:'明天',times:['下午三点'],decided:true}];
+    } else if (!names.length && prompt === '我明天下午四点要跟设计同事把新版首页里面每个按钮的对齐和字号都仔细检查一下') {
+      text = '与设计同事检查新版首页按钮对齐和字号';
     } else if (prompt === '用一句话说明光的折射' || prompt === '我的飞书参考资料需要查找') text = '普通回答。';
     else if (names.includes('prepare_task_list')) {
       if (!output.length) call = ['prepare_task_list', {items:[
@@ -69,7 +73,7 @@ export async function shadowProvider(t) {
     } else if (msgs.findLast(m => m.role === 'user')?.content === '查找本聊天中的约定') {
       if (!output.length) call = ['search_history', { query: '分组暗号' }];
       else text = JSON.parse(output.at(-1).content || output.at(-1).output).map(turn => turn.prompt).join('、');
-    } else if (!b.tools?.length || b.tools.every(t => ['search_history', 'load_skill', 'web_search'].includes(t.name ?? t.function?.name))) text = 'OK';
+    } else if (!b.tools?.length || b.tools.every(t => ['search_history', 'load_skill', 'web_search','capture_plan'].includes(t.name ?? t.function?.name))) text = 'OK';
     else if (
       b.tools.some((x) => (x.name || x.function?.name) === 'read_sample')
     ) {

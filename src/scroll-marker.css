@@ -1,0 +1,27 @@
+html.compact-scroll,
+.compact-scroll :is(dialog, .mobile-player-summary, .shadow-log, .shadow-composer, .history-scroll,
+  .page-feedback, .agenda-stream, .agenda-day-sheet, .plan-menu-body, .choice-list,
+  .voice-copy, .ops-changes, .rhythm-form blockquote, .feishu-document pre) {
+  scrollbar-width: none;
+}
+/* Older WebKit uses a separate scrollbar for each axis. */
+.compact-scroll::-webkit-scrollbar:vertical,
+.compact-scroll :not(input, textarea, select)::-webkit-scrollbar:vertical { width: 0; }
+
+.shadow-scroll-marker {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 22px;
+  border-radius: 2px;
+  z-index: 6;
+  background: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease-out;
+}
+.shadow-scroll-marker[data-visible] { opacity: .42; transition-duration: 70ms; }
+@media (prefers-reduced-motion: reduce) {
+  .shadow-scroll-marker, .shadow-scroll-marker[data-visible] { transition: none; }
+}

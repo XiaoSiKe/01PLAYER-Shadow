@@ -1,5 +1,5 @@
 export const recommendedSkills = [
-  { id: 'shadow-daily-planning', name: '今日行动规划', brief:'排出今天的行动顺序', description: '结合课表、待办和可用时间，排出今天的行动顺序。' },
+  { id: 'shadow-daily-planning', name: '今日行动规划', brief:'排出今天的行动顺序', description: '结合课表、计划和可用时间，排出今天的行动顺序。' },
   { id: 'shadow-reading-review', name: '专注阅读复盘', brief:'梳理阅读收获和疑问', description: '把一场专注阅读整理成可复述的理解、待核对的问题和下一步。' },
   { id: 'shadow-weekly-review', name: '每周行动回顾', brief:'回顾本周，安排下周', description: '结合已完成的行动与主线进展，归纳本周结果和下周安排。' },
 ];

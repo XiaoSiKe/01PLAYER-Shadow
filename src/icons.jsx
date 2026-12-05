@@ -5,13 +5,18 @@ const paths = {
   download: 'M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4',
   invite: 'M15 19v-1c0-3-2-4.5-6-4.5S3 15 3 18v1 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0 M19 8v6 M16 11h6',
   logout: 'M10 4H5v16h5 M10 12h11 M17 8l4 4-4 4',
-  'vital-sleep': 'M19.8 15.2a8 8 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z',
-  'vital-mood': 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 14.5q4 5 8 0 M8.6 9.4h.2 M15.2 9.4h.2',
-  'vital-heart': 'M2.5 12h4l2-4 3.5 9 3.2-12 2.1 7h4.2',
-  'vital-steps': 'M8.5 3c2 .4 2.8 3.3 2.1 6.1-.5 2.2-1.6 3.5-3.1 3.2-2.2-.5-2.8-3-2.3-5.3C5.8 4.5 6.8 2.7 8.5 3Z M6.3 15.3l3.2.7 M16.2 7c1.7-.3 2.9 1.7 3.2 4.1.3 2.7-.4 4.8-2.3 5.1-1.5.2-2.6-1.7-3-4.2-.4-2.6.4-4.7 2.1-5Z M15.9 19.7l3.2-.5',
+  'vital-sleep': 'M18.8 15.6A7.8 7.8 0 0 1 8.4 5.2a7.8 7.8 0 1 0 10.4 10.4Z M17.5 3.5v4 M15.5 5.5h4',
+  'vital-mood': 'M20.25 12a8.25 8.25 0 1 1-16.5 0 8.25 8.25 0 0 1 16.5 0 M8.2 9.5v.8 M15.8 9.5v.8 M8.4 14.2a4.2 4.2 0 0 0 7.2 0',
+  'vital-heart': 'M12 20.2 4.5 13a5.1 5.1 0 0 1 7.5-6.9 5.1 5.1 0 0 1 7.5 6.9L12 20.2Z M6.7 11.5h2.6l1.4-2.2 2.2 5.1 1.5-2.9h2.9',
+  'vital-steps': 'M8.2 3.5c1.6.3 2.1 2.2 1.7 4.1l-.8 3.1-4.2-1 .7-3.1c.5-2 1.1-3.4 2.6-3.1Z M4.5 12.3l4.1 1-.5 2-4.1-1 .5-2Z M16.7 8.3c1.5-.3 2.3 1.1 2.7 3.1l.7 3.1-4.2 1-.7-3.1c-.5-1.9-.1-3.8 1.5-4.1Z M16.4 18.1l4.1-1 .5 2-4.1 1-.5-2Z',
+  'personal-focus': 'M9.3 3h5.4 M12 3v2.5 M17.7 6.7l1.5-1.5 M19.5 13.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0 M12 9.5v4.3l2.6 1.5',
+  'personal-mainline': 'M5 20.5V4 M5 4c4-2.5 8 2.5 14 0v9c-6 2.5-10-2.5-14 0 M5 20.5h5',
+  'personal-life': 'M12 20.5v-8 M12 15.5C6.8 15.5 4 12.9 4 7c5.2 0 8 2.6 8 8.5Z M12 12.5C12 7.2 14.8 4 20 4c0 5.3-2.8 8.5-8 8.5Z',
+  'personal-connections': 'M9.5 14.5l5-5 M9.5 7.5l2-2a5 5 0 0 1 7.1 7.1l-2 2 M14.5 16.5l-2 2a5 5 0 0 1-7.1-7.1l2-2',
   award: 'M16.5 8a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0 M8.5 12l-2 9 5.5-3 5.5 3-2-9',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15.5 15.5 22 22',
   history: 'M3 5h18M3 12h13M3 19h8',
+  'new-chat': 'M7 3.5h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H9l-5.5 3v-4.8A4 4 0 0 1 3 14.5v-7a4 4 0 0 1 4-4Z M12 7.5v7 M8.5 11h7',
   today: 'M3 10.5 12 3l9 7.5 M5.5 9v11h5v-6h3v6h5V9',
   workout: 'M3 10v4m3-7v10m3-12v14m0-7h6m0-7v14m3-12v10m3-7v4',
   growth: 'M4 20h16 M6 16v-4 M12 16V8 M18 16V4',
@@ -36,6 +41,7 @@ const paths = {
   'compose-send': 'M4.5 4.75 20 12 4.5 19.25 7.5 12 4.5 4.75Z M7.5 12H15',
   microphone: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5.5 11v1a6.5 6.5 0 0 0 13 0v-1 M12 18.5V22 M8.5 22h7',
   'shadow-voice': 'M5 11.5v.6a7 7 0 0 0 14 0v-.6M12 19.1v2.4M8.5 21.5h7',
+  'daily-report-settings': 'M7 20H5a2 2 0 0 1-2-2V3h14v4 M6 7h6 M6 11h2',
   'manage-list': 'M8 7h12M8 17h12 M3 7h.5M3 17h.5',
   pin: 'm14 3 7 7-2.8.7-3.7 4.9.3 2.8-3-1.4-4.8-4.8-1.4-3 2.8.3 4.9-3.7z M9.5 14.5 3 21',
   trash: 'M4 6h16 M9 6V3.5h6V6 M6.5 6l.8 14h9.4l.8-14 M10 9.5v7 M14 9.5v7',
@@ -64,6 +70,7 @@ export function Icon({ name, size = 20 }) {
     <use href={import.meta.env.BASE_URL + 'brand/calendar-41.svg#day-one'}/>
   </svg>;
   const voice = name === 'shadow-voice';
+  const personal = name.startsWith('personal-') || name.startsWith('vital-');
   return (
     <svg
       aria-hidden="true"
@@ -72,12 +79,13 @@ export function Icon({ name, size = 20 }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={voice ? 1.7 : 1.65}
+      strokeWidth={voice ? 1.7 : personal ? 1.8 : 1.65}
       strokeLinecap="round"
       strokeLinejoin="round"
     >
       {voice && <path fill="currentColor" stroke="none" d="M8 6.6A3.8 3.8 0 0 1 11.8 2.8h4.6l-3.1 3h2.5v6.3a3.9 3.9 0 0 1-7.8 0z" />}
       <path d={paths[name] || paths.book} />
+      {name === 'daily-report-settings' && <path d={paths.gear} transform="translate(6.9 6.95) scale(.76)" strokeWidth={2.15} />}
     </svg>
   );
 }

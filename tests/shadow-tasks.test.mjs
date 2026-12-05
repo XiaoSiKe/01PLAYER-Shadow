@@ -8,6 +8,7 @@ import { domainAction } from '../server/domains.mjs';
 import { adjacentDay, localDay } from '../server/domain-common.mjs';
 import { acceptProposal, dismissProposal, shadowTurn } from '../server/shadow.mjs';
 import { shadowTools, taskRow } from '../server/shadow-tools.mjs';
+import { interpretPlanTool } from '../server/shadow-plan-dialogue.mjs';
 
 function player(t) {
   const db = openStore(':memory:');
@@ -52,6 +53,120 @@ test('直接命令按指令中的日期新建待办，复合表达和改期请�
   assert.equal(explicitTaskWrite('改到明天', 'model'), false);
   assert.equal(explicitTaskWrite('不要把打印图纸加到今天待办', 'model'), false);
   assert.equal(parseTaskCommand('如果把打印图纸加到今天待办呢'), null);
+});
+
+test('个人安排直接生成真实计划回执，只有明确钟点才排入小时视图', async t => {
+  const { db, send, task, zone } = player(t);
+  const today = localDay(Date.now(),zone);
+  for (const text of ['帮我把明晚七点半开会加到计划里','明天晚上七点半开会，帮我记一下','创建一个日程：明晚七点半开会']) {
+    const intent = parseTaskCommand(text);
+    assert.deepEqual([intent.title,intent.plannedTime,taskDueDate(intent,today)],['会议','19:30',adjacentDay(today,1)]);
+  }
+  for (const [text,title,time] of [
+    ['我晚上七点半有个会','会议','19:30'],
+    ['我今天下午有个会','下午 会议',null],
+    ['今天有一个会，今天晚上七点半','会议','19:30'],
+    ['我今天下午三点十五分要和同事开会','和同事开会','15:15'],
+    ['我今天要把方案发给小林','把方案发给小林',null],
+  ]) {
+    const opts = {conversationId:randomUUID(),scopes:[]};
+    const key = randomUUID();
+    assert.equal(explicitTaskWrite(text,'model'),true);
+    const turn = await send(0,text,opts,key);
+    assert.deepEqual(await send(0,text,opts,key),turn);
+    const saved = task(turn.attachments.task.id);
+    assert.deepEqual([saved.title,saved.dueDate,saved.plannedTime],[title,today,time]);
+    assert.equal(turn.attachments.taskReceiptOnly,true);
+    if (time === '19:30') {
+      const repeated = await send(turn.seq,'我今天七点半有一个会啊，让你帮我弄到计划里', opts);
+      assert.equal(repeated.attachments.alreadyPlanned,true);
+      assert.equal(repeated.attachments.task.id,saved.id);
+    }
+  }
+  for (const text of ['我今天要做什么？','今天下午有没有会','我今天下午可能有个会','他说我下午有个会','如果今天有会就早点走','我今天下午不开会','我昨晚七点半有个会','我今天要是有空就写方案']) {
+    assert.equal(explicitTaskWrite(text,'model'),false,text);
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tasks').get().n,5);
+  const identity = await send(0,'你是谁？',{conversationId:randomUUID(),scopes:[]});
+  assert.match(identity.answer,/数字分身/);
+  assert.match(identity.answer,/如影随形的主角式 AI/);
+  assert.match(identity.answer,/你就是我，我就是你/);
+});
+
+test('口语按行动和对象生成标题，原话、时间和手工标题保留', async t => {
+  const {send,save,task} = player(t);
+  for (const [text,title,clock] of [
+    ['呃，我今天呃晚上八点半要开个会','会议','20:30'],
+    ['明天下午三点跟小林开个会，主要讨论项目预算','与小林讨论项目预算','15:00'],
+    ['明晚八点半和设计组开个会讨论一下首页方案','和设计组讨论首页方案','20:30'],
+    ['我明天下午三点要开个产品评审会','产品评审会','15:00'],
+    ['明天下午三点把三份客户资料整理一下','整理三份客户资料','15:00'],
+    ['我今天早上九点要给导师打个电话确认选题','致电导师确认选题','09:00'],
+    ['帮我建个计划，开个会','会议',null],
+  ]) {
+    const turn = await send(0,text,{conversationId:randomUUID(),scopes:[]});
+    assert.equal(turn.prompt,text);
+    const saved = task(turn.attachments.task.id);
+    assert.deepEqual([saved.title,saved.plannedTime],[title,clock]);
+    assert.equal(turn.attachments.task.title,title);
+  }
+  assert.equal(task(save('task.save',{title:'开个会'}).id).title,'开个会');
+  for (const text of ['呃，我今天呃晚上八点半不开会','呃，我今天晚上八点半要开个会吗？'])
+    assert.equal(explicitTaskWrite(text,'model'),false);
+});
+
+test('模型可重组当前原话生成标题，确认选项沿用标题，未提及的目的地和票种不进入计划', async () => {
+  const text = '呃，明天我要去深圳，然后帮我订个票';
+  let result;
+  const tool = interpretPlanTool(text,'2026-12-05',value=>{result=value;});
+  const input = {activity:'订个票',day:'明天',times:[],decided:true};
+  const call = {signal:AbortSignal.timeout(3000)};
+  await tool.execute({...input,title:'预订去深圳的票'},call);
+  assert.equal(result.question.title,'预订去深圳的票');
+  assert.equal(result.question.options[0].title,result.question.title);
+  assert.match(result.question.prompt,/预订去深圳的票/);
+  await tool.execute({...input,title:'预订上海机票'},call);
+  assert.equal(result.question.title,'订票');
+  await assert.rejects(tool.execute({...input,activity:'深圳出差',title:'预订去深圳的票'},call),/逐字/);
+});
+
+test('早晚、日期和冲突在当前对话中澄清，明确选择与回执同事务写入', async t => {
+  const {send,db,task,zone} = player(t);
+  const opts = {conversationId:randomUUID(),scopes:[]};
+  const question = await send(0,'明天七点开会',opts);
+  assert.deepEqual(question.attachments.planQuestion.options.map(o=>o.label),['07:00','19:00']);
+  assert.equal(question.attachments.task,undefined);
+  const reply = {...opts,planReplyTo:question.seq};
+  const key = randomUUID();
+  const saved = await send(question.seq,'晚上',reply,key);
+  assert.deepEqual(await send(question.seq,'晚上',reply,key),saved);
+  assert.equal(task(saved.attachments.task.id).plannedTime,'19:00');
+  await assert.rejects(send(saved.seq,'早上',reply),{status:409});
+  const alternatives = await send(saved.seq,'明天或后天去还书',opts);
+  const second = await send(alternatives.seq,'第二个',{...opts,planReplyTo:alternatives.seq});
+  assert.equal(second.attachments.task.dueDate,adjacentDay(localDay(Date.now(),zone),2));
+  const conflict = await send(second.seq,'明天晚上七点去健身',{...opts,scopes:['agenda']});
+  assert.equal(conflict.attachments.task,undefined);
+  assert.equal(conflict.attachments.planQuestion.conflict,true);
+  const different = await send(conflict.seq,'晚上八点吧',{...opts,scopes:['agenda'],planReplyTo:conflict.seq});
+  assert.equal(different.attachments.task.plannedTime,'20:00');
+  assert.equal(different.attachments.task.dueDate,saved.attachments.task.dueDate);
+  const another = await send(different.seq,'明天七点有个会',opts);
+  const cancelled = await send(another.seq,'先不安排',{...opts,planReplyTo:another.seq});
+  assert.equal(cancelled.attachments.task,undefined);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tasks').get().n,3);
+});
+
+test('只有星期时先选具体日期，语音补日期保留原来的钟点', async t => {
+  const {send,db} = player(t);
+  const opts = {conversationId:randomUUID(),scopes:[]};
+  const asked = await send(0,'周三下午三点开会',opts);
+  const dates = asked.attachments.planQuestion.options;
+  assert.equal(dates.length,2);
+  assert.ok(dates.every(plan=>plan.plannedTime==='15:00'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM tasks').get().n,0);
+  const selected = await send(asked.seq,dates[1].dueDate,{...opts,planReplyTo:asked.seq});
+  assert.deepEqual([selected.attachments.task.dueDate,selected.attachments.task.plannedTime],[dates[1].dueDate,'15:00']);
 });
 
 test('新会话直接新建须核对已显示的日期与时区，语境变化时先确认', async t => {

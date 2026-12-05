@@ -23,7 +23,7 @@ export const names = {
   active: '进行中',
   paused: '已暂停',
   done: '已完成',
-  open: '待办',
+  open: '未完成',
   readingStatus: '在读',
   finished: '已读完',
   walk: '散步',
@@ -65,18 +65,6 @@ const list = (k, l, rows, needed = false) => {
     value: needed && options.length === 1 ? options[0][0] : '',
   });
 };
-export function taskAssociationFields(d, task) {
-  return [
-    ['goal', '所属主线', d.goals], ['course', '关联课程', d.courses], ['practice', '关联练习', d.practices],
-  ].map(([kind, label, rows]) => {
-    const key = kind + 'Id';
-    const current = task[key];
-    const field = list(key, label, rows);
-    if (current && !field.options.some(([id]) => id === current))
-      field.options.push([current, task[kind + 'Title'] || current]);
-    return field;
-  }).concat(f('projectId', '社区项目编号', 'text', { maxLength: 160 }));
-}
 const select = (k, l, values, value) =>
   f(k, l, 'select', { options: pairs(values), required: true, value });
 const note = (k, l) => f(k, l, 'textarea');
@@ -89,7 +77,6 @@ const draftActions = new Set([
   'journal',
   'goal',
   'decision',
-  'course',
   'book',
   'reading',
   'excerpt',

@@ -31,7 +31,43 @@
 .shadow-pending-fields { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
 .shadow-pending-fields strong { color: var(--ink); font-size: 16px; line-height: 1.45; }
 .shadow-pending-fields small { color: var(--muted); font-size: 12px; }
+.shadow-plan-question { display:grid; gap:8px; padding:12px; margin-block:8px; border:1px solid var(--line); border-radius:var(--radius-md); }
+.shadow-plan-question small { display:flex; align-items:center; gap:6px; color:var(--secondary); }
+.shadow-plan-choices { display:flex; flex-wrap:wrap; gap:8px; }
+.shadow-plan-question button { min-height:44px; padding:0 12px; border-radius:var(--radius-md); background:var(--fill); }
 .shadow-processing-turn .text-action { flex: none; align-self: center; }
+
+.shadow-plan-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 10px 8px 10px 14px;
+}
+.shadow-plan-card > .shadow-plan-heading { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
+.shadow-plan-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  color: var(--secondary);
+  font-size: var(--fs-footnote);
+  font-weight: var(--fw-regular);
+  line-height: 1.4;
+}
+.shadow-plan-heading .shadow-plan-label, .shadow-plan-heading time { font: inherit; white-space: nowrap; }
+.shadow-plan-heading time { font-variant-numeric: tabular-nums; }
+.shadow-plan-card > strong { grid-area: 2 / 1; min-width: 0; color: var(--ink); font-size: 16px; line-height: 1.4; }
+.shadow-plan-marker { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; }
+.shadow-plan-marker > span { grid-area: 1 / 1; }
+.shadow-plan-working { display: grid; place-items: center; }
+.shadow-plan-card .shadow-plan-check { width: 18px; height: 18px; }
+.shadow-plan-check svg { stroke-width: 2.6; }
+.shadow-plan-card[data-state='creating'] .shadow-plan-check,
+.shadow-plan-card[data-state='saved'] .shadow-plan-working { opacity: 0; }
+.shadow-plan-card[data-state='saved'] .shadow-status-mark { animation: none; }
+.shadow-plan-card > button { grid-area: 1 / 2 / 3 / 3; align-self: end; min-height: 44px; padding-block-start: 14px; }
 
 .shadow-receipt-check {
   display: inline-grid;
@@ -60,8 +96,13 @@
 @media (prefers-reduced-motion: no-preference) {
   .shadow-status-mark { animation: shadow-mark-lift 1.4s ease-in-out infinite; }
   .shadow-submission .shadow-pending { animation: shadow-send-in 180ms ease-out both; }
-  .shadow-log article[data-live-receipt] .shadow-committed { animation: shadow-receipt-in 260ms ease-out; }
-  .shadow-log article[data-live-receipt] .shadow-receipt-check { animation: shadow-check-in 340ms ease-out; }
+  .shadow-log article[data-live-receipt] .shadow-committed:not(.shadow-plan-card) { animation: shadow-receipt-in 260ms ease-out; }
+  .shadow-log article[data-live-receipt] .shadow-receipt-check:not(.shadow-plan-check) { animation: shadow-check-in 340ms ease-out; }
+  .shadow-plan-marker > span { transition: opacity var(--dur-fast) var(--ease-link), transform var(--dur-base) var(--ease-link); }
+  .shadow-plan-card[data-state='creating'] .shadow-plan-check { transform: scale(.9); }
+  .shadow-plan-card[data-state='saved'] .shadow-plan-working { transform: scale(.94); }
+  .shadow-plan-check svg { clip-path: inset(0); transition: clip-path var(--dur-base) var(--ease-link); }
+  .shadow-plan-card[data-state='creating'] .shadow-plan-check svg { clip-path: inset(0 100% 0 0); }
 }
 @keyframes shadow-mark-lift {
   0%, 85%, 100% { transform: none; opacity: .7; }

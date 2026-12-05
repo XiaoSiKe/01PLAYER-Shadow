@@ -24,7 +24,7 @@ export function ProfileVitals({ readings, go }) {
         event.preventDefault();
         go(route, {originId:route + '-link'});
       }} id={route + '-link'}>
-        <Icon name={route} size={22} /><span>{label}</span>
+        <Icon name={route} size={24} /><span>{label}</span>
         <strong><Reading metric={key} value={latest?.value} /></strong>
       </a>;
     })}

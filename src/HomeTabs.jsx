@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './icons';
+import { Button } from './OfficialUi';
+import DailyReport, { ReportPreferences } from './DailyReport';
 import HomeTasks from './HomeTasks';
 import HomeSchedule from './TodaySignals';
 import { PinnedFocus } from './Focus';
@@ -51,25 +53,38 @@ function useHomeTaskPreview(summary, mobile, changeTaskStatus) {
   };
 }
 
-export default function HomeTabs({ summary: snapshot, focus, mobile, schedule, readState, retry, open, go, login, changeTaskStatus, signedIn }) {
+export default function HomeTabs({ summary: snapshot, focus, mobile, schedule, readState, retry, open, go, login, changeTaskStatus, signedIn, player, report, write, reload, askShadow, initialReport }) {
+  const [preferences, setPreferences] = useState(false);
+  const plan = !initialReport;
   const { summary, changeTaskStatus: complete, error } = useHomeTaskPreview(snapshot, mobile, changeTaskStatus);
   const overdueCount = (summary?.overdueCount || 0) + (summary?.scheduled?.overdue || 0);
   const hasSchedule = signedIn && Boolean(schedule.courses.length || schedule.events.length);
-  return <section className="home-tabs" aria-label="计划">
+  return <section className="home-tabs" aria-label={plan ? "计划" : "日报"}>
     <div className="home-tabs-bar">
-      <button type="button" className="icon-button home-tabs-add" aria-label="新建计划" title="新建计划"
-        onClick={() => signedIn ? open('task', { dueDate: schedule.today }) : login()}><Icon name="plus" size={20}/></button>
-      {signedIn && overdueCount > 0 && <button type="button" className="home-task-overdue text-button"
+      {plan ? <button type="button" className="icon-button home-tabs-add" aria-label="新建计划" title="新建计划"
+        onClick={() => signedIn ? open('task', { dueDate: schedule.today }) : login()}><Icon name="plus" size={20}/></button> : <button type="button" className="icon-button home-tabs-add" aria-label="日报设置" disabled={signedIn && !player.id}
+        onClick={() => signedIn ? setPreferences(true) : login()}><Icon name="daily-report-settings" size={20}/></button>}
+      {plan && signedIn && overdueCount > 0 && <button type="button" className="home-task-overdue text-button"
         id="home-task-overdue" onClick={() => go('tasks', { taskGroup: 'overdue', originId: 'home-task-overdue' })}>
         今天逾期 {overdueCount} 件 <Icon name="chevron" size={14}/></button>}
-      <h2><button type="button" id="home-plan-heading" onClick={() => go('tasks', {originId:'home-plan-heading'})}>计划</button></h2>
+      <div className="segmented home-feed-selector" role="group" aria-label="首页内容">
+        <button type="button" aria-pressed={plan} onClick={() => go('today',{replace:true})}>计划</button>
+        <button type="button" aria-pressed={!plan} onClick={() => go('today',{report:true,replace:true})}>日报</button>
+      </div>
     </div>
+    {preferences && player.id && <ReportPreferences player={player} write={write} reload={reload} close={() => setPreferences(false)} />}
     <div className="home-panel">
-      {signedIn && <PinnedFocus focus={focus} go={go} />}
-      {hasSchedule && <HomeSchedule schedule={schedule} open={open} go={go} changeTaskStatus={changeTaskStatus}/>}
-      <HomeTasks summary={summary} readState={readState} retry={retry} open={open} changeTaskStatus={complete}
-        mobile={mobile} error={error}/>
-      {!mobile && <div className="home-panel-links">
+      {readState === 'guest' ? (
+        <Button kind="primary wide" className="home-feed-login" onClick={login}>
+          <span>登录「Shadow」，<strong>让一切，从此刻发生！</strong></span>
+        </Button>
+      ) : plan ? <>
+        {signedIn && <PinnedFocus focus={focus} go={go} />}
+        {hasSchedule && <HomeSchedule schedule={schedule} open={open} go={go} changeTaskStatus={changeTaskStatus}/>}
+        <HomeTasks summary={summary} readState={readState} retry={retry} open={open} changeTaskStatus={complete}
+          mobile={mobile} error={error}/>
+      </> : <DailyReport today={schedule.today} report={report} askShadow={askShadow} go={go} readState={readState} retry={retry} />}
+      {plan && !mobile && <div className="home-panel-links">
         <button type="button" className="text-button subtle" onClick={() => go('overview')}>今日概览 <Icon name="chevron" size={14}/></button>
       </div>}
     </div>

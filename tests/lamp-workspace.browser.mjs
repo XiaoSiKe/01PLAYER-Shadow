@@ -66,7 +66,7 @@ test('玩家在浏览器设置作息、确认短期语音观察并预演虚拟�
   }
 
   await open(page, 'lamp');
-  await button(page, '登录后使用作息与台灯').click();
+  await page.getByRole('dialog',{name:'登录「零一玩家 Shadow」'}).waitFor();
   await button(page, '还没有零一账号，先注册').click();
   const signup = page.getByRole('dialog', { name: '注册「零一玩家」' });
   await signup.getByLabel('玩家昵称').fill('台灯验收');
@@ -169,7 +169,7 @@ test('玩家在浏览器设置作息、确认短期语音观察并预演虚拟�
   for (const width of [360,390]) {
     await page.setViewportSize({ width, height: 740 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '作息页溢出 ' + width + ' px');
-    for (const control of [button(plan, '预演收尾灯光'), button(lamp, '发送场景'), button(page, '数据连接与导出')]) {
+    for (const control of [button(plan, '预演收尾灯光'), button(lamp, '发送场景'), button(page, '个人数据与导出')]) {
       const box = await control.boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, '窄屏按钮超出边缘');
     }
@@ -177,7 +177,7 @@ test('玩家在浏览器设置作息、确认短期语音观察并预演虚拟�
   await capturePhone(plan, '作息安排-360.png');
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  await button(page, '数据连接与导出').click();
+  await button(page, '个人数据与导出').click();
   await summary(page, '飞书知识库').click();
   await page.getByText(/等待管理员配置/).waitFor();
   assert.equal(await button(page, '前往飞书授权').count(), 0);

@@ -1,3 +1,4 @@
+import { deliveryCommand } from './delivery';
 import { providerPage } from '../shared/provider-route';
 import { averagePace, formatPace } from '../shared/run-pace';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,6 +12,11 @@ import { command, lastOwner, restoreForeground, usbPreview } from './recorder';
 
 const origin = usbPreview ? 'http://127.0.0.1:4186' : Constants.expoConfig.extra.playerOrigin;
 const address = origin + '/player/';
+const publicInfoLinks = new Set([
+  'https://club.01aiedu.com/',
+  'https://github.com/XiaoSiKe/01PLAYER-Shadow/issues',
+  'https://semver.org/lang/zh-CN/',
+]);
 function trusted(url) {
   try {
     const u = new URL(url);
@@ -157,6 +163,8 @@ function Shell() {
     [attempt, setAttempt] = useState(0);
   const permitted = `window.top===window && location.origin===${JSON.stringify(origin)} && (location.pathname==='/player/'||location.pathname==='/player/index.html')`;
   const hello = `if (${permitted}) {
+    window.__shadowDelivery = ${JSON.stringify(Platform.OS)};
+    window.__shadowVersion = ${JSON.stringify(Constants.expoConfig.extra.shadowVersion)};
     window.__lingyiRunToken = ${JSON.stringify(token)};
     window.__lingyiOpenProvider = provider => window.ReactNativeWebView.postMessage(
       JSON.stringify({ kind: 'lingyi-provider-browser', provider, token: ${JSON.stringify(token)} })
@@ -206,16 +214,17 @@ function Shell() {
       return;
     }
     if (
-      request.kind !== 'lingyi-run-v1' ||
+      !['lingyi-run-v1','shadow-delivery'].includes(request.kind) ||
       typeof request.id !== 'string' ||
       request.id.length > 80
     )
       return;
     const reply = { id: request.id };
     try {
-      reply.value = await command(request.action, request.owner, request.extra);
+      reply.value = request.kind === 'shadow-delivery' ? await deliveryCommand(request, origin) :
+        await command(request.action, request.owner, request.extra);
     } catch (e) {
-      reply.error = e.message || '跑步操作未完成，请重试。';
+      reply.error = e.message || '本机操作未完成，请重试。';
     }
     const js = `if (${permitted} && window.__lingyiRunToken===${JSON.stringify(token)}) {
       window.dispatchEvent(new CustomEvent('lingyi-run-reply',{detail:${JSON.stringify(reply)}}));
@@ -265,7 +274,10 @@ function Shell() {
       onNavigationStateChange={(nav) => {
         blocked.current = !trusted(nav.url);
       }}
-      onOpenWindow={() => {}}
+      onOpenWindow={({nativeEvent: {targetUrl}}) => {
+        if (!blocked.current && publicInfoLinks.has(targetUrl))
+          Linking.openURL(targetUrl).catch(() => Alert.alert('请在系统浏览器打开', targetUrl));
+      }}
       javaScriptCanOpenWindowsAutomatically={false}
       allowFileAccess={false}
       allowUniversalAccessFromFileURLs={false}
