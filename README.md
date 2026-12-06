@@ -66,7 +66,7 @@ DSH 负责模型与工具循环，Shadow 管理玩家身份、资料授权、业
 | `server/` · `shared/` | 服务端业务、数据库迁移与跨端规则 |
 | `community/` | 账号与界面兼容副本，[来源与校验](community/SOURCE.json) |
 | `mobile/` | 原生容器、定位与离线采集 |
-| `设计/` · `deploy/` · `验收数据/` | 现行规格、接入部署与必要验收依据 |
+| `设计/` · `deploy/` | 产品与硬件规格、接入和部署说明 |
 | `scripts/` · `tests/` · `examples/` | 维护工具、回归测试与接入示例 |
 
 [节律台灯](deploy/台灯硬件联调与验收.md) · [零一互联与 WHOOP](deploy/零一互联.md) · [飞书知识库](deploy/飞书知识库接入.md) · [飞书任务与企微](deploy/飞书任务与企微提醒.md) · [空间设计教练](deploy/空间设计教练接入.md) · [上游维护](deploy/上游版本与社区维护.md) · [来源治理](deploy/来源治理契约.md)
@@ -96,7 +96,7 @@ npm run build
 npm run test:mobile
 ```
 
-浏览器回归使用本机 Chrome/Chromium，可用 `CHROME_PATH` 指定；安装 Playwright WebKit 后用 `PLAYER_WEBKIT=1` 复验。测试使用隔离账号与数据目录。实体手机、台灯样机和真实外部服务按对应环境单独验收。[当前进展](PROGRESS.md) · [验收记录](验收数据/验收记录.md)
+浏览器回归使用本机 Chrome/Chromium，可用 `CHROME_PATH` 指定；安装 Playwright WebKit 后用 `PLAYER_WEBKIT=1` 复验。测试使用隔离账号与数据目录。实体手机、台灯样机和真实外部服务按对应环境单独验收。
 
 ## 许可
 
