@@ -28,7 +28,13 @@ export function reconcileOrdinaryPlayers(website,shadow) {
       continue;
     }
     ids.set(u.id,u);for(const n of names(u))logins.set(n,u.id);
-    additions.push(u);
+    // Website staff privileges can also be carried by the identity field on a
+    // role=player account. Never import that site-specific grant or staff history.
+    const {id,email,loginName,password,name,role,createdAt,accountRevision,status,university,bio,avatar}=u;
+    const user={id,email,password,name,role};
+    for (const [key,value] of Object.entries({loginName,createdAt,accountRevision,status,university,bio,avatar}))
+      if (value!==undefined) user[key]=value;
+    additions.push(user);
   }
   if(website.users.some(u=>shadowRetired.has(u.id))) throw Error('官网身份与 Shadow 注销记录冲突。');
   return {next:{...website,users:[...website.users,...additions]},added:additions.length};

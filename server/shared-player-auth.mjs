@@ -21,7 +21,7 @@ export function sharedPlayerAuth(env,key) {
       if (version!==fingerprint) {
         const doc=JSON.parse(readFileSync(file));
         if (doc.version!==1 || doc.instanceId!==env.SHADOW_ACCOUNT_INSTANCE) throw Error();
-        users=new Map(doc.users.filter(u=>u.id!=='admin').map(u=>[u.id,{...u,role:'player'}]));
+        users=new Map(doc.users.filter(u=>u.id!=='admin').map(u=>[u.id,{...u,role:'player',identity:'player'}]));
         logins=new Map([...users.values()].map(u=>[u.loginName||u.email,u]));
         sessions=new Map(doc.sessions.map(s=>[s.token,s]));
         fingerprint=version;
@@ -54,6 +54,7 @@ export function sharedPlayerAuth(env,key) {
     if (route.startsWith('account/avatar?')) return Buffer.from(await r.arrayBuffer());
     const data=await r.json();
     if (data.user && (data.user.role!=='player' || data.user.id==='admin')) problem(403,'此登录入口仅用于普通玩家。');
+    if (data.user) data.user.identity='player';
     if (route!=='login' && route!=='register') return {data};
     const canonical=/^lingyi_session=([a-f0-9]{64});/.exec(r.headers.getSetCookie()[0]||'')?.[1];
     if (!canonical) problem(503,'账号服务未返回玩家会话。');
