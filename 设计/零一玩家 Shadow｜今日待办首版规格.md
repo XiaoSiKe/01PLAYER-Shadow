@@ -78,4 +78,4 @@
 - 权限：退出、切号、撤权、模型失败或子运行取消后不误写，另一账号无法读回任务和回执。
 - 体验：无模型可用，窄屏、键盘、焦点、触控区、深浅主题及 reduced-motion 可操作；实体手机结果单独记录。
 
-[业务回归](../tests/shadow-tasks.test.mjs) · [清单回归](../tests/task-pages.test.mjs) · [跨端与故障旅程](../tests/task-workspace.browser.mjs) · [当前验证状态](../PROGRESS.md)
+[业务回归](../tests/shadow-tasks.test.mjs) · [清单回归](../tests/task-pages.test.mjs) · [跨端与故障旅程](../tests/task-workspace.browser.mjs)
