@@ -1,3 +1,4 @@
+import { sharedPlayerAuth } from './shared-player-auth.mjs';
 import { readReport } from './daily-report.mjs';
 import { reportDelivery } from './report-delivery.mjs';
 import { exportTurnImages, readTurnImage, removeTurnImage } from './shadow-media.mjs';
@@ -220,7 +221,9 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
     if (existsSync(p.database) && (!existsSync(p.identity) || !existsSync(join(p.dir, 'keys.bin'))))
       throw Error('玩家库已有数据，身份文件或密钥缺失，请从对应备份恢复。');
     const setup = bootstrap(p, env);
+    key = loadKey(p.dir);
     community = createCommunityApi({
+      sharedPlayers: sharedPlayerAuth(env,key),
       dataFile: p.identity,
       demo: p.demo,
       secure: env.PLAYER_HTTPS === '1',
@@ -231,7 +234,6 @@ export function createSuite({ env = process.env, transport, whoopFetch, courseFe
       ...setup,
     });
     backupBeforeUpgrade(p);
-    key = loadKey(p.dir);
     db = openStore(p.database, { instanceId: community.instanceId, demo: p.demo });
     verifyConnectionKey(db, key, { sample: true });
     whoop = createWhoop({ db, key, env, demo: p.demo, transport: whoopFetch, accountRevision: community.activeAccountRevision });

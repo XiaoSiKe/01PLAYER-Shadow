@@ -40,13 +40,14 @@ function newPassword(value) {
 }
 
 export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE || resolve('.local/community.json'), demo = false, secure = false, adminEmail = process.env.COMMUNITY_ADMIN_EMAIL, adminPassword = process.env.COMMUNITY_ADMIN_PASSWORD, eventsFile = process.env.COMMUNITY_EVENTS_FILE, publicRoot = resolve('public'),
-  staffSecret = process.env.COMMUNITY_STAFF_BRIDGE_SECRET, passwordQueue = runPasswordWork } = {}) {
+  sharedPlayers, staffSecret = process.env.COMMUNITY_STAFF_BRIDGE_SECRET, passwordQueue = runPasswordWork } = {}) {
   const imageDirectory = resolve(dirname(dataFile), 'project-media');
   let state, usersById, usersByEmail, usersByLogin, sessionsByToken;
   if (existsSync(dataFile)) {
     state = JSON.parse(readFileSync(dataFile, 'utf8'));
     if (state.demo !== demo) throw Error('示例数据与正式数据必须使用不同的 COMMUNITY_DATA_FILE。');
     checkRegistrationIdentity(state);
+    if (state.sharedOrdinary && state.sharedOrdinary!==sharedPlayers?.instanceId) throw Error('普通账号已由官网管理，请恢复共用账号配置。');
   } else {
     if (existsSync(registrationFile(dataFile))) throw Error('报名库已有数据，缺少社区身份文件，请恢复配套备份。');
     if (!demo && (!adminEmail || !adminPassword || adminPassword.length < 12)) throw Error('正式运行需设置管理员邮箱与至少 12 位密码。');
@@ -77,7 +78,7 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
     renameSync(`${dataFile}.tmp`, dataFile);
     useState(next);
   }
-  const initial = { ...state, instanceId: state.instanceId || randomUUID() };
+  const initial = { ...state, ...(sharedPlayers && {sharedOrdinary:sharedPlayers.instanceId}), instanceId: state.instanceId || randomUUID() };
   if (eventsFile) {
     const catalog = JSON.parse(readFileSync(eventsFile, 'utf8'));
     initial.events = importCatalog(catalog, state.events, demo);
@@ -95,10 +96,14 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
   const eventRoutes = createEventRoutes({ staffSecret, secure, publicRoot, imageDirectory, registrations, admitEnrollment, checkExpectedAccount });
   function identity(req) {
     const token = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('lingyi_session='))?.slice(15);
+    if (sharedPlayers && token?.startsWith('p1.')) {
+      const user=sharedPlayers.resolve(token);
+      return {user:user && usersById.get(user.id)?.role==='player' ? user : null, sharedToken:token};
+    }
     const tokenHash = token && hash(token);
     const session = sessionsByToken.get(tokenHash);
     const user = session && session.expires > Date.now() && usersById.get(session.userId);
-    return { tokenHash, user: user && accountStatus(user) === 'active' ? user : null };
+    return { tokenHash, user: user && (!sharedPlayers || user.role==='admin') && accountStatus(user) === 'active' ? user : null };
   }
   const authLimits = createAuthLimiter();
   const cookie = (token = '') => `lingyi_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${token ? 604800 : 0}${secure ? '; Secure' : ''}`;
@@ -116,6 +121,20 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
       fail(400, registering ? '请填写有效邮箱。' : '请填写登录账号或邮箱。');
     const password = registering ? newPassword(body.password) : text(body.password, '密码', 128);
     let newAccount, countRegistration;
+    if (sharedPlayers && (registering || usersByLogin.get(login)?.role!=='admin')) {
+      if (registering && usersByEmail.get(login)?.role==='admin') fail(409,'账号不可用。');
+      if (!registering && !sharedPlayers.login(login)) {
+        authLimits.checkLogin(address,login);authLimits.finishLogin(address,login,false);
+      }
+      const {data,user,wrapped}=await sharedPlayers.call(route,body,(req.headers.cookie || '').split(';').map(value=>value.trim()).find(value=>value.startsWith('lingyi_session=p1.'))?.slice(15),address);
+      const prior=usersById.get(user.id), byEmail=usersByEmail.get(user.email);
+      if ((prior && (prior.role!=='player' || prior.email!==user.email)) || (byEmail && byEmail.id!==user.id) ||
+          state.deletedUserIds?.includes(user.id)) fail(409,'账号绑定冲突，请联系站点管理员。');
+      // Keep an ID reference for local business records and portable profile backups.
+      const stub={...user,avatar:undefined,createdAt:prior?.createdAt??new Date().toISOString(),password:'!externally-managed'};
+      persist({...state,users:[...state.users.filter(u=>u.id!==user.id),stub]});
+      return {data,setCookie:cookie(wrapped)};
+    }
     if (registering) {
       const email = login;
       if (usersByEmail.has(email)) fail(409, '此邮箱已注册，请登录。');
@@ -223,6 +242,27 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
         traffic.record(body);
         return send({ ok: true });
       }
+      if (sharedPlayers && route.startsWith('staff/users') && mutating)
+        fail(403,'共用普通账号由官网管理。');
+      if (sharedPlayers && ['account/password','account/profile','account/avatar','logout'].includes(route)) {
+        const {user,sharedToken}=identity(req);
+        if (sharedToken && (user || route==='logout')) {
+          if (mutating) checkExpectedAccount(req,user);
+          if (route==='logout' && mutating) {
+            if (user) await sharedPlayers.call(route,{},sharedToken,clientAddress(req,secure));
+            res.setHeader('Set-Cookie',cookie());return send({ok:true});
+          }
+          if (!mutating && route==='account/avatar') {
+            const data=await sharedPlayers.call('account/avatar?v='+encodeURIComponent(requestUrl.searchParams.get('v')||''),null,sharedToken,clientAddress(req,secure));
+            res.setHeader('Content-Type','image/jpeg');return res.end(data);
+          }
+          if (mutating && ['account/profile','account/password'].includes(route)) {
+            const result=await sharedPlayers.call(route,body,sharedToken,clientAddress(req,secure));
+            if(route==='account/password') res.setHeader('Set-Cookie',cookie());
+            return send(result.data);
+          }
+        }
+      }
       if (mutating && (route === 'login' || route === 'register' || route === 'account/password')) {
         const result = route === 'account/password' ? await changePassword(req, body) : await signIn(route, req, body);
         res.setHeader('Set-Cookie', result.setCookie);
@@ -246,6 +286,7 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
       };
       if (req.method === 'GET') {
         if (route === 'health') {
+          sharedPlayers?.check();
           try {
             accessSync(dataFile, constants.R_OK);
             accessSync(dirname(dataFile), constants.W_OK);
@@ -426,9 +467,10 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
       if (!error.status) console.error('[community]', error);
     }
   }
+  const localRevision=createAccountRevisionReader(dataFile);
   return Object.assign(api, {
     instanceId: state.instanceId,
-    activeAccountRevision: createAccountRevisionReader(dataFile),
+    activeAccountRevision: id=>sharedPlayers && usersById.get(id)?.role!=='admin' ? sharedPlayers.revision(id) : localRevision(id),
     close: () => { registrations.close(); traffic.close(); },
     resolveUser: req => publicUser(identity(req).user),
     canLinkProject: (id, user) => {
