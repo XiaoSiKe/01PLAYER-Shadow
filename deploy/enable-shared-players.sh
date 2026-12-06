@@ -25,8 +25,11 @@ for svc in 01player-community 01player-cms 01player-shadow; do systemctl is-acti
 ! ss -lntH | awk '{print $4}' | grep -q ':41961$' || { echo 'validation port occupied'; exit 1; }
 website_id=$("$node" -e "process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1])).instanceId)" "$data/community/community.json")
 [[ $website_id =~ ^[a-fA-F0-9-]{36}$ ]]
-reconcile=("$node" "$shadow/deploy/import-ordinary-players.mjs")
-"${reconcile[@]}" "$data/community/community.json" "$player/community.json"
+reconcile() {
+  "$node" "$shadow/deploy/import-ordinary-players.mjs" "$@" |
+    python3 -c 'import json,sys; r=json.load(sys.stdin); assert type(r.get("added")) is int and r["added"]>=0; print(r["added"])'
+}
+reconcile "$data/community/community.json" "$player/community.json" >/dev/null
 stage=$(mktemp -d /var/backups/01player-cutover.XXXXXXXX)
 verify=$(mktemp -d "$stage/check.XXXXXXXX")
 # DB snapshot includes media. Require space for the snapshot and its isolated restoration.
@@ -64,11 +67,13 @@ python3 -B "$snapshot" restore "$stage/website" "$verify/website"
 archive=$(runuser -u 01player-shadow -- env PLAYER_DATA_DIR="$player" "$node" "$shadow/server/maintenance.mjs" backup)
 "$node" "$shadow/server/maintenance.mjs" restore "$archive" "$verify/shadow"
 "$node" "$shadow/server/maintenance.mjs" check "$verify/shadow/player.sqlite" > "$stage/restore-check.json"
-"${reconcile[@]}" "$verify/website/community/community.json" "$verify/shadow/community.json" --apply
-"${reconcile[@]}" "$verify/website/community/community.json" "$verify/shadow/community.json"
+expected_added=$(reconcile "$verify/website/community/community.json" "$verify/shadow/community.json" --apply)
+[[ $(reconcile "$verify/website/community/community.json" "$verify/shadow/community.json") == 0 ]]
 echo "Verified backup: $stage and $archive"
 changed=1
-"${reconcile[@]}" "$data/community/community.json" "$player/community.json" --apply
+[[ $(reconcile "$data/community/community.json" "$player/community.json" --apply) == "$expected_added" ]]
+[[ $(reconcile "$data/community/community.json" "$player/community.json") == 0 ]]
+echo "Verified ordinary accounts imported: $expected_added"
 install -d -o 01player-runtime -g 01player-shadow -m 2750 "$projection"
 install -d -m 0755 "$(dirname "$sconf")" "$(dirname "$wconf")" "$(dirname "$testport")"
 printf '[Service]\nReadWritePaths=%s\nEnvironment=COMMUNITY_PLAYER_INDEX=%s/players.json\nExecStopPost=-/usr/bin/rm -f %s/players.json\n' "$projection" "$projection" "$projection" > "$wconf"

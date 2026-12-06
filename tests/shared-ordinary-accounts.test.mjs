@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {mkdtempSync,readFileSync,writeFileSync,renameSync,rmSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,dirname} from 'node:path';
+import {symlinkSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createCommunityApi} from '../community/server/community-api.mjs';
 import {createSuite} from '../server/api.mjs';
 import {reconcileOrdinaryPlayers} from '../deploy/import-ordinary-players.mjs';
@@ -70,4 +72,17 @@ test('导入普通玩家保留原 ID 并拒绝冲突，已注销的官网管理�
  assert.deepEqual(result.next.users,[player]);assert.deepEqual(result.next.events,web.events);assert.deepEqual(result.next.deletedUserIds,['admin']);
  assert.equal(reconcileOrdinaryPlayers(result.next,shadow).added,0);
  assert.throws(()=>reconcileOrdinaryPlayers({...web,deletedUserIds:['ordinary']},shadow),/冲突/);
+});
+
+
+test('经 current 软链接启动导入工具也必须实际写入并返回可核验数量', t=>{
+ const dir=mkdtempSync(join(tmpdir(),'ordinary-cli-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ symlinkSync(dirname(fileURLToPath(new URL('../deploy/import-ordinary-players.mjs',import.meta.url))),join(dir,'current'),'dir');
+ const site=join(dir,'website.json'),source=join(dir,'shadow.json');
+ const account={id:'test-player',role:'player',name:'普通玩家',email:'ordinary@example.test',password:'fixture'};
+ writeFileSync(site,JSON.stringify({instanceId:'site',demo:false,users:[]}));
+ writeFileSync(source,JSON.stringify({instanceId:'shadow',demo:false,users:[account]}));
+ const run=(...args)=>JSON.parse(execFileSync(process.execPath,[join(dir,'current/import-ordinary-players.mjs'),site,source,...args],{encoding:'utf8'}));
+ assert.equal(run().added,1);assert.equal(run('--apply').added,1);
+ assert.deepEqual(JSON.parse(readFileSync(site)).users,[account]);assert.equal(run().added,0);
 });
