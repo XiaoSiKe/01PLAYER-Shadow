@@ -17,7 +17,7 @@ testport=/run/systemd/system/01player-shadow.service.d/99-private-cutover-port.c
 portenv=/run/01player-shared-cutover-port.env
 exec 8>/var/lib/01player-release/deploy.lock; flock -n 8
 exec 9>/run/lock/01player-shadow-release.lock; flock -n 9
-[[ $(basename "$(readlink -f "$web")") == "$2" && $(cat "$shadow/REVISION") == "$3" ]]
+[[ $(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["commit"])' "$web/release.json") == "$2" && $(cat "$shadow/REVISION") == "$3" ]]
 [[ -r "$web/server/player-login-index.mjs" && -r "$snapshot" && -r "$player/community.json" ]]
 for path in "$wconf" "$sconf" "$gate" "$testport" "$portenv" "$projection"; do [[ ! -e $path && ! -L $path ]] || { echo "already present: $path"; exit 1; }; done
 for svc in 01player-community 01player-cms 01player-shadow; do systemctl is-active --quiet "$svc"; done
