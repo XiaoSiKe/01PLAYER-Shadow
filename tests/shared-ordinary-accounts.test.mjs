@@ -63,7 +63,7 @@ test('普通账号跨站登录同一 ID，改密撤销两站会话，两站管�
 
 test('导入普通玩家保留原 ID 并拒绝冲突，已注销的官网管理员不会被导回',()=>{
  const web={demo:false,instanceId:'w',deletedUserIds:['admin'],users:[],events:['website data']};
- const player={id:'ordinary',email:'user@example.test',password:'fixture',role:'player'};
+ const player={id:'ordinary',name:'共用玩家',email:'user@example.test',password:'fixture',role:'player'};
  const shadow={demo:false,instanceId:'s',users:[{id:'admin',email:'local-admin@example.test',role:'admin'},player]};
  shadow.users[1]={...player,identity:'head',accountHistory:['local grant']};
  const result=reconcileOrdinaryPlayers(web,shadow);
