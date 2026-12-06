@@ -1,7 +1,6 @@
 // Run against a restored website snapshot first; --apply only against a stopped writer.
-import {readFileSync,writeFileSync,renameSync,lstatSync,chownSync,chmodSync,rmSync} from 'node:fs';
+import {existsSync,realpathSync,readFileSync,writeFileSync,renameSync,lstatSync,chownSync,chmodSync,rmSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 export function reconcileOrdinaryPlayers(website,shadow) {
@@ -40,7 +39,7 @@ export function reconcileOrdinaryPlayers(website,shadow) {
   return {next:{...website,users:[...website.users,...additions]},added:additions.length};
 }
 
-if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
+if(process.argv[1] && existsSync(process.argv[1]) && import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href) {
   const [web,shadow,flag]=process.argv.slice(2);
   if(!web || !shadow || (flag && flag!=='--apply')) throw Error('参数：官网身份文件 Shadow身份文件 [--apply]');
   const info=lstatSync(web);if(!info.isFile() || !lstatSync(shadow).isFile())throw Error('需要普通文件。');
