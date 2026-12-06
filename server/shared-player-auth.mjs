@@ -62,5 +62,5 @@ export function sharedPlayerAuth(env,key) {
     if (!user || user.id!==data.user?.id) problem(503,'玩家身份尚未同步，请重试登录。');
     return {data,wrapped,user};
   }
-  return {call,resolve,login(value){index();return logins.get(value);},revision(id){index();return users.get(id)?.accountRevision;}};
+  return {instanceId:env.SHADOW_ACCOUNT_INSTANCE,check:index,call,resolve,login(value){index();return logins.get(value);},revision(id){index();return users.get(id)?.accountRevision;}};
 }

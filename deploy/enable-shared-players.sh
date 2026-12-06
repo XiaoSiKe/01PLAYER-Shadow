@@ -14,11 +14,12 @@ projection=/var/lib/01player-ordinary-index
 wconf=/etc/systemd/system/01player-community.service.d/70-shared-players.conf
 sconf=/etc/systemd/system/01player-shadow.service.d/70-shared-players.conf
 testport=/run/systemd/system/01player-shadow.service.d/99-private-cutover-port.conf
+portenv=/run/01player-shared-cutover-port.env
 exec 8>/var/lib/01player-release/deploy.lock; flock -n 8
 exec 9>/run/lock/01player-shadow-release.lock; flock -n 9
 [[ $(basename "$(readlink -f "$web")") == "$2" && $(cat "$shadow/REVISION") == "$3" ]]
 [[ -r "$web/server/player-login-index.mjs" && -r "$snapshot" && -r "$player/community.json" ]]
-for path in "$wconf" "$sconf" "$gate" "$testport" "$projection"; do [[ ! -e $path && ! -L $path ]] || { echo "already present: $path"; exit 1; }; done
+for path in "$wconf" "$sconf" "$gate" "$testport" "$portenv" "$projection"; do [[ ! -e $path && ! -L $path ]] || { echo "already present: $path"; exit 1; }; done
 for svc in 01player-community 01player-cms 01player-shadow; do systemctl is-active --quiet "$svc"; done
 [[ $(cat /etc/01player-runtime/community-upstream.inc) == 'proxy_pass http://127.0.0.1:4173;' ]]
 ! ss -lntH | awk '{print $4}' | grep -q ':41961$' || { echo 'validation port occupied'; exit 1; }
@@ -43,7 +44,8 @@ cleanup() {
       cp -p "$stage/website.identity.original" "$data/community/.identity.rollback" && mv -f "$data/community/.identity.rollback" "$data/community/community.json" || exit 1
       cp -p "$stage/shadow.identity.original" "$player/.identity.rollback" && mv -f "$player/.identity.rollback" "$player/community.json" || exit 1
     fi
-    rm -f "$testport" "$sconf" "$wconf"
+    rm -f "$testport" "$portenv" "$sconf" "$wconf"
+    if [[ -d $projection ]]; then rm -f "$projection/players.json"; rmdir "$projection"; fi
     systemctl daemon-reload && systemctl start 01player-community 01player-cms 01player-shadow || exit 1
     for port in 4173 4186; do curl -fsS --retry 12 --retry-connrefused --max-time 3 "http://127.0.0.1:$port/api/community/health" >/dev/null || exit 1; done
     rm -f "$gate"; echo 'Rolled back before reopening public access.' >&2
@@ -71,16 +73,17 @@ install -d -o 01player-runtime -g 01player-shadow -m 2750 "$projection"
 install -d -m 0755 "$(dirname "$sconf")" "$(dirname "$wconf")" "$(dirname "$testport")"
 printf '[Service]\nReadWritePaths=%s\nEnvironment=COMMUNITY_PLAYER_INDEX=%s/players.json\nExecStopPost=-/usr/bin/rm -f %s/players.json\n' "$projection" "$projection" "$projection" > "$wconf"
 printf '[Service]\nEnvironment=SHADOW_ACCOUNT_ORIGIN=http://127.0.0.1:4173 SHADOW_PLAYER_INDEX=%s/players.json SHADOW_ACCOUNT_INSTANCE=%s\n' "$projection" "$website_id" > "$sconf"
-printf '[Service]\nEnvironment=PORT=41961\n' > "$testport"
+printf 'PORT=41961\nHOST=127.0.0.1\n' > "$portenv"
+printf '[Service]\nEnvironmentFile=%s\n' "$portenv" > "$testport"
 systemctl daemon-reload; systemctl start 01player-community 01player-cms
 for attempt in {1..20}; do [[ -f $projection/players.json ]] && break; sleep 1; done
 runuser -u 01player-shadow -- test -r "$projection/players.json"
 systemctl start 01player-shadow
 for port in 4173 41961; do curl -fsS --retry 15 --retry-connrefused --max-time 3 "http://127.0.0.1:$port/api/community/health" >/dev/null; done
 [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:41961/api/player/v1/state) == 401 ]]
-# Only synthetic proof is written to the isolated rehearsal. Public data is still unchanged here.
+# The candidate ran only on the private validation port until this boundary.
 systemctl stop 01player-shadow
-rm -f "$testport"; systemctl daemon-reload
+rm -f "$testport" "$portenv"; systemctl daemon-reload
 publication=1
 systemctl start 01player-shadow
 curl -fsS --retry 15 --retry-connrefused --max-time 3 http://127.0.0.1:4186/api/community/health >/dev/null

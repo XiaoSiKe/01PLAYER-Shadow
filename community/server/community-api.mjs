@@ -47,7 +47,7 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
     state = JSON.parse(readFileSync(dataFile, 'utf8'));
     if (state.demo !== demo) throw Error('示例数据与正式数据必须使用不同的 COMMUNITY_DATA_FILE。');
     checkRegistrationIdentity(state);
-    if (state.sharedOrdinary && !sharedPlayers) throw Error('普通账号已由官网管理，请恢复共用账号配置。');
+    if (state.sharedOrdinary && state.sharedOrdinary!==sharedPlayers?.instanceId) throw Error('普通账号已由官网管理，请恢复共用账号配置。');
   } else {
     if (existsSync(registrationFile(dataFile))) throw Error('报名库已有数据，缺少社区身份文件，请恢复配套备份。');
     if (!demo && (!adminEmail || !adminPassword || adminPassword.length < 12)) throw Error('正式运行需设置管理员邮箱与至少 12 位密码。');
@@ -78,7 +78,7 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
     renameSync(`${dataFile}.tmp`, dataFile);
     useState(next);
   }
-  const initial = { ...state, instanceId: state.instanceId || randomUUID() };
+  const initial = { ...state, ...(sharedPlayers && {sharedOrdinary:sharedPlayers.instanceId}), instanceId: state.instanceId || randomUUID() };
   if (eventsFile) {
     const catalog = JSON.parse(readFileSync(eventsFile, 'utf8'));
     initial.events = importCatalog(catalog, state.events, demo);
@@ -126,13 +126,13 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
       if (!registering && !sharedPlayers.login(login)) {
         authLimits.checkLogin(address,login);authLimits.finishLogin(address,login,false);
       }
-      const {data,user,wrapped}=await sharedPlayers.call(route,body,null,address);
+      const {data,user,wrapped}=await sharedPlayers.call(route,body,(req.headers.cookie || '').split(';').map(value=>value.trim()).find(value=>value.startsWith('lingyi_session=p1.'))?.slice(15),address);
       const prior=usersById.get(user.id), byEmail=usersByEmail.get(user.email);
       if ((prior && (prior.role!=='player' || prior.email!==user.email)) || (byEmail && byEmail.id!==user.id) ||
           state.deletedUserIds?.includes(user.id)) fail(409,'账号绑定冲突，请联系站点管理员。');
       // Keep an ID reference for local business records and portable profile backups.
       const stub={...user,avatar:undefined,createdAt:prior?.createdAt??new Date().toISOString(),password:'!externally-managed'};
-      persist({...state,sharedOrdinary:true,users:[...state.users.filter(u=>u.id!==user.id),stub]});
+      persist({...state,users:[...state.users.filter(u=>u.id!==user.id),stub]});
       return {data,setCookie:cookie(wrapped)};
     }
     if (registering) {
@@ -286,6 +286,7 @@ export function createCommunityApi({ dataFile = process.env.COMMUNITY_DATA_FILE 
       };
       if (req.method === 'GET') {
         if (route === 'health') {
+          sharedPlayers?.check();
           try {
             accessSync(dataFile, constants.R_OK);
             accessSync(dirname(dataFile), constants.W_OK);
