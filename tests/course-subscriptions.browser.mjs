@@ -41,9 +41,11 @@ test('手机从链接预览并订阅，课程按来源同步，失败保留数�
   const rows = ()=>suite.db.prepare('SELECT id,title FROM courses WHERE owner_id=? AND cancelled=0 ORDER BY source_uid').all(user.id);
   await page.goto(origin+'/player/#focus');
   await page.getByPlaceholder('例如，阅读《毛选》').waitFor();
-  await page.goto(origin+'/player/#tasks');
-  await button('添加计划').click();
-  await button('添加课表').click();
+  await page.goto(origin+'/player/#today');
+  await button('互联').click();
+  await button('学习').click();
+  await page.getByRole('button',{name:/^校园课表/}).click();
+  await page.waitForURL('**/#schedule');
   await button('订阅链接').click();
   const input = page.getByLabel('日历订阅地址');
   await input.fill(url.replace('https:','webcal:'));

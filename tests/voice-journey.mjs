@@ -275,7 +275,7 @@ export async function checkVoiceInput(browser, origin, post) {
     await page.reload();
     await chatTimer.waitFor();
     await button('返回首页').click();
-    const taskPanel = page.getByRole('region', {name:'计划',exact:true});
+    const taskPanel = page.getByRole('region', {name:'日程待办',exact:true});
     const pinned = taskPanel.getByRole('link', { name: '打开专注闹钟：阅读', exact:true });
     await pinned.getByText('阅读', {exact:true}).waitFor();
     await pinned.getByRole('timer', {name:'剩余专注时间'}).waitFor();

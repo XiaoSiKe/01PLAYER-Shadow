@@ -125,7 +125,7 @@ test('访客登录、系统权限、后台开关与自动日报', {timeout:45000
   await page.getByRole('region',{name:'对话灵感'}).waitFor();
   assert.equal(await page.locator('.page-feedback').innerText(),'');
   assert.ok(!(await (await page.request.get(origin+'/api/player/v1/daily-report')).json()).message.readAt);
-  await button('今天').click();
+  await page.goto(origin+'/player/#today');
   await button('日报').waitFor();
   assert.equal(await arrival.count(),0);
   await button('日报').click();
@@ -150,7 +150,7 @@ test('访客登录、系统权限、后台开关与自动日报', {timeout:45000
   const before = dailyReport(suite.db,{...player, timezone:'Asia/Shanghai', preferences:{reportTime:'08:00'}},Date.parse('2026-12-05T07:59:00+08:00'));
   assert.equal(before.ready,false); assert.deepEqual(before.cards,[]);
   assert.equal(dailyReport(suite.db,{...player,timezone:'Asia/Shanghai'},Date.parse('2026-12-05T08:00:00+08:00')).ready,true);
-  await button('计划').click();
+  await button('日程').click();
   assert.equal(new URL(page.url()).hash,'#today');
   assert.equal(await arrival.count(),0);
   await button('日报').click();

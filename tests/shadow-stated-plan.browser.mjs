@@ -142,8 +142,8 @@ test('口述一次会议后，聊天回执、计划和小时视图指向同一�
   await meeting.waitFor();
   assert.equal(await page.locator('.shadow-plan-card[data-state="creating"]').count(),0);
   await page.goto(origin+'/player/#today');
-  await page.getByRole('region',{name:'计划',exact:true}).getByRole('button',{name:/20:30.*会议/}).waitFor();
-  await page.getByRole('region',{name:'计划',exact:true}).getByRole('button',{name:/08:30.*上语文课/}).waitFor();
+  await page.getByRole('region',{name:'日程待办',exact:true}).getByRole('button',{name:/20:30.*会议/}).waitFor();
+  await page.getByRole('region',{name:'日程待办',exact:true}).getByRole('button',{name:/08:30.*上语文课/}).waitFor();
   await page.getByRole('banner').getByRole('button',{name:'日历',exact:true}).click();
   await page.locator('.agenda-day[aria-current="date"]').click();
   const active = page.locator('.agenda-detail:not([inert])');

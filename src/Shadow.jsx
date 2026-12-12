@@ -146,7 +146,7 @@ function ShadowComposer({
 }
 
 function ShadowChat({
-  compact = false, conversation = false, conversationId, desk, enterChat, voiceDisabled, entryReady = true,
+  compact = false, conversation = false, conversationId, desk, enterChat, onPageRecording, voiceDisabled, entryReady = true,
   preferences = shadowDefaults, timezone, session, config = {}, focus, login, open, go, write, reload,
   contextPrompt, consumePrompt, grants, setGrants, returnFromChat, chatBackLabel,
 }) {
@@ -834,9 +834,10 @@ function ShadowChat({
             </div><button type="button" disabled={!!busy} onClick={()=>desk.update(id,{media:null})}>移除</button>
           </div>}
           <ShadowComposer key={(owner || 'guest') + ':' + conversation}
-            {...{ chat, field, owner, ready, voiceDisabled, receiveVoice, setText, sendLabel, hasText, attachmentsOpen }}
+            {...{ chat, field, owner, ready, voiceDisabled, setText, sendLabel, hasText, attachmentsOpen }}
+            receiveVoice={onPageRecording || receiveVoice}
             chatBackLabel={chatBackLabel} returnFromChat={conversation ? returnFromChat : undefined}
-            getDraft={() => desk.get(id).text} sendKey={preferences.sendKey} submit={submitMessage}
+            getDraft={() => onPageRecording ? '' : desk.get(id).text} sendKey={preferences.sendKey} submit={submitMessage}
             addAttachment={() => setAttachmentsOpen(true)} />
           {!compact && !conversation && <button type="button" className="text-action" onClick={()=>enterChat ? enterChat('permissions') : setPermissions(true)}>对话设置</button>}
         </div>

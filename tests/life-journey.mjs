@@ -96,7 +96,7 @@ export async function lifeJourney(browser, address, register) {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     const space = page.getByRole('region', {name:'玩家空间'});
-    assert.deepEqual(await space.locator('.row-copy > strong').allTextContents(), ['个人数据','人生主线','玩家生活','专注闹钟','首页提醒偏好']);
+    assert.deepEqual(await space.locator('.row-copy > strong').allTextContents(), ['个人数据','人生主线','玩家生活','专注闹钟']);
     assert.equal(await space.locator('.row:not(.me-focus-card) small').count(), 0);
     const connections = page.getByRole('region',{name:'我的连接',exact:true});
     assert.deepEqual(await connections.locator('.row-copy > strong').allTextContents(), ['零一订阅','模型接入','零一互联','玩家技能']);
@@ -111,7 +111,9 @@ export async function lifeJourney(browser, address, register) {
         await page.getByRole('searchbox',{name:'搜索零一互联',exact:true}).fill('节律台灯');
         await page.getByText('没有找到匹配的服务。',{exact:true}).waitFor();
       }
-      await page.getByRole('button',{name:'返回我的',exact:true}).click();
+      if (route === 'interconnect') {
+        await page.goBack();
+      } else await page.getByRole('button',{name:'返回我的',exact:true}).click();
       await connections.waitFor();
       assert.equal(await entry.evaluate(el=>el === document.activeElement),true,'返回恢复我的连接入口焦点');
     }

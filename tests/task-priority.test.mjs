@@ -80,7 +80,7 @@ test('首页、分组、时间线和单日游标均按相同优先级读取开�
   const expected = db.prepare('SELECT id FROM tasks ORDER BY priority,created_at,id').all().map(row=>row.id);
   const ids=rows=>rows.map(row=>row.id);
   assert.deepEqual(ids(taskSummary(db,owner,day,'UTC').preview),expected.slice(0,2));
-  assert.deepEqual(ids(taskTimeline(db,owner,{start:day},clock).days[0].items),expected.slice(0,2));
+  assert.deepEqual(ids(taskTimeline(db,owner,{start:day},clock).days[0].items),expected.slice(0,4));
   for (const load of [
     cursor=>taskPage(db,owner,{view:'today',group:'today',cursor},clock).groups[0],
     cursor=>taskDay(db,owner,{date:day,cursor},clock),

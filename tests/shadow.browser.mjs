@@ -63,7 +63,7 @@ async function checkComposerControls(page, { desktop = false } = {}) {
   await voice.waitFor();
   assert.equal(await input.getAttribute('placeholder'), '点击输入或按住说话');
   assert.equal(await voice.innerText(), '');
-  assert.deepEqual(await navigation.getByRole('button').allTextContents(), ['灵感', '今天', '我的']);
+  assert.deepEqual(await navigation.getByRole('button').allTextContents(), ['互联', '今天', '我的']);
   assert.equal(await navigation.locator('.bottom-tab svg').count(), 0);
   assert.equal(await page.getByRole('button', { name: '对话设置', exact: true }).count(), desktop ? 1 : 0);
   const [bar, home, left, middle, right] = await Promise.all([
@@ -260,12 +260,12 @@ test(
         return [x + width / 2, y + height / 2];
       }));
     const centersAtHome = await headerCenters();
-    for (const label of ['灵感', '我的', '今天']) {
+    for (const label of ['互联', '我的', '今天']) {
       await btn(mobileTabs, label).tap();
       await mobileTabs.locator('button[aria-current="page"]').filter({ hasText: label }).waitFor();
       const title = phone.locator('.topbar .shadow-return');
       if (label === '今天') await title.locator('.shadow-wordmark').waitFor();
-      else await title.getByText(label, { exact: true }).waitFor();
+      else await title.getByText(label === '互联' ? '零一互联' : label, { exact: true }).waitFor();
       assert.deepEqual(await tabAppearance(), homeAppearance, label + '的导航样式应与首页一致');
       const todayColor = label === '今天' ? 'rgb(23, 23, 23)' : 'rgb(102, 102, 102)';
       await phone.waitForFunction(color => getComputedStyle(document.querySelector('.bottom-tab--today')).color === color, todayColor);
@@ -460,7 +460,7 @@ test(
     await phone.reload();
     assert.equal(await phone.getByRole('log').count(), 0);
     await btn(phone.getByRole('banner'), '日历').click();
-    await phone.getByRole('button', { name: '待处理', exact: true }).click();
+    await phone.getByRole('button', { name: '待办', exact: true }).click();
     await phone.locator('.task-page').getByText('画北入口人流草图', { exact: true }).click();
     assert.equal(await phone.getByRole('dialog').locator('[name=title]').inputValue(), '画北入口人流草图');
     await btn(phone.getByRole('dialog'), '关闭').click();
@@ -498,6 +498,8 @@ test(
     await btn(phone, '返回首页').click();
     await phone.waitForURL('**/#today');
     assert.equal(taskDate, tomorrow);
+    assert.equal(await btn(summary,'日程').getAttribute('aria-pressed'),'true');
+    await btn(summary,'待办').click();
     await summary.getByText('恭喜你，今日事，今日毕！', { exact: true }).waitFor();
     await pc.reload();
     await pc.getByRole('log').locator('article').last().getByRole('button', { name: /查看.*(?:修改|编辑)/ }).click();

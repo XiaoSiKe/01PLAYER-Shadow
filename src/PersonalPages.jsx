@@ -105,8 +105,6 @@ export default function PersonalPages(props) {
                 <small>累计 {durationText(s.focus?.totalMs || 0)}</small>
               </span><Icon name="chevron" size={16}/>
             </button>
-            <Row id="me-notice-preferences" title={sections['settings-notices']} icon="today"
-              onClick={() => go('settings-notices', {originId:'me-notice-preferences'})}/>
           </div>
         </section>
         <PlayerConnections s={s} session={session} go={go}/>

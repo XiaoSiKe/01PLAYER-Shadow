@@ -91,5 +91,5 @@ test('手机预览后把一段反馈发给独立 A2A 服务，电脑审核并保
   const [record]=await exported(desktop);
   assert.equal(record.source_text,'');assert.equal(record.draft,null);assert.ok(record.task_id);
   await panel.getByRole('button',{name:'打开已保存计划'}).click();
-  await pc.getByRole('dialog',{name:'修改计划'}).waitFor();
+  await pc.getByRole('dialog',{name:'修改待办',exact:true}).getByLabel('待办内容').waitFor();
 });

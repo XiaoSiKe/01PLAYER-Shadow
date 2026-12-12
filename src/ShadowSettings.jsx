@@ -11,7 +11,6 @@ import { version } from '../package.json';
 import { notificationPermission } from './delivery';
 import { shadowDescription } from '../shared/shadow-identity';
 import { Button } from './OfficialUi';
-import { noticeModules, resolveNoticeFocus } from '../shared/home-notice-preferences';
 import './shadow-settings.css';
 
 import { settingsGroups, settingsTitles, chatSetting } from './shadow-settings-nav';
@@ -145,22 +144,19 @@ function SettingsList({ s, go, session, logout, loggingOut, login, write, reload
   );
 }
 
-function InterfaceSettings({ page, s, session, write, reload, login, go }) {
+function InterfaceSettings({ s, session, write, reload, login, go }) {
   const [saving, setSaving] = useState('');
   const [message, setMessage] = useState('');
-  const notices = page === 'settings-notices';
-  const preference = notices ? 'noticeFocus' : 'handedness';
-  const stored = s.player?.preferences?.[preference];
-  const current = notices ? resolveNoticeFocus(stored) : stored || 'right';
+  const current = s.player?.preferences?.handedness || 'right';
   const disabled = Boolean(saving) || !s.player;
   async function save(value) {
     if (disabled || value === current) return;
     setSaving(value);
     setMessage('');
     try {
-      await write('profile/save', { version: s.player.version, preferences: { [preference]: value } });
+      await write('profile/save', { version: s.player.version, preferences: { handedness: value } });
       await reload();
-      setMessage(notices ? '首页通知偏好已保存。' : '操作偏好已保存。');
+      setMessage('操作偏好已保存。');
     } catch (error) {
       if (!error.sessionChanged && error.status !== 401) {
         setMessage(error.message);
@@ -170,15 +166,6 @@ function InterfaceSettings({ page, s, session, write, reload, login, go }) {
       setSaving('');
     }
   }
-  if (notices) return session ? <div className="settings-fields">
-    <label>优先关注
-      <ChoiceSelect aria-label="优先关注" name="noticeFocus" disabled={disabled} value={saving || current}
-        onChange={event => save(event.target.value)}>
-        {Object.entries(noticeModules).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </ChoiceSelect>
-    </label>
-    {message && <p role="status">{message}</p>}
-  </div> : <button className="settings-primary" onClick={login}>登录后设置首页通知</button>;
   return <div className="settings-fields">
     <ThemeSwitch renderButton={({ label, toggleTheme, icon }) => <button type="button" className="appearance-theme" onClick={toggleTheme}>{icon}{label}</button>} />
     {session ? <fieldset className="hand-options" disabled={disabled}>
@@ -448,7 +435,7 @@ export default function ShadowSettings(props) {
   if (page === 'settings') return <SettingsList {...props} />;
   return (
     <section className="page-body settings-detail">
-      {page === 'settings-appearance' || page === 'settings-notices' ? <InterfaceSettings key={page} {...props} /> : !session ? (
+      {page === 'settings-appearance' ? <InterfaceSettings key={page} {...props} /> : !session ? (
         <button className="settings-primary" onClick={login}>登录「零一玩家」</button>
       ) : !s.shadow ? (
         <p role="status">正在读取设置…</p>

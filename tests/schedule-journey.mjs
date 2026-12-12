@@ -32,18 +32,21 @@ export async function semesterJourney(browser, address, register) {
       assert.equal(await button('预览文件').count(),0);
     }
     await page.goto(address + '#tasks');
-    const views = page.getByRole('navigation',{name:'计划视图'});
+    const views = page.getByRole('navigation',{name:'日程待办视图'});
     await views.waitFor();
-    assert.deepEqual(await views.getByRole('button').allTextContents(),['时间线','待处理','已完成']);
-    const add = button('添加计划');
+    assert.deepEqual(await views.getByRole('button').allTextContents(),['日程','待办']);
+    const add = button('新建日程');
     await add.click();
-    const menu = page.getByRole('group',{name:'添加内容'});
-    assert.deepEqual(await menu.getByRole('button').allTextContents(),['新建计划','添加课表']);
+    const editor = page.getByRole('dialog',{name:'新建日程'});
+    await editor.waitFor();
+    assert.equal(await page.getByRole('group',{name:'添加内容'}).count(),0);
     await page.keyboard.press('Escape');
-    await menu.waitFor({state:'hidden'});
+    await editor.waitFor({state:'hidden'});
     assert.equal(await add.evaluate(node=>node===document.activeElement),true);
-    await add.click();
-    await button('添加课表').click();
+    await page.locator('header .shadow-return').click();
+    await page.getByRole('navigation',{name:'一级导航'}).getByRole('button',{name:'互联',exact:true}).click();
+    await page.getByRole('group',{name:'零一互联分类'}).getByRole('button',{name:'学习',exact:true}).click();
+    await page.getByRole('button',{name:/校园课表.*ICS/}).click();
     await page.waitForURL(/#schedule$/);
     await page.getByRole('group',{name:'课表导入方式'}).waitFor();
     assert.deepEqual(await page.getByRole('group',{name:'课表导入方式'}).getByRole('button').allTextContents(),

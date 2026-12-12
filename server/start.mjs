@@ -10,8 +10,18 @@ import { serveAssets } from './static.mjs';
 
 const development = process.argv.includes('--dev');
 const lan = process.argv.includes('--lan');
-const host = process.env.HOST || (lan ? '0.0.0.0' : '127.0.0.1');
-const port = Number(process.env.PORT || 4186);
+function cliOption(name) {
+  const inline = process.argv.find(argument => argument.startsWith(`${name}=`));
+  if (inline) return inline.slice(name.length + 1);
+  const index = process.argv.indexOf(name);
+  if (index === -1) return undefined;
+  const value = process.argv[index + 1];
+  return value && !value.startsWith('--') ? value : '';
+}
+const cliHost = cliOption('--host');
+const cliPort = cliOption('--port');
+const host = (cliHost === '' ? '0.0.0.0' : cliHost) || process.env.HOST || (lan ? '0.0.0.0' : '127.0.0.1');
+const port = Number(cliPort || process.env.PORT || 4186);
 if (!development && !existsSync(join(playerBuild, 'index.html'))) {
   console.error('请先运行 npm run build。');
   process.exit(1);

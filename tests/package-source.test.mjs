@@ -49,6 +49,8 @@ test('换机源码包保留示例与启动脚本，排除个人导出、私有�
   writeFileSync(join(player, '.figma', 'make', 'dev'), '#!/bin/sh\n');
   for (const dir of ['mobile/ios', 'mobile/android/app', 'mobile/android/gradle/wrapper'])
     mkdirSync(join(player, dir), {recursive:true});
+  const rules = ['mobile/android/.gitignore', 'mobile/ios/.gitignore'];
+  for (const name of rules) writeFileSync(join(player, name), '# ' + name + '\n');
   const xcodeEnv = 'mobile/ios/.xcode.env';
   writeFileSync(join(player, xcodeEnv), 'export LOCAL_SETTING=fixture\n');
   for (const name of ['mobile/ios/.xcode.env.local', 'mobile/ios/.xcode.env.updates',
@@ -68,6 +70,10 @@ test('换机源码包保留示例与启动脚本，排除个人导出、私有�
     prefix + '设计/现行规格.md',
   ]);
   assert.ok(!Object.keys(files).some(path => path.includes('/.figma/')));
+  execFileSync(process.execPath, [script, '--dsh-candidate', '--output-directory', temp]);
+  const candidate = unzipSync(readFileSync(join(temp, '零一玩家-Shadow-开发源码.zip')));
+  assert.deepEqual(Object.keys(candidate).sort(), [...Object.keys(files), ...rules.map(name => prefix + name)].sort());
+  for (const name of rules) assert.equal(Buffer.from(candidate[prefix + name]).toString(), '# ' + name + '\n');
   mkdirSync(join(player, 'community/server'), {recursive:true});
   writeFileSync(join(player, 'community/server/identity.mjs'), 'export const identity = true;');
   const profile = join(temp, 'fixture-profile');
@@ -117,4 +123,23 @@ test('换机源码包保留示例与启动脚本，排除个人导出、私有�
   symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(unpacked, 'node_modules'), 'junction');
   execFileSync(process.execPath, ['--require', mockProfile, join(unpacked, 'scripts/package-source.mjs'), '--handoff']);
   assert.deepEqual(unzipSync(readFileSync(join(unpacked, handoffZip))), archive);
+});
+
+test('DSH 候选不跟随原生工程链接，也不递归收集伪装成排除规则的目录', t => {
+  const temp = mkdtempSync(join(tmpdir(), 'shadow-dsh-boundary-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const player = join(temp, 'source');
+  const external = join(temp, 'external');
+  const android = join(player, 'mobile/android');
+  const script = join(player, 'scripts/package-source.mjs');
+  for (const folder of [external, dirname(android), dirname(script)]) mkdirSync(folder, { recursive: true });
+  copyFileSync(new URL('../scripts/package-source.mjs', import.meta.url), script);
+  symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(player, 'node_modules'), 'junction');
+  writeFileSync(join(external, '.gitignore'), 'private fixture');
+  const run = () => execFileSync(process.execPath, [script, '--dsh-candidate', '--output-directory', temp], { stdio: 'pipe' });
+  symlinkSync(external, android, 'junction');
+  assert.throws(run, /原生工程须为普通目录/);
+  rmSync(android);
+  mkdirSync(join(android, '.gitignore'), { recursive: true });
+  assert.throws(run, /候选排除规则须为普通文件/);
 });

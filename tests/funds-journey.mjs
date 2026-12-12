@@ -95,7 +95,7 @@ export async function fundsJourney(browser, address, register, captures) {
     await button('确认删除').click();
     await account.getByText('¥380.00', { exact: true }).waitFor();
     await page.goto(address + '#today');
-    await page.getByRole('button', { name: /零一互联/ }).waitFor();
+    await page.getByRole('region',{name:'个人信息'}).getByRole('button', { name: /如影随形.*零一灵感/ }).waitFor();
     assert.equal(await page.getByText('¥380.00', { exact: true }).count(), 0);
     const archive = await (await context.request.get(new URL('/api/player/v1/export', address).href)).json();
     assert.equal(archive.records.fund_entries.filter(r => r.kind === 'income').length, 1);

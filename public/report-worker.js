@@ -6,7 +6,7 @@ self.addEventListener('push', event => {
     if (!response.ok) return;
     const report = await response.json();
     if (report.owner !== owner || report.day !== day || !report.background || !report.notifications || !report.message || report.message.readAt) return;
-    await self.registration.showNotification(edition==='morning'?'Shadow 早报':edition==='evening'?'Shadow 晚报':'Shadow 日报',{body:report.message.body,tag:'shadow-report-'+owner+'-'+day+(edition?'-'+edition:''),data:{owner,day}});
+    await self.registration.showNotification('Shadow '+(report.message.title || (edition==='morning'?'早报':edition==='evening'?'晚报':'日报')),{body:report.message.body,tag:'shadow-report-'+owner+'-'+day+(edition?'-'+edition:''),data:{owner,day}});
   })());
 });
 self.addEventListener('notificationclick', event => {

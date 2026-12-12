@@ -13,14 +13,15 @@ export async function achievementsJourney(browser, address, register) {
         data,
       });
       assert.ok(response.ok(), await response.text());
+      return response.json();
     }
     await post('profile/save', { preferences:{ noticeFocus:'health' } });
     await post('health/log', { kind:'health', title:'记录此刻', details:{ life:75 } });
     const page = await context.newPage();
     await page.clock.install({ time: new Date() });
     const errors = [];
-    const acknowledged = [];
-    page.on('request', request => { if (request.url().endsWith('/rewards/ack')) acknowledged.push(request.postDataJSON().id); });
+    const deliveries = [];
+    page.on('request', request => { if (/\/rewards\/(pulse|ack)$/.test(request.url())) deliveries.push(request.url()); });
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(address + '#growth');
     await page.getByRole('region', { name:'生活概览' }).waitFor();
@@ -32,7 +33,7 @@ export async function achievementsJourney(browser, address, register) {
     await checkin.waitFor();
     await page.clock.fastForward(15000);
     assert.equal(await achievement.count(), 0);
-    assert.deepEqual(acknowledged, [], '打卡遮住成就时不确认未展示的通知');
+    assert.deepEqual(deliveries, [], '打卡期间不领用或确认成就通知');
     await checkin.click();
     const receipt = bar.getByRole('status').getByText(/已坚持打卡 \d+ 天/);
     await receipt.waitFor();
@@ -40,26 +41,13 @@ export async function achievementsJourney(browser, address, register) {
     assert.ok(await receipt.isVisible());
     assert.equal(await achievement.count(),0);
     await page.clock.fastForward(1000);
-    const first = achievement.getByRole('button', {name:/留个点/});
-    await first.waitFor();
+    await bar.waitFor({state:'detached'});
     await page.clock.fastForward(15000);
-    assert.equal(await first.isVisible(), true, '尚未翻阅的成就不会耗时消失');
-    assert.equal(await bar.getByRole('button').count(), 1);
-    assert.equal(await first.getAttribute('aria-description'), '下一条提醒');
+    assert.equal(await bar.count(),0,'解锁和健康自评不占用首页提醒栏');
+    assert.deepEqual(deliveries, [], '首页不领用或确认未展示的成就');
     assert.equal(await page.locator('.reward-popup[data-kind=achievement]').count(), 0);
     assert.equal(await page.locator('.topbar').getByRole('button', {name:'成就图鉴'}).count(), 0);
-    await first.getByText('留个点', {exact:true}).click();
-    const second = achievement.getByRole('button', {name:/此刻的刻度/});
-    const glyph = second.locator('svg').last();
-    await glyph.waitFor();
-    const [row, refresh] = await Promise.all([second.boundingBox(), glyph.boundingBox()]);
-    assert.ok(refresh.x > row.x + row.width / 2, '成就沿用通知右侧的刷新图标');
-    await glyph.click();
-    const reminder = bar.getByText('今日健康自评 · 75 / 100', {exact:true});
-    await reminder.waitFor();
     assert.equal(new URL(page.url()).hash, '#today');
-    assert.equal(await achievement.count(), 0, '查看完待展示成就后回到首条日常提醒');
-    assert.equal(await bar.getByRole('button').count(), 0, '单条日常提醒只展示文本');
     await page.goto(address + '#badges');
     const book = page.getByRole('region', {name:'成就图鉴'});
     await book.waitFor();
@@ -68,21 +56,31 @@ export async function achievementsJourney(browser, address, register) {
     assert.equal(await book.locator('.reward-row[data-unlocked=true]').count(), 2);
     await book.getByRole('button', {name:'已解锁', exact:true}).click();
     assert.equal(await book.locator('.reward-row').count(), 2);
+    assert.deepEqual(await book.locator('.reward-copy strong').allTextContents(), ['留个点', '此刻的刻度']);
+    for (const title of ['留个点', '此刻的刻度']) {
+      const row = book.locator('.reward-row').filter({hasText:title});
+      await row.locator('summary').click();
+      await row.locator('.reward-detail time[datetime]').waitFor();
+    }
     await book.getByRole('button', {name:'未解锁', exact:true}).click();
     assert.equal(await book.locator('.reward-row').count(), 96);
-    await page.locator('header .shadow-return').click();
+    await book.getByRole('button', {name:'已解锁', exact:true}).click();
     for (const [width,height] of [[320,640], [390,844], [699,900], [1280,800]]) {
       await page.setViewportSize({width,height});
-      await reminder.waitFor();
-      const box = await bar.boundingBox();
+      const box = await book.boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     }
-    const nextPulse = page.waitForResponse(response => response.url().endsWith('/rewards/pulse') && response.ok());
+    // Old clients still use the delivery API. The new home must leave it untouched.
+    const {notice} = await post('rewards/pulse',{interactive:false});
+    assert.deepEqual(notice.items.map(item=>item.title), ['留个点', '此刻的刻度']);
+    assert.ok((await post('rewards/ack',{id:notice.id})).ok);
+    assert.equal((await post('rewards/pulse',{interactive:false})).notice,null);
+    await page.locator('header .shadow-return').click();
     await page.reload();
-    await reminder.waitFor();
-    assert.equal((await (await nextPulse).json()).notice, null, '已确认的解锁不因刷新而重放');
-    assert.equal(await achievement.count(), 0);
+    await page.getByRole('heading',{name:'成就玩家',exact:true}).waitFor();
+    assert.equal(await bar.count(), 0);
+    assert.deepEqual(deliveries, []);
     const state = await (await context.request.get(origin + '/api/player/v1/state')).json();
     assert.equal(state.domains.achievements.filter(item => item.unlocked).length, 2);
     assert.deepEqual(errors, []);

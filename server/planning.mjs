@@ -271,7 +271,7 @@ export function taskTimeline(db, owner, { start, goalId } = {}, clock = {}) {
     ), ranked AS (
       SELECT scoped.*,count(*) OVER (PARTITION BY due_date) AS total,
         row_number() OVER (PARTITION BY due_date ORDER BY ${dayOrder}) AS position FROM scoped
-    ) SELECT * FROM ranked WHERE position<=2 ORDER BY due_date,position`)
+    ) SELECT * FROM ranked WHERE position<=4 ORDER BY due_date,position`)
       .all(owner, first, days.at(-1).date, ...(goalId ? [goalId] : []));
     const byDate = new Map(days.map(day => [day.date, day]));
     for (const { total, position, ...row } of rows) {

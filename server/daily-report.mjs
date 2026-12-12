@@ -1,4 +1,4 @@
-import { editions, reportPreferences } from '../shared/daily-report.js';
+import { editionLimit, reportPreferences, validEditionId } from '../shared/daily-report.js';
 import { date, localDay, localDayBounds, problem } from './domain-common.mjs';
 import { taskSummary, timedTasksForDay } from './planning.mjs';
 
@@ -58,7 +58,7 @@ export function deliverReport(db, report, stamp = Date.now()) {
 
 export function readReport(db, owner, day, ids) {
   if (ids!==undefined) {
-    if (!Array.isArray(ids) || ids.length>2 || ids.some(id=>!Object.hasOwn(editions,id))) problem(400,'报别无效。');
+    if (!Array.isArray(ids) || ids.length>editionLimit || new Set(ids).size!==ids.length || ids.some(id=>!validEditionId(id))) problem(400,'报别无效。');
     db.prepare('UPDATE report_editions SET read_at=coalesce(read_at,?) WHERE owner_id=? AND day=? AND edition IN (SELECT value FROM json_each(?))')
       .run(new Date().toISOString(),owner,date(day),JSON.stringify(ids));
     return {ok:true};

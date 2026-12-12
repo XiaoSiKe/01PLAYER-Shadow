@@ -77,7 +77,7 @@ function candidate(dir, plan) {
   const temp = mkdtempSync(join(tmpdir(), 'shadow-dsh-source-'));
   let contents, sourceArchiveSha256;
   try {
-    execFileSync(process.execPath, [join(base, player, 'scripts/package-source.mjs'), '--output-directory', temp], {stdio:'inherit'});
+    execFileSync(process.execPath, [join(base, player, 'scripts/package-source.mjs'), '--dsh-candidate', '--output-directory', temp], {stdio:'inherit'});
     const archive = readFileSync(join(temp, '零一玩家-Shadow-开发源码.zip'));
     sourceArchiveSha256 = createHash('sha256').update(archive).digest('hex');
     contents = unzipSync(archive);

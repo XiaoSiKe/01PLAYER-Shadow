@@ -5,7 +5,7 @@ import { TodayArrow } from './PlanCalendar';
 import { selectionFeedback } from './selection-feedback';
 
 const dayMs = 86400000;
-const rowHeight = 92;
+const rowHeight = 176;
 const bufferDays = 364;
 const ordinal = (date) => Date.parse(date) / dayMs;
 const isoDay = (index) => new Date(index * dayMs).toISOString().slice(0, 10);

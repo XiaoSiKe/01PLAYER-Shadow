@@ -24,7 +24,6 @@ export const chatSetting = ['settings-chat', '聊天', 'write', '发送快捷键
 export const settingsTitles = {
   ...Object.fromEntries([...connectionSettings, ...settingsGroups.flatMap(([, rows]) => rows), chatSetting]
     .filter(([id]) => !['notifications','background'].includes(id)).map(([id, label]) => [id, label])),
-  'settings-notices':'首页提醒偏好',
   'settings-account':'玩家账号', 'settings-invite':'邀请玩家',
   'settings-skill-detail':'技能详情', 'settings-skill-community':'社区技能',
 };

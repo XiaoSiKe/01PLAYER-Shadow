@@ -11,7 +11,7 @@ async function checkLoginDraft(browser, origin, post) {
     let sends = 0;
     page.on('request', r => { if (r.url().endsWith('/shadow/send')) sends++; });
     await page.goto(origin + '/player/#today');
-    await page.getByRole('button', { name: '新建计划', exact: true }).waitFor();
+    await page.getByRole('button', { name: '新建日程', exact: true }).waitFor();
     await draft.fill('帮我回顾今天的安排');
     await page.getByRole('button', { name: '发送', exact: true }).click();
     const dialog = page.getByRole('dialog');
@@ -38,7 +38,7 @@ async function checkLoginDraft(browser, origin, post) {
     try {
       await page.goto(origin + '/player/#today');
       await page.reload();
-      await page.getByRole('region', {name:'计划',exact:true}).getByText('正在读取计划…').waitFor();
+      await page.getByRole('region', {name:'日程待办',exact:true}).getByText('正在读取计划…').waitFor();
       await draft.fill('打开首页时先写下的问题');
     } finally {
       releaseSession.resolve();
@@ -105,7 +105,7 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.ok(historyButton && backButton && backButton.y >= historyButton.y + historyButton.height && backButton.x < 32,
       '手机对话页从左下角返回首页');
     const card = mobile.getByRole('log').locator('article').filter({ hasText: '新建今天待办：准备明天答辩' });
-    const edit = mobile.getByRole('dialog', { name: '修改计划' });
+    const edit = mobile.getByRole('dialog', { name: '修改待办' });
     await card.getByRole('button', { name: '查看 / 修改' }).click();
     await edit.locator('[name=title]').fill('带模型答辩');
     assert.equal(await edit.getByText('关联', { exact:true }).count(),0);
@@ -134,10 +134,10 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     const listPage = await phone.newPage();
     await listPage.goto(origin + '/player/#today');
     await listPage.getByRole('banner').getByRole('button',{name:'日历',exact:true}).click();
-    await listPage.getByRole('button', { name: '待处理', exact:true }).click();
+    await listPage.getByRole('button', { name: '待办', exact:true }).click();
     await listPage.getByRole('button', { name: /^带模型答辩/ }).click();
-    const listEditor = listPage.getByRole('dialog', { name:'修改计划' });
-    await listEditor.getByLabel('计划内容').waitFor();
+    const listEditor = listPage.getByRole('dialog', { name:'修改待办' });
+    await listEditor.getByLabel('待办内容').waitFor();
     assert.equal(await listEditor.getByText('查看计划来源', { exact:true }).count(),0);
     assert.equal(await listEditor.getByText('待处理', { exact:true }).count(),0);
     await listPage.close();
@@ -156,14 +156,22 @@ export async function checkShadowTaskEdits(browser, origin, post) {
     assert.doesNotMatch(await desktop.getByRole('log').innerText(), /准备明天答辩|改到明天/);
     await card.getByRole('button', { name: '查看 / 修改' }).click();
     assert.equal(await edit.getByRole('button',{name:'明天',exact:true}).getAttribute('aria-pressed'),'true');
-    await edit.getByRole('button',{name:'不设日期',exact:true}).click();
+    assert.equal(await edit.getByRole('button',{name:'不设日期',exact:true}).count(),0);
+    await edit.getByRole('button',{name:'今天',exact:true}).click();
     await edit.getByRole('button', { name: '保存', exact: true }).click();
     await edit.waitFor({ state: 'hidden' });
+    const rescheduled = await read(pc,'shadow/task?id='+a.id);
+    assert.equal(rescheduled.dueDate,today);
+    assert.equal(rescheduled.goalId,goal.id);
+    // An older client can still leave this same task undated. The chat card must read it back as such.
+    await post(pc,'player/v1/domains/task.save',{id:a.id,expectedUpdatedAt:rescheduled.updatedAt,dueDate:null});
     const cleared = await read(pc, 'shadow/task?id=' + a.id);
     assert.equal(cleared.dueDate, null);
     assert.equal(cleared.goalId, goal.id);
     await card.getByRole('button', { name: '查看 / 修改' }).click();
-    assert.equal(await edit.getByRole('button',{name:'不设日期',exact:true}).getAttribute('aria-pressed'),'true');
+    await edit.getByRole('button',{name:'选择日期',exact:true}).waitFor();
+    assert.equal(await edit.locator('.task-date-choices [aria-pressed=true]').count(),0);
+    assert.equal(await edit.getByLabel('待办内容').inputValue(),cleared.title);
     assert.equal(await edit.locator('[name=goalId],[name=courseId],[name=practiceId],[name=projectId]').count(),0);
     await desktop.goto(origin + '/player/#today');
     await desktop.getByRole('button',{name:'聊天记录',exact:true}).click();

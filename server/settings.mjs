@@ -56,9 +56,8 @@ export function saveProfile(db, user, body) {
       user.id,
     );
   function merged(field) {
-    const prior = JSON.stringify(previous[field]);
     const patch = body[field];
-    if (patch === undefined) return prior;
+    if (patch === undefined) return JSON.stringify(previous[field]);
     if (!patch || typeof patch !== 'object' || Array.isArray(patch))
       problem(400, '请检查档案设置。');
     const settings = { ...previous[field], ...patch };
@@ -72,7 +71,7 @@ export function saveProfile(db, user, body) {
         if (Object.hasOwn(patch,key) && typeof patch[key] !== 'boolean') problem(400, '请选择有效的开关状态。');
       }
       if (Object.hasOwn(patch,'reportEditions') && !validEditions(patch.reportEditions))
-        problem(400,'请填写早报和晚报的有效时间与提示词。');
+        problem(400,'请填写每份日报的有效名称、时间与提示词。');
       if (Object.hasOwn(patch, 'reportTime') && !validReportTime(patch.reportTime))
         problem(400, '请选择有效的日报送达时间。');
       if (Object.hasOwn(patch, 'reportTopics') && !validReportTopics(patch.reportTopics))
@@ -88,9 +87,10 @@ export function saveProfile(db, user, body) {
         settings[key] = patch[key].trim();
       }
     }
-    const value = JSON.stringify(settings);
-    if (value.length > Math.max(4000, prior.length)) problem(400, '档案设置过长，请缩短内容。');
-    return value;
+    // Edition count and field lengths are bounded by validEditions, independently of other preferences.
+    const size = value => JSON.stringify(field === 'preferences' ? { ...value, reportEditions: undefined } : value).length;
+    if (size(settings) > Math.max(4000, size(previous[field]))) problem(400, '档案设置过长，请缩短内容。');
+    return JSON.stringify(settings);
   }
   db.prepare(
     'INSERT INTO player_settings(owner_id,avatar,preferences) VALUES(?,?,?) ON CONFLICT(owner_id) DO UPDATE SET avatar=excluded.avatar,preferences=excluded.preferences,version=player_settings.version+1',

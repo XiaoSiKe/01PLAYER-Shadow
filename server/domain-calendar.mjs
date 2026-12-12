@@ -282,8 +282,9 @@ export function courseAction(db, owner, action, b, { subscription = false } = {}
   }
   const old = previous(db, owner, 'courses', b),
     startsAt = instant(b.startsAt ?? old?.starts_at),
-    endsAt = instant(b.endsAt ?? old?.ends_at);
-  if (!startsAt || !endsAt || endsAt <= startsAt) problem(400, '请填写有效的课程起止时间。');
+    endInput = Object.hasOwn(b, 'endsAt') ? b.endsAt : old?.ends_at,
+    endsAt = instant(endInput || (startsAt && new Date(Date.parse(startsAt) + 3600000).toISOString()));
+  if (!startsAt || !endsAt || endsAt <= startsAt) problem(400, '请填写有效的日程开始时间；结束时间须晚于开始时间。');
   const interval = number(b.intervalWeeks, 1, 2, '周间隔', true) ?? 1;
   const weeks = number(b.weeks, 1, 54, '教学周', true) ?? 1;
   const title = string(b.title ?? old?.title, '课程名', 300, true),

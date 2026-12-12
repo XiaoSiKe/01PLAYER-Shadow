@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createShadowDesk, pageDraftDesk } from '../src/shadow-desk.js';
 import { attachVoice, draftVoiceSource, editDraft, sentDraft, splitDraft, taskWordCorrection } from '../src/voice-draft.js';
 
 const source = { sessionId: '01111111-1111-4111-8111-111111111111', model: 'X-ASR-480ms' };
@@ -88,4 +89,25 @@ test('发送范围相对 trim 后的实际消息；键盘、飞书追加、跨�
   assert.equal(spoken(sentDraft(first)),voiceRemainder);
   const firstWithCitation = {...first,...editDraft(first,text+'引用',[text.length,text.length],'insertFromPaste')};
   assert(!spoken(firstWithCitation).includes('引用'));
+});
+
+test('页面输入与首页草稿分开，切换页面和录音续聊不清空其他草稿', () => {
+  const desk = createShadowDesk();
+  desk.update(null, { text:'首页草稿', media:{ name:'附件' } });
+  desk.activate('history');
+  desk.update('history', { text:'聊天草稿' });
+  const tasks = pageDraftDesk(desk, 'tasks');
+  const me = pageDraftDesk(desk, 'me');
+  assert.equal(tasks.get(null).text, '');
+  assert.equal(tasks.get(null).media, undefined);
+  tasks.update(null, { text:'待办页草稿' });
+  me.visit(null);
+  assert.equal(me.get(null).text, '');
+  me.update(me.active(), { queuedEntries:[{ recording:{ text:'本次录音' } }] });
+  assert.equal(desk.get('history').queuedEntries[0].recording.text, '本次录音');
+  assert.equal(desk.get('history').text, '聊天草稿');
+  assert.equal(pageDraftDesk(desk, 'tasks').get(null).text, '待办页草稿');
+  assert.equal(desk.get(null).text, '首页草稿');
+  assert.equal(desk.get(null).media.name, '附件');
+  assert.equal(pageDraftDesk(createShadowDesk(), 'tasks').get(null).text, '');
 });

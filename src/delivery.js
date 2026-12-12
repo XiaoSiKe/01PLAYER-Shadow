@@ -82,11 +82,21 @@ export function useDelivery(player, sessionReady, applyReport, generating) {
         const key = 'shadow-report-delivered:' + owner;
         const previous = JSON.parse(localStorage.getItem(key) || 'null');
         const ids = new Set(previous?.day === report.day ? previous.ids : []);
-        if (report.cards.every(card => ids.has(card.id))) return;
-        await showReportNotice(owner,report.day,report.message.body,report.edition);
-        if (!live) return;
-        for (const card of report.cards) ids.add(card.id);
-        localStorage.setItem(key,JSON.stringify({day:report.day,ids:[...ids]}));
+        // A legacy message covers all its cards. Each custom edition has its own read and delivery state.
+        const notices = report.editions
+          ? report.editions.filter(item => item.body && !item.readAt).map(item => ({
+              ids:[item.id], edition:item.id, title:item.name, body:item.body.slice(0,240),
+            }))
+          : [{ids:report.cards.map(card => card.id), edition:report.edition, ...report.message}];
+        for (const notice of notices) {
+          if (!live || !document.hidden || !isCurrentPlayer(owner)) return;
+          if (notice.ids.every(id => ids.has(id))) continue;
+          try { await showReportNotice(owner,report.day,notice.body,notice.edition,notice.title); }
+          catch { continue; } // Retry this edition on a later poll without blocking the others.
+          if (!live || !isCurrentPlayer(owner)) return;
+          for (const id of notice.ids) ids.add(id);
+          localStorage.setItem(key,JSON.stringify({day:report.day,ids:[...ids]}));
+        }
       } catch { /* Offline or suspended pages reconnect on the next tick or on return. */ }
       finally { busy = false; }
     }
@@ -100,8 +110,8 @@ export function useDelivery(player, sessionReady, applyReport, generating) {
   return { permission, setPermission, error };
 }
 
-async function showReportNotice(owner, day, body, edition) {
-  const title=edition==='morning'?'Shadow 早报':edition==='evening'?'Shadow 晚报':'Shadow 日报';
+async function showReportNotice(owner, day, body, edition, name) {
+  const title='Shadow '+(name || (edition==='morning'?'早报':edition==='evening'?'晚报':'日报'));
   const options = {body,tag:'shadow-report-' + owner + '-' + day+(edition?'-'+edition:''),data:{owner,day}};
   if ('serviceWorker' in navigator) {
     await navigator.serviceWorker.register('/player/report-worker.js', {scope:'/player/'});
