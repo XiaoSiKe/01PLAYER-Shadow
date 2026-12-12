@@ -64,7 +64,7 @@ test('手机逐份导入飞书文档，只将本人确认的摘录追加到已�
     if (!(await panel.evaluate(el => el.open))) await panel.locator('summary').first().click();
   }
   const button = name => panel.getByRole('button', { name, exact: true });
-  const draft = page.getByRole('textbox', { name: '给 Shadow 发消息' });
+  const draft = page.locator('.app[data-page=chat]').getByRole('textbox', { name: '给 Shadow 发消息' });
   await page.goto(origin + '/player/#connections'); await openPanel();
   await button('前往飞书授权').click();
   await button('选择知识空间').click(); await button('打开空间').click();
@@ -102,13 +102,16 @@ test('手机逐份导入飞书文档，只将本人确认的摘录追加到已�
   await dialog.getByRole('button', { name: '取选中的段落' }).click();
   assert.equal(await quote.inputValue(), '只引用本段。');
   await dialog.getByRole('button', { name: '将摘录加入草稿' }).click();
+  await page.waitForFunction(() => document.querySelector('.app[data-page=chat] .shadow-compose textarea')?.value.endsWith('只引用本段。'));
   const combined = await draft.inputValue();
   assert.ok(combined.startsWith(original)); assert.match(combined, /课题空间 \/ 合成课题/);
   assert.match(combined, /只引用本段。$/); assert.doesNotMatch(combined, /长篇记录/);
   assert.deepEqual(chatWrites, []);
   assert.equal(suite.db.prepare('SELECT count(*) AS n FROM shadow_turns').get().n, 0);
 
-  await openPanel(); await button('撤销授权并断开').click(); await button('前往飞书授权').waitFor();
+  await openPanel();
+  assert.equal(await page.locator('.page-dock textarea').inputValue(), '', '私人摘录不能写入来源页面的输入栏');
+  await button('撤销授权并断开').click(); await button('前往飞书授权').waitFor();
   await button('删除副本').click(); await button('确认删除').click(); await button('确认删除').waitFor({ state: 'detached' });
   assert.equal(suite.db.prepare('SELECT count(*) AS n FROM feishu_documents').get().n, 0);
   assert.deepEqual(errors, []);

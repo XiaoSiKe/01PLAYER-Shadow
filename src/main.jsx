@@ -823,7 +823,8 @@ function App() {
     voiceDisabled:sessionCheck !== 'ready' || Boolean(profileError),
     entryReady:sessionCheck === 'ready' && s.player?.id === session?.id,
     conversationId:conversationId || (inChat ? activeConversationId : null),
-    contextPrompt, consumePrompt:()=>setContextPrompt(null),
+    // The source page may still be mounted during a transition. Only the chat can consume the excerpt.
+    contextPrompt:inChat ? contextPrompt : null, consumePrompt:()=>setContextPrompt(null),
   };
   return (
     <Handedness.Provider value={hand}><div className="app community-page" data-page={page} data-detail={!isTopLevel || undefined} data-hand={hand}

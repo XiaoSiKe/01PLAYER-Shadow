@@ -1035,12 +1035,15 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       await button(login, '欢迎加入地球Online：零一玩家').click();
       await waitForPlayer(page, nickname);
       await page.goto(address + '#reflection');
+      const composer = page.locator('.page-dock textarea');
+      await composer.fill('未发送的个人消息');
       await button(page, '修改今天的回答').click();
       await page.getByRole('dialog').getByRole('textbox').fill('尚未保存的私人草稿');
       await change('disable');
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       await login.getByText('登录状态已失效，请重新登录后继续。').waitFor();
-      assert.equal(await page.locator('textarea').count(), 0);
+      assert.equal(await page.locator('textarea:not(.page-dock textarea)').count(), 0);
+      assert.equal(await composer.inputValue(), '', '会话失效后也必须清空模块输入栏中的草稿');
       await change('restore');
       assert.equal(
         (await (await context.request.get(new URL('/api/community/session', address).href)).json())

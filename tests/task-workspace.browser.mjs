@@ -71,7 +71,9 @@ test('无模型的手机与桌面共用一条待办，跨页查回执、改期�
   await page.locator('#home-task-overdue').click();
   await page.waitForFunction(()=>document.activeElement?.id==='task-group-overdue');
   await page.goBack();
-  await button(page,'新建待办').waitFor();
+  await page.waitForURL('**/#today?tab=todo');
+  await button(feed,'待办').waitFor();
+  assert.equal(await button(feed,'待办').getAttribute('aria-pressed'),'true');
   await openNewPlan(page);
   const form=page.getByRole('dialog',{name:'新建待办',exact:true});
   const title='打印答辩图纸';

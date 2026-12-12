@@ -127,7 +127,7 @@ test('手机发送课表待办、编辑并确认，电脑查回；后台接单�
   assert.equal(first.title,'画一层动线图');
   await pc.goto(page.url());
   await button(pc,'查看 / 修改').click();
-  assert.equal(await pc.getByLabel('计划内容').inputValue(),first.title);
+  assert.equal(await pc.getByRole('dialog',{name:'修改待办',exact:true}).getByLabel('待办内容').inputValue(),first.title);
   await button(pc.getByRole('dialog'),'关闭').click();
 
   // Change the timetable through the same account on the second device, after the first proposal.
@@ -175,6 +175,6 @@ test('手机发送课表待办、编辑并确认，电脑查回；后台接单�
     slots:[attachments.schedule.slot,jobs[0].proposal.slot], rowCounts:[0,1,tasks().length],
     confirmedRuns:jobs[0].proposal.runs, browser:browser.version()}));
   await button(dialog,'查看已保存计划').click();
-  assert.equal(await pc.getByLabel('计划内容').inputValue(),'核对二层动线图');
+  assert.equal(await pc.getByRole('dialog',{name:'修改待办',exact:true}).getByLabel('待办内容').inputValue(),'核对二层动线图');
   assert.deepEqual(errors,[]);
 });
