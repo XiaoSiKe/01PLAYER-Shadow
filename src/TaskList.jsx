@@ -15,7 +15,7 @@ import './task-agenda.css';
 const headings = { today: '今天', overdue: '已逾期', upcoming: '之后', undated: '未定', completed: '已完成' };
 
 function readGroups(view, goalId, signal, group, cursor) {
-  const params = new URLSearchParams({ view, includeScheduled:'1' });
+  const params = new URLSearchParams({ view });
   if (goalId) params.set('goalId', goalId);
   if (group) params.set('group', group);
   if (cursor) params.set('cursor', cursor);
@@ -192,7 +192,7 @@ export default function TaskList({ s, session, login, open, go, taskRoute, taskR
   const calendarDate = date || (view === 'timeline' && browseDateRef.current) || today;
   const currentList = !goalId && view === 'timeline' && !date;
   return <div className={'page-body task-page' + (view === 'timeline' ? ' task-agenda-page' : '')}>
-    <nav className="page-tabs task-views" aria-label="计划视图">{Object.entries(taskViews).map(([key, title]) =>
+    <nav className="page-tabs task-views" aria-label="日程待办视图">{Object.entries(taskViews).map(([key, title]) =>
       <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
         onClick={() => go('tasks', { replace: true, taskView: key, goalId })}>{title}</button>)}</nav>
     {goalId && <div className="task-filter">主线 · {goal?.title || '已选主线'}

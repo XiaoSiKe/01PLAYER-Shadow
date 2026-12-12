@@ -42,7 +42,6 @@ function DueDate({ zone, value, setValue }) {
         <button key={label} type="button" aria-pressed={!customSelected && value === date} onClick={() => select(date)}>{label}</button>)}
       <button type="button" aria-expanded={pickerOpen} aria-pressed={customSelected}
         onClick={() => setPickerOpen(open => !open)}>{specific ? dateLabel(value,true) : '选择日期'}</button>
-      <button type="button" aria-pressed={!customSelected && !value} onClick={() => select('')}>不设日期</button>
     </div>
     {pickerOpen && <input className="task-custom-date" aria-label="选择日期" name="dueDate" type="date" value={value}
       onChange={e => select(e.target.value, true)}/>}
@@ -119,7 +118,8 @@ function TaskFields({ record, zone, saveTask, changeTaskTrash, readLatest, onClo
   async function submit(event) {
     event.preventDefault();
     if (submitting.current || needsRead || composing.current) return;
-    if (!values.title.trim()) { setError('请填写计划内容。'); title.current.focus(); return; }
+    if (!values.title.trim()) { setError('请填写待办内容。'); title.current.focus(); return; }
+    if (!base.id && !values.dueDate) { setError('请选择待办截止日期。'); return; }
     let payload = base.id ? { id: base.id, expectedUpdatedAt: base.updatedAt } : {};
     for (const key of (base.id ? fieldKeys : createKeys)) {
       const value = values[key].trim();
@@ -184,7 +184,7 @@ function TaskFields({ record, zone, saveTask, changeTaskTrash, readLatest, onClo
         <p>最新计划 · {base.title}</p><p>{deadlineLabel(base.dueDate)}</p></div>}
       <PriorityChoices value={values.priority} onChange={rank=>set('priority',String(rank))}/>
       <label className="community-field field">
-        <span>计划内容</span><textarea name="title" ref={title} data-task-focus="" required maxLength={300} rows={2}
+        <span>待办内容</span><textarea name="title" ref={title} data-task-focus="" required maxLength={300} rows={2}
           value={values.title} placeholder="记下要做的事" onChange={e => set('title', e.target.value)}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; compositionEnded.current = performance.now(); }}
@@ -239,7 +239,7 @@ export default function TaskEditor({ row, ...actions }) {
       });
     return () => { active = false; requestRef.current?.abort(); };
   }, [row.id, retry]);
-  return <Modal title={row.id ? '修改计划' : '新建计划'} onClose={actions.onClose} busy={busy}
+  return <Modal title={row.id ? '修改待办' : '新建待办'} onClose={actions.onClose} busy={busy}
     className="task-editor" initialFocus="[data-task-focus]" returnFocusFallback={taskReturnFocus}>
     {record ? <TaskFields record={record} {...actions} busy={busy} setBusy={setBusy} readLatest={readLatest} />
       : error ? <div className="task-feedback" role="alert">{error}

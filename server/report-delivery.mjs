@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
-import { editions, reportPreferences } from '../shared/daily-report.js';
+import { reportPreferences, validEditionId } from '../shared/daily-report.js';
 import { localDay, problem } from './domain-common.mjs';
 import { localTimestamp } from './health-input.mjs';
 import { dailyReport, deliverReport } from './daily-report.mjs';
@@ -50,14 +50,15 @@ export function reportDelivery({db,key,accountRevision,send = sendNotification})
   }
   const generated=createEditionReports({db,key,accountRevision});
   function current(player,stamp=Date.now(),summary,edition) {
-    if (edition && !Object.hasOwn(editions,edition)) problem(400,'报别无效。');
+    if (edition && !validEditionId(edition)) problem(400,'报别无效。');
     return player.preferences.reportEditions ? generated.current(player,stamp,edition) :
       deliverReport(db,dailyReport(db,player,stamp,summary),stamp);
   }
   async function sendToDevices(owner,day,edition,stamp) {
-    const prefix=edition ? edition+'_' : '';
-    const sent=prefix+'sent_day', retry=prefix+'retry_at';
-    const devices=db.prepare(`SELECT * FROM report_push_devices WHERE owner_id=? AND ${sent} IS NOT ? AND ${retry}<=?`).all(owner,day,stamp);
+    const devices=edition ? db.prepare(`SELECT d.* FROM report_push_devices d
+      LEFT JOIN report_edition_deliveries r ON r.owner_id=d.owner_id AND r.device_id=d.id AND r.day=? AND r.edition=?
+      WHERE d.owner_id=? AND r.delivered_at IS NOT ? AND coalesce(r.retry_at,0)<=?`).all(day,edition,owner,day,stamp) :
+      db.prepare('SELECT * FROM report_push_devices WHERE owner_id=? AND sent_day IS NOT ? AND retry_at<=?').all(owner,day,stamp);
     for (const device of devices) {
       if (stopped) return;
       if (accountRevision(owner) !== device.account_revision) continue;
@@ -66,11 +67,20 @@ export function reportDelivery({db,key,accountRevision,send = sendNotification})
         await send(subscription,JSON.stringify({owner,day,...(edition && {edition})}),{
           vapidDetails:{subject:'https://club.01aiedu.com/',...identity()},TTL:3600,timeout:7000,urgency:'normal',
         });
-        if (!stopped) db.prepare(`UPDATE report_push_devices SET ${sent}=?,${retry}=0 WHERE id=? AND subscription=?`).run(day,device.id,device.subscription);
+        if (stopped) return;
+        if (edition) db.prepare(`INSERT INTO report_edition_deliveries(owner_id,device_id,day,edition,delivered_at,retry_at)
+          SELECT ?,id,?,?,?,0 FROM report_push_devices WHERE id=? AND subscription=?
+          ON CONFLICT(owner_id,device_id,day,edition) DO UPDATE SET delivered_at=excluded.delivered_at,retry_at=0`)
+          .run(owner,day,edition,day,device.id,device.subscription);
+        else db.prepare('UPDATE report_push_devices SET sent_day=?,retry_at=0 WHERE id=? AND subscription=?').run(day,device.id,device.subscription);
       } catch (error) {
         if (stopped) return;
         if ([404,410].includes(error.statusCode)) db.prepare('DELETE FROM report_push_devices WHERE id=? AND subscription=?').run(device.id,device.subscription);
-        else db.prepare(`UPDATE report_push_devices SET ${retry}=? WHERE id=? AND subscription=?`).run(stamp+300000,device.id,device.subscription);
+        else if (edition) db.prepare(`INSERT INTO report_edition_deliveries(owner_id,device_id,day,edition,retry_at)
+          SELECT ?,id,?,?,? FROM report_push_devices WHERE id=? AND subscription=?
+          ON CONFLICT(owner_id,device_id,day,edition) DO UPDATE SET retry_at=excluded.retry_at`)
+          .run(owner,day,edition,stamp+300000,device.id,device.subscription);
+        else db.prepare('UPDATE report_push_devices SET retry_at=? WHERE id=? AND subscription=?').run(stamp+300000,device.id,device.subscription);
       }
     }
   }

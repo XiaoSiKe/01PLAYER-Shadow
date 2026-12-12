@@ -47,7 +47,8 @@ export async function guestHomeJourney(browser, address) {
       assert.equal(await navigation.getByRole('button', { name: '今天', exact: true }).getAttribute('aria-current'), 'page');
       const profile = page.getByRole('region', { name: '个人信息' });
       const name = profile.getByRole('heading', { name: '玩家', exact: true });
-      const panel = page.getByRole('region', {name:'计划',exact:true});
+      const panel = page.getByRole('region', {name:'日程待办',exact:true});
+      const tabs = page.getByRole('group', {name:'首页内容'});
       const calendar = page.getByRole('banner').getByRole('button', { name: '日历', exact: true });
       await name.waitFor();
       await calendar.waitFor();
@@ -68,22 +69,27 @@ export async function guestHomeJourney(browser, address) {
         assert.ok(removedAfter >= duration - 125 && removedAfter <= duration + 550,
           `品牌开场自然退场，实际经过 ${Math.round(removedAfter)} 毫秒`);
         assert.ok(Number.isFinite(endedAfter) && removedAfter - endedAfter < 175, '开场动画结束后立即移除');
-        await page.reload();
-        await calendar.waitFor();
       }
-      assert.equal(await page.locator('.brand-intro').count(), 0);
-      assert.equal(await page.evaluate(() => Boolean(window.startupBrand)), false, '减少动态效果或刷新时不播放开场');
+      if (!mobile) assert.equal(await page.evaluate(() => Boolean(window.startupBrand)), false, '减少动态效果时不播放开场');
       assert.equal(await panel.getByRole('button', {name:'查看所有',exact:true}).count(),0);
       const dialog = page.getByRole('dialog', { name: '登录「零一玩家 Shadow」' });
-      await page.getByRole('button',{name:'新建计划',exact:true}).click();
-      await dialog.waitFor();
-      await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+      assert.deepEqual(await tabs.getByRole('button').allTextContents(), ['日程', '待办', '日报']);
+      assert.equal(await tabs.getByRole('button', {pressed:true}).innerText(), '日程');
+      assert.deepEqual(await navigation.getByRole('button').allTextContents(), ['互联', '今天', '我的']);
       await checkinOpensLogin(page, dialog);
-      await panel.getByRole('button',{name:'计划',exact:true}).click();
-      assert.equal(await dialog.count(), 0);
-      for (const name of ['计划', '日报']) {
-        await page.getByRole('group', {name:'首页内容'}).getByRole('button', {name, exact:true}).click();
-        const region = page.getByRole('region', {name, exact:true});
+      await page.reload();
+      await name.waitFor();
+      assert.equal(await page.locator('.brand-intro').count(), 0);
+      assert.equal(await page.evaluate(() => Boolean(window.startupBrand)), false, '刷新时不播放开场');
+      assert.equal(await notice.count(), 0, '刷新后不重复展示打卡入口');
+      for (const name of ['日程', '待办', '日报']) {
+        await tabs.getByRole('button', {name, exact:true}).click();
+        await tabs.getByRole('button', {name,exact:true,pressed:true}).waitFor();
+        assert.equal(await dialog.count(), 0);
+        const region = name === '日报' ? page.getByRole('region', {name, exact:true}) : panel;
+        await region.getByRole('button', {name:name === '日报' ? '日报设置' : '新建' + name, exact:true}).click();
+        await dialog.waitFor();
+        await dialog.getByRole('button', { name: '关闭', exact: true }).click();
         const login = region.getByRole('button', {name:'登录「Shadow」，让一切，从此刻发生！', exact:true});
         await login.click();
         await dialog.waitFor();
@@ -92,11 +98,16 @@ export async function guestHomeJourney(browser, address) {
         const button = await login.boundingBox();
         assert.ok(Math.abs(row.width - button.width) <= 1 && button.height >= 44);
       }
-      await page.getByRole('button',{name:'计划',exact:true}).click();
+      await tabs.getByRole('button',{name:'日程',exact:true}).click();
       assert.equal(new URL(page.url()).hash,'#today');
       assert.equal(await panel.getByRole('button', {name:'今日概览'}).count(), mobile ? 0 : 1);
-      for (const entry of [calendar,profile.getByRole('button',{name:/零一互联/}),
-        page.getByRole('region',{name:'人生主线'}).getByRole('button'),panel.getByRole('button',{name:'今日概览',exact:true})].slice(0,mobile?3:4)) {
+      await profile.getByRole('button',{name:/如影随形.*零一灵感/}).click();
+      await page.getByRole('region',{name:'对话灵感'}).waitFor();
+      assert.equal(new URL(page.url()).hash,'#inspiration');
+      assert.equal(await navigation.count(), 0);
+      await page.locator('header .shadow-return').click();
+      for (const entry of [calendar, page.getByRole('region',{name:'人生主线'}).getByRole('button'),
+        panel.getByRole('button',{name:'今日概览',exact:true})].slice(0,mobile?2:3)) {
         await entry.click();
         await dialog.waitFor();
         assert.equal(new URL(page.url()).hash,'#today','未登录时直接打开登录，不进入个人模块');
@@ -125,12 +136,13 @@ export async function guestHomeJourney(browser, address) {
         await dialog.getByRole('button',{name:'关闭',exact:true}).click();
       }
       assert.equal(await page.getByRole('button', {name:'今日打卡'}).count(), 0);
-      await navigation.getByRole('button', { name:'灵感',exact:true }).click();
-      await page.getByRole('region',{name:'对话灵感'}).waitFor();
-      const inspirationVoice = await page.getByRole('button',{name:'录音',exact:true}).boundingBox();
-      assert.equal(inspirationVoice.height,44);
-      if (mobile) assert.ok(composerControls.every(control => Math.abs(control.top-inspirationVoice.y)<=1),
-        '首页输入栏与灵感页录音按钮位于同一水平');
+      await navigation.getByRole('button', { name:'互联',exact:true }).click();
+      await page.getByRole('group',{name:'零一互联分类'}).waitFor();
+      assert.equal(await dialog.count(),0);
+      const connectVoice = await page.getByRole('button',{name:'录音',exact:true}).boundingBox();
+      assert.equal(connectVoice.height,44);
+      if (mobile) assert.ok(composerControls.every(control => Math.abs(control.top-connectVoice.y)<=1),
+        '首页输入栏与互联页录音按钮位于同一水平');
       await navigation.getByRole('button', { name: '今天', exact: true }).click();
       await name.waitFor();
       assert.equal(await page.locator('.brand-intro').count(), 0, '同一标签页返回首页不会重播');

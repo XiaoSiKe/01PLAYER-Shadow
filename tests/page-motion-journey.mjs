@@ -67,16 +67,16 @@ export async function pageMotionJourney(browser, address) {
     await settle();
     assert.ok(Math.abs(await page.evaluate(() => scrollY) - scroll) <= 6, '转场后恢复原目录滚动位置');
     assert.equal(await focusEntry.evaluate(node => node === document.activeElement), true, '返回后焦点回到原按钮');
-    for (const label of ['灵感', '今天'])
+    for (const label of ['互联', '今天'])
       await nav.getByRole('button', { name: label, exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.app').dataset.page === 'today');
     await settle();
     assert.equal(new URL(page.url()).hash, '#today', '连续点按以最后一个页面为准');
     assert.equal(await page.locator('main').count(), 1, '转场不复制页面或业务组件');
     await page.goBack();
-    await page.getByRole('region', { name: '对话灵感' }).waitFor();
+    await page.getByRole('group', { name: '零一互联分类' }).waitFor();
     await settle();
-    assert.equal(new URL(page.url()).hash, '#inspiration', '连续切换后浏览器返回仍按历史顺序');
+    assert.equal(new URL(page.url()).hash, '#interconnect', '连续切换后浏览器返回仍按历史顺序');
 
     const count = await page.evaluate(() => window.pageMotionChecks.length);
     await nav.getByRole('button', { name: '我的', exact: true }).focus();
@@ -95,7 +95,7 @@ export async function pageMotionJourney(browser, address) {
     const page = await fallback.newPage();
     await page.addInitScript(() => { Object.defineProperty(document, 'startViewTransition', { value: undefined }); });
     await page.goto(address);
-    await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '灵感', exact: true }).click();
+    await page.getByRole('button', { name: /如影随形.*零一灵感/ }).click();
     await page.getByRole('region', { name: '对话灵感' }).waitFor();
     assert.equal(new URL(page.url()).hash, '#inspiration', '旧浏览器仍可正常切页');
     assert.equal(await page.locator('main').evaluate(node => getComputedStyle(node).transform), 'none', '退化动效不移动触控位置');

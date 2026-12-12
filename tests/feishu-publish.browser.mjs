@@ -120,7 +120,10 @@ test('从零一互联授权并返回本人飞书知识库，预览取消后零�
   await feishu.locator('[data-connected=false]').waitFor();
   for (const width of [320,1280]) {
     await page.setViewportSize({width,height:780});
-    for (const [route,title] of [['interconnect-mcp','MCP'],['settings-mcp','MCP'],['settings-notices','首页提醒偏好'],['providers','模型接入']]) {
+    await page.goto(origin+'/player/#settings-notices');
+    await page.locator('.app[data-page="settings"]').waitFor();
+    assert.equal(await page.getByText('首页提醒偏好',{exact:true}).count(),0);
+    for (const [route,title] of [['interconnect-mcp','MCP'],['settings-mcp','MCP'],['providers','模型接入']]) {
       await page.goto(origin+'/player/#'+route);
       await page.getByRole('banner').getByRole('heading',{name:title,exact:true}).waitFor();
     }

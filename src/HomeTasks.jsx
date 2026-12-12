@@ -33,15 +33,16 @@ export function CompleteTaskButton({ task, changeTaskStatus, square = false }) {
 
 export const homeTaskDetailId = id => 'home-task-' + id;
 
-export default function HomeTasks({ summary, readState, retry, open, changeTaskStatus, mobile, error }) {
+export default function HomeTasks({ summary, readState, retry, open, changeTaskStatus, mobile, error, emptyLabel = '今天暂无待办', showEmpty = true, showAllDone = true, swipeable = true }) {
   const available = Boolean(summary) && readState !== 'guest';
-  const allDone = available && !summary.todayCount && !summary.scheduled?.pending &&
+  const allDone = showAllDone && available && !summary.todayCount && !summary.scheduled?.pending &&
     (summary.todayDoneCount > 0 || summary.scheduled?.completed > 0);
   const items = available ? [...summary.preview, ...(summary.undated || [])] : [];
   const rows = available && <>
     {allDone && <p className="home-task-empty" role="status" data-flip-key={mobile ? 'done' : undefined}>恭喜你，今日事，今日毕！</p>}
+    {!allDone && !items.length && showEmpty && readState === 'ready' && <p className="home-task-empty">{emptyLabel}</p>}
     {items.length ? <ul className="home-task-rows">
-    {items.map(task => <TaskSwipeRow key={task.id} data-flip-key={mobile ? task.id : undefined} action="完成">
+    {items.map(task => <TaskSwipeRow key={task.id} data-flip-key={mobile ? task.id : undefined} action={swipeable ? '完成' : null}>
       <button type="button" className="home-task-detail" id={homeTaskDetailId(task.id)}
         onClick={() => open('task', task)}>
         <span className="plan-entry" data-color={planColor(task)}>{task.plannedTime && <time>{task.plannedTime} </time>}{task.title}{task.priority === 0 &&

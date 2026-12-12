@@ -9,12 +9,11 @@ export function waitForSession(page, state) {
 }
 
 export async function openNewPlan(page) {
-  if (await page.locator('.app').getAttribute('data-page') === 'tasks') {
-    await page.getByRole('banner').getByRole('button',{name:'添加计划',exact:true}).click();
-    await page.getByRole('group',{name:'添加内容'}).getByRole('button',{name:'新建计划',exact:true}).click();
-  } else {
-    await page.getByRole('button',{name:'新建计划',exact:true}).click();
-  }
+  const tasks = await page.locator('.app').getAttribute('data-page') === 'tasks';
+  const tabs = tasks ? page.getByRole('navigation',{name:'日程待办视图'}) : page.getByRole('group',{name:'首页内容'});
+  const todo = tabs.getByRole('button',{name:'待办',exact:true});
+  if (await todo.getAttribute(tasks ? 'aria-current' : 'aria-pressed') !== (tasks ? 'page' : 'true')) await todo.click();
+  await page.getByRole('button',{name:'新建待办',exact:true}).click();
 }
 
 // Mobile no longer advertises the overview. Exercise its retained legacy route
@@ -25,7 +24,7 @@ export async function openOverview(page) {
     await page.getByRole('heading', { name: '今日概览', exact: true }).waitFor();
     return;
   }
-  await page.getByRole('region', {name:'计划',exact:true})
+  await page.getByRole('region', {name:'日程待办',exact:true})
     .getByRole('button', { name: '今日概览', exact: true }).click();
 }
 

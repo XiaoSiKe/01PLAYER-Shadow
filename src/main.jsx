@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { day, changeSession, submitPlayerWrite, onPlayerUnauthorized, isCurrentPlayer, request, playerPath, newKey, sessionVersion } from './api';
 import { ThemeProvider, useTheme } from '@official/ThemeControl';
@@ -14,16 +14,17 @@ import ShadowHistory from './ShadowHistory';
 import TaskEditor from './TaskEditor';
 import TaskAddMenu from './TaskAddMenu';
 import {taskReport,recordTaskEvent,beginTaskWrite,submitTaskWrite,finishTaskWrite,pendingTaskWrites,readTaskReceipt,retainTaskOwner} from './task-recovery';
-import { createShadowDesk } from './shadow-desk';
+import { createShadowDesk, pageDraftDesk } from './shadow-desk';
+import { messageLimit } from './voice-draft';
 import { Handedness } from './handedness';
 import ShadowWordmark from '@official/components/ShadowWordmark';
 import BrandIntro from './BrandIntro';
 import { usePlanSwipe } from './PlanMenu';
-import { PageToolHost, PageBack, PageBackHost, PageVoice } from './PageTools';
+import { PageToolHost, PageBack, PageBackHost } from './PageTools';
 import { useDelivery } from './delivery';
 import { Pages } from './pages';
+import Shadow from './Shadow';
 import { pageIntent } from './page-modules';
-import { PlayerEvents } from './PlayerEvents';
 import { pageTitle, nav, parentOf, sections, requiresLogin } from './navigation';
 import { forgetRunIdentity, useRunRecorder } from './useRunRecorder';
 import { specFor } from './specs';
@@ -162,14 +163,14 @@ function App() {
   const [recoveredTasks,setRecoveredTasks] = useState([]);
   const [taskIssue,setTaskIssue] = useState(null);
   const [taskReadFailed, setTaskReadFailed] = useState(false);
-  const [noticeHost, setNoticeHost] = useState(null);
   const [dailyCheckin, setDailyCheckin] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [shadowDesk, setShadowDesk] = useState(createShadowDesk);
   const activeConversationId = useSyncExternalStore(shadowDesk.subscribe, shadowDesk.active);
   const [contextPrompt, setContextPrompt] = useState(null);
   const [undoTask, setUndoTask] = useState(null);
-  const { page, showDailyReport, conversationId, skillId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry, mobile);
+  const { page, homeTab, showDailyReport, conversationId, skillId, taskRoute, motion, mainRef, previous, go: navigate, back } = useNavigation(setEntry, mobile);
+  const moduleDesk = useMemo(() => pageDraftDesk(shadowDesk, page), [shadowDesk, page]);
   useEffect(installScrollMarker, [page]);
   const openingLedger = useRef(null);
   const checkinAttempt = useRef(null);
@@ -784,18 +785,20 @@ function App() {
     go('chat', {conversationId:id});
     if (sessionCheck === 'ready' && !session) openLogin();
   }
+  function handlePageRecording(recording) {
+    if (recording.send && !recording.notice && session && recording.text.length <= messageLimit) {
+      queueMessage({ recording });
+      return;
+    }
+    // Guest and interrupted recordings open the transcript without losing a pending draft.
+    const current = shadowDesk.active();
+    const id = current || newKey();
+    shadowDesk.update(id, { ...(!current && {ready:true, newConversation:true}), entryVoice:recording });
+    shadowDesk.activate(id);
+    go('chat', {conversationId:id});
+  }
   const pageOwnsHeaderAction = page === 'settings' || page === 'interconnect' || page === 'settings-skills';
   const isTopLevel = nav.some(([id]) => id === page);
-  const pageVoice = <PageVoice key={epoch + '-' + page} owner={session?.id}
-    disabled={sessionCheck !== 'ready' || Boolean(profileError)} onText={recording => {
-      if (recording.send && !recording.notice && session) queueMessage({ recording });
-      else {
-        const id = shadowDesk.active() || newKey();
-        shadowDesk.update(id, { ...(!shadowDesk.active() && { ready:true, newConversation:true }), entryVoice:recording });
-        shadowDesk.activate(id);
-        go('chat', {conversationId:id});
-      }
-    }}/>;
   const navigation = (
     <nav className="bottom" aria-label="一级导航">
       {nav.map(([v, label]) => (
@@ -814,6 +817,14 @@ function App() {
     if (history.state?.playerFrom && previous !== 'chat') back();
     else go('today', { replace: true });
   }
+  const shadowProps = {
+    open, go, config:s.config, preferences:s.shadow, focus:s.focus, timezone:s.player?.timezone,
+    session, login:openLogin, write, reload, desk:shadowDesk, enterChat, returnFromChat, chatBackLabel,
+    voiceDisabled:sessionCheck !== 'ready' || Boolean(profileError),
+    entryReady:sessionCheck === 'ready' && s.player?.id === session?.id,
+    conversationId:conversationId || (inChat ? activeConversationId : null),
+    contextPrompt, consumePrompt:()=>setContextPrompt(null),
+  };
   return (
     <Handedness.Provider value={hand}><div className="app community-page" data-page={page} data-detail={!isTopLevel || undefined} data-hand={hand}
       {...(page === 'tasks' ? planSwipe : {})} data-session-state={sessionCheck} data-session-name={session?.name}>
@@ -843,9 +854,9 @@ function App() {
             page === 'today' ? <button type="button" className="icon-button top-settings" aria-label="日历" title="日历"
               disabled={sessionCheck==='checking'} {...pageIntent('tasks')} onClick={()=>go('tasks')}><Icon name="calendar" size={26}/></button> :
             page === 'tasks' ? <TaskAddMenu disabled={sessionCheck==='checking' || Boolean(session && !s.player)}
-              login={session ? null : openLogin}
-              onCreate={()=>open('task', {dueDate:taskRoute.date || (taskRoute.view === 'timeline' ? day(s.player?.timezone) : '')})}
-              onImport={()=>go('schedule')}/> :
+              view={taskRoute.view} login={session ? null : openLogin}
+              onSchedule={()=>open('course', {dueDate:taskRoute.date || (taskRoute.view === 'timeline' ? day(s.player?.timezone) : '')})}
+              onTodo={()=>open('task', {dueDate:taskRoute.date || (taskRoute.view === 'timeline' ? day(s.player?.timezone) : '')})}/> :
             pageOwnsHeaderAction ? null : <button type="button" className="icon-button top-settings" aria-label="设置" title="设置" {...pageIntent('settings')}
               onClick={() => go('settings')}><Icon name="gear" size={26} /></button>}
         </div>
@@ -885,7 +896,7 @@ function App() {
               if (item.inTrash) go('tasks',{taskView:'pending'});
               else if (item.task) open('task',item.task);
               else if (item.conversationId) go('chat',{conversationId:item.conversationId});
-            }}>{item.inTrash ? '返回待处理' : item.task ? '查看已找回的计划 · '+item.task.title : '查看已找回的对话'}</button>)}
+            }}>{item.inTrash ? '返回待办' : item.task ? '查看已找回的计划 · '+item.task.title : '查看已找回的对话'}</button>)}
             {recoveredTasks.length>0 && <button onClick={()=>setRecoveredTasks([])}>关闭已找回提示</button>}
             {taskRecovery.length>0 && <><span role="status">{taskRecovery.some(row=>row.confirmed) ? '已核对到提交，详情暂未刷新。' : '尚未核对到 '+taskRecovery.length+' 项操作的结果'}</span>
               <button onClick={()=>reconcileTasks(session.id)}>再次核对</button>
@@ -902,7 +913,7 @@ function App() {
         ) : (
           <Pages
             {...{
-              page, mobile, showDailyReport, returnFromChat, chatBackLabel, skillId,
+              page, mobile, homeTab, showDailyReport, returnFromChat, chatBackLabel, skillId,
               delivery, planMenu, setPlanMenu,
               taskRoute, taskRevision, changeTaskStatus, changeTaskTrash, sessionCheck,
               s,
@@ -928,8 +939,8 @@ function App() {
               if (history.state?.playerFrom === 'tasks') back();
               else go('tasks', { replace: true, goalId: taskRoute.goalId });
             }}
-            noticeHostRef={setNoticeHost}
             homeNavigation={homeNavigation}
+            shadowProps={shadowProps}
             enterChat={enterChat}
             voiceDisabled={sessionCheck !== 'ready' || Boolean(profileError)}
             entryReady={sessionCheck === 'ready' && s.player?.id === session?.id}
@@ -944,13 +955,10 @@ function App() {
       </main>
       </PageBackHost.Provider>
       </PageToolHost.Provider>
-      {!inChat && !homeNavigation && <div className={'page-dock' + (isTopLevel ? ' page-dock--with-nav' : '')} role="group" aria-label="页面操作">
+      {page !== 'today' && !inChat && <div className={'page-dock' + (isTopLevel ? ' page-dock--with-nav' : '')} role="group" aria-label="Shadow 对话与页面操作">
         <div className="dock-back" ref={setBackHost}>{backButton}</div>
-        {page === 'interconnect' && <button type="button" className="page-action" id="connect-mcp-action"
-          aria-label="MCP" title="MCP" {...pageIntent('settings-mcp')}
-          onClick={() => go('settings-mcp', {originId:'connect-mcp-action'})}><Icon name="mcp" size={22}/></button>}
-        {pageVoice}
-
+        <Shadow key={pageKey} {...shadowProps} desk={moduleDesk} compact conversation={false}
+          onPageRecording={handlePageRecording}/>
       </div>}
       {isTopLevel && !homeNavigation && navigation}
       <FocusAlarm focus={s.focus} reload={reload} />
@@ -960,21 +968,6 @@ function App() {
         onInspiration={()=>{setHistoryOpen(false);go('inspiration');}}
         onSettings={()=>{setHistoryOpen(false);go('settings');}} onDeleted={ids=>{if(ids.includes(conversationId))go('chat',{replace:true});}}
         select={id=>{setHistoryOpen(false);setContextPrompt(null);go('chat', { conversationId: id });}}/>}
-      {s.player?.id && session?.id === s.player.id && (s.player.persisted ||
-        (dailyCheckin?.owner === s.player.id && dailyCheckin.status === 'saved')) && (
-        <PlayerEvents
-          key={s.player.id}
-          owner={s.player.id}
-          health={s.attention?.health}
-          fundsVersion={s.supplyReport?.version}
-          achievements={s.domains?.achievements}
-          noticeHost={noticeHost}
-          reload={reload}
-          timezone={s.player.timezone}
-          blocked={inChat || historyOpen || !!entry || auth || (page === 'running' && !!runner.active)}
-          go={go}
-        />
-      )}
       {entry?.task && <TaskEditor key={JSON.stringify([epoch,entry.task.id || ''])}
         row={entry.task} zone={s.player?.timezone} taskIssue={taskIssue} saveTask={saveTask} changeTaskTrash={changeTaskTrash} onClose={()=>setEntry(null)}/>}
       {entry && !entry.task && (

@@ -467,25 +467,26 @@ export function specFor(action, s = {}, r = {}) {
       );
     case 'course':
       return dom(
-        '修改计划',
+        r.id ? '修改日程' : '新建日程',
         'course.save',
         [
-          req('title', '计划名称'),
+          req('title', '日程名称'),
           f('important', '优先级', 'importance', { value: String(r.important || 0) }),
-          f('location', '教室 / 地点'),
+          f('location', '地点'),
           num('expectedTravelMinutes', '预计路程（分钟）', 1440),
           req('startsAt', '开始时间', 'datetime-local'),
-          req('endsAt', '结束时间', 'datetime-local'),
+          f('endsAt', '结束时间（选填，默认 1 小时）', 'datetime-local'),
         ],
         (b) => ({
           ...b,
           location: b.location ?? '',
           expectedTravelMinutes: b.expectedTravelMinutes ?? null,
+          endsAt: b.endsAt ?? null,
         }),
         {
           initial: {
             ...r,
-            startsAt: localDateTime(r.startsAt),
+            startsAt: localDateTime(r.startsAt) || (r.dueDate ? r.dueDate + 'T09:00' : wallTime(Date.now(), p.timezone).slice(0,16)),
             endsAt: localDateTime(r.endsAt),
           },
         },

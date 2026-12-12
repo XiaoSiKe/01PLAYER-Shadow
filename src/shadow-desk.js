@@ -45,3 +45,15 @@ export function createShadowDesk() {
     },
   };
 }
+
+// Only the empty composer slot is local to a module. History and in-flight turns
+// still use the session's real conversation IDs.
+export function pageDraftDesk(desk, page) {
+  const draftKey = 'page:' + page;
+  return {
+    ...desk,
+    get: id => desk.get(id ?? draftKey),
+    update: (id, changes) => desk.update(id ?? draftKey, changes),
+    visit: id => desk.visit(id ?? draftKey),
+  };
+}

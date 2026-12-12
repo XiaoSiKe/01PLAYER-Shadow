@@ -74,8 +74,8 @@ function HomeProfile({ player, today, date, signedIn, go }) {
       {signedIn
         ? <a className="home-profile-identity home-profile-link" href="#me" aria-label={'查看' + name + '的个人资料'}>{identity}</a>
         : <div className="home-profile-identity">{identity}</div>}
-      <button type="button" className="home-interconnect" onClick={() => go('interconnect')}>
-        <span>如影随形</span><strong>零一互联 <Icon name="chevron" size={14} /></strong>
+      <button type="button" className="home-interconnect" onClick={() => go('inspiration')}>
+        <span>如影随形</span><strong>零一灵感 <Icon name="chevron" size={14} /></strong>
       </button>
     </section>
   );
@@ -222,7 +222,7 @@ function TodayAgenda({ domains, health, schedule, go, open, runner, askShadow })
   );
 }
 
-export default function Home({ page, mobile, s, open, go, runner, askShadow, homeNavigation, ...actions }) {
+export default function Home({ page, mobile, s, open, go, runner, askShadow, homeNavigation, shadowProps, ...actions }) {
   const { health = {}, domains = {}, player = {} } = s;
   const conversation = page === 'chat';
   const compact = mobile && page === 'today';
@@ -252,7 +252,7 @@ export default function Home({ page, mobile, s, open, go, runner, askShadow, hom
     }, 60000);
     return () => clearInterval(timer);
   }, [player.id, actions.reload]);
-  const schedule = todayReminders(s, now, runner.active);
+  const schedule = todayReminders(s, now);
   const signedIn = Boolean(actions.session?.id);
   const summaryDay = s.personal?.today;
   useEffect(() => {
@@ -268,14 +268,14 @@ export default function Home({ page, mobile, s, open, go, runner, askShadow, hom
           {!conversation && <div className={(compact ? 'mobile-player-summary' : 'desktop-priorities') + ' home-summary'}>
             <HomeProfile player={player} today={schedule.today} date={date} signedIn={signedIn} go={go} />
             <Mainline state={s} go={go} />
-            <HomeNotice state={s} schedule={schedule} noticeHostRef={actions.noticeHostRef}
+            <HomeNotice state={s} schedule={schedule}
               checkin={{ owner: actions.session?.id, sessionCheck: actions.sessionCheck, profileError: actions.profileError,
                 attempt: actions.dailyCheckin, login: actions.login, retry: actions.retryTaskRead, stamp: actions.checkInToday }} />
-            <HomeTabs key={actions.showDailyReport ? 'report' : 'home'} player={player} report={s.dailyReport} askShadow={askShadow}
-              write={actions.write} reload={actions.reload} initialReport={actions.showDailyReport} mobile={compact} focus={s.focus} summary={s.taskSummary} schedule={schedule} readState={actions.taskReadState} retry={actions.retryTaskRead}
+            <HomeTabs key={actions.homeTab} player={player} report={s.dailyReport} askShadow={askShadow}
+              write={actions.write} reload={actions.reload} homeTab={actions.homeTab} mobile={compact} focus={s.focus} summary={s.taskSummary} schedule={schedule} readState={actions.taskReadState} retry={actions.retryTaskRead}
               open={open} go={go} login={actions.login} changeTaskStatus={actions.changeTaskStatus} signedIn={signedIn} />
           </div>}
-          <Shadow compact={compact} conversation={conversation} {...actions} open={open} go={go} config={s.config} preferences={s.shadow} focus={s.focus} timezone={player.timezone}/>
+          <Shadow {...shadowProps} compact={compact} conversation={conversation}/>
           {!conversation && !compact && <div className="home-side">
             <QuickCapture runner={runner} open={open} go={go} />
           </div>}

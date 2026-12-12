@@ -19,6 +19,17 @@ private val Context.noticeManager get() = getSystemService(Context.NOTIFICATION_
 private const val connectionChannel = "shadow-connection"
 private const val reportChannel = "shadow-reports"
 private const val reportId = 4082
+private val deliveryLock = Any()
+
+private fun NotificationManager.reportsEnabled() = areNotificationsEnabled() &&
+  (Build.VERSION.SDK_INT < 26 || getNotificationChannel(reportChannel)?.importance != NotificationManager.IMPORTANCE_NONE)
+
+private fun NotificationManager.clearReports() {
+  cancel(reportId)
+  for (notice in activeNotifications) {
+    if (notice.id == reportId && notice.tag?.startsWith("$reportChannel:") == true) cancel(notice.tag,reportId)
+  }
+}
 
 class ShadowDeliveryModule : Module() {
   private val c get() = requireNotNull(appContext.reactContext).applicationContext
@@ -26,19 +37,17 @@ class ShadowDeliveryModule : Module() {
     Name("ShadowDelivery")
     Function("wasAsked") { preferences(c).getBoolean("asked", false) }
     Function("markAsked") { preferences(c).edit().putBoolean("asked", true).apply() }
-    Function("allowed") {
-      val manager = c.noticeManager
-      manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26 ||
-        manager.getNotificationChannel(reportChannel)?.importance != NotificationManager.IMPORTANCE_NONE)
-    }
+    Function("allowed") { c.noticeManager.reportsEnabled() }
     Function("configure") { origin: String, owner: String, background: Boolean, notifications: Boolean ->
-      val prefs = preferences(c)
-      val changed = prefs.getString("owner","") != owner
-      val edit = prefs.edit().putString("owner",owner).putString("origin",origin)
-        .putBoolean("background",background).putBoolean("notifications",notifications)
-      if (changed) edit.remove("seen").remove("day")
-      edit.apply()
-      if (changed || !notifications) c.noticeManager.cancel(reportId)
+      synchronized(deliveryLock) {
+        val prefs = preferences(c)
+        val changed = prefs.getString("owner","") != owner || prefs.getString("origin","") != origin
+        val edit = prefs.edit().putString("owner",owner).putString("origin",origin)
+          .putBoolean("background",background).putBoolean("notifications",notifications)
+        if (changed) edit.remove("seen").remove("day")
+        edit.apply()
+        if (changed || !notifications || !background) c.noticeManager.clearReports()
+      }
       val intent = Intent(c,ShadowDeliveryService::class.java)
       if (owner.isEmpty() || !background) c.stopService(intent)
       else if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(intent) else c.startService(intent)
@@ -70,7 +79,8 @@ class ShadowDeliveryService : Service() {
     val prefs = preferences(this)
     val owner = prefs.getString("owner","").orEmpty()
     if (owner.isEmpty() || !prefs.getBoolean("background",true)) { stopSelf(); return }
-    val url = URL(prefs.getString("origin","") + "/api/player/v1/daily-report")
+    val origin = prefs.getString("origin","").orEmpty()
+    val url = URL(origin + "/api/player/v1/daily-report")
     val connection = url.openConnection() as HttpURLConnection
     try {
       connection.instanceFollowRedirects = false
@@ -81,24 +91,51 @@ class ShadowDeliveryService : Service() {
       connection.setRequestProperty("X-Player-Identity",owner)
       connection.setRequestProperty("X-Player-Timezone",java.util.TimeZone.getDefault().id)
       val status = connection.responseCode
-      if (prefs.getString("owner","") != owner) return
-      if (status == 401) { stopSelf(); return }
-      if (status != 200) return
-      val report = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-      if (report.getString("owner") != owner || !report.getBoolean("background")) { stopSelf(); return }
-      if (!report.getBoolean("notifications") || !prefs.getBoolean("notifications",true) ||
-          !manager.areNotificationsEnabled() || !prefs.getBoolean("background",true)) return
-      val day = report.getString("day")
-      val message = report.optJSONObject("message")
-      if (message != null && !message.isNull("readAt")) return
-      val ids = report.getJSONArray("cards").let { cards -> (0 until cards.length()).map { cards.getJSONObject(it).getString("id") } }
-      val seen = if (day == prefs.getString("day","")) prefs.getStringSet("seen",emptySet()).orEmpty() else emptySet()
-      if (ids.any { it !in seen } && prefs.getString("owner","") == owner) {
-        val body = message?.optString("body") ?: "日报有新内容，打开首页查看。"
-        manager.notify(reportId,notification(reportChannel,"Shadow 日报",body).setAutoCancel(true).build())
-        prefs.edit().putString("day",day).putStringSet("seen",seen + ids).apply()
+      val report = if (status == 200) JSONObject(connection.inputStream.bufferedReader().use { it.readText() }) else null
+      // Serialize publication with account changes, never the network read.
+      synchronized(deliveryLock) {
+        if (prefs.getString("owner","") != owner || prefs.getString("origin","") != origin || !prefs.getBoolean("background",true)) return
+        if (status == 401) { manager.clearReports(); stopSelf(); return }
+        if (report == null) return
+        if (report.getString("owner") != owner || !report.getBoolean("background")) {
+          manager.clearReports(); stopSelf(); return
+        }
+        if (!report.getBoolean("notifications") || !prefs.getBoolean("notifications",true) || !manager.reportsEnabled()) {
+          manager.clearReports(); return
+        }
+        deliver(report)
       }
     } finally { connection.disconnect() }
+  }
+  private fun deliver(report: JSONObject) {
+    val prefs = preferences(this)
+    val day = report.getString("day")
+    var seen = if (day == prefs.getString("day","")) prefs.getStringSet("seen",emptySet()).orEmpty() else emptySet()
+    fun post(ids: List<String>, tag: String?, title: String, body: String) {
+      if (ids.all { it in seen }) return
+      try {
+        manager.notify(tag,reportId,notification(reportChannel,"Shadow $title",body).setAutoCancel(true).build())
+      } catch (_: RuntimeException) { return } // Retry only failed editions on the next poll.
+      seen = seen + ids
+      prefs.edit().putString("day",day).putStringSet("seen",seen).apply()
+    }
+    val editions = report.optJSONArray("editions")
+    if (editions == null) {
+      val message = report.optJSONObject("message")
+      if (message != null && !message.isNull("readAt")) return
+      val cards = report.getJSONArray("cards")
+      val ids = (0 until cards.length()).map { cards.getJSONObject(it).getString("id") }
+      post(ids,null,"日报",message?.optString("body") ?: "日报有新内容，打开首页查看。")
+      return
+    }
+    for (index in 0 until editions.length()) {
+      val item = editions.getJSONObject(index)
+      if (!item.isNull("readAt") || item.isNull("body")) continue
+      val body = item.getString("body")
+      if (body.isBlank()) continue
+      val id = item.getString("id")
+      post(listOf(id),"$reportChannel:$id",item.optString("name","日报"),body.take(240))
+    }
   }
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_NOT_STICKY
   override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }

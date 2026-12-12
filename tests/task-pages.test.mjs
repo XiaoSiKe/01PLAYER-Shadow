@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { ensurePlayer, openStore } from '../server/db.mjs';
 import { domainAction, practiceDetail } from '../server/domains.mjs';
-import { taskDay, taskPage, taskRow, taskSearch, taskTimeline, goalProgress } from '../server/planning.mjs';
+import { taskDay, taskPage, taskRow, taskSearch, taskTimeline, taskSummary, goalProgress } from '../server/planning.mjs';
 import { readPlayerState } from '../server/player-state.mjs';
 import { healthAction } from '../server/health.mjs';
 
@@ -81,14 +81,14 @@ test('七日预览与单日续页共用玩家日期、主线和有效完成顺�
   const timeline = taskTimeline(db, 'a', { goalId: goal }, clock);
   assert.deepEqual([timeline.start, timeline.today, timeline.timezone], [day, day, zone]);
   assert.deepEqual(timeline.days.map(d => d.count), [44,0,0,0,0,0,1]);
-  assert.deepEqual(ids(timeline.days[0].items), expected.slice(0,2));
+  assert.deepEqual(ids(timeline.days[0].items), expected.slice(0,4));
   assert.deepEqual(timeline.days[1], {date:'2026-12-01', count:0, items:[]});
   assert.equal(taskTimeline(db, 'a', {}, clock).days[0].count, 45);
   assert.deepEqual(ids(taskTimeline(db, 'b', {}, clock).days[0].items), ['foreign-task']);
   assert.equal(page({view:'pending',group:'undated',goalId:goal}).groups[0].count, 1);
   const query = { date:day, goalId:goal };
   const first = taskDay(db, 'a', query, clock);
-  assert.deepEqual(first.items.slice(0,2), timeline.days[0].items);
+  assert.deepEqual(first.items.slice(0,4), timeline.days[0].items);
   assert.equal(first.items.length,20);
   const next = { ...query, cursor:first.nextCursor };
   const second = taskDay(db, 'a', next, clock);
@@ -103,6 +103,22 @@ test('七日预览与单日续页共用玩家日期、主线和有效完成顺�
   assert.throws(() => taskTimeline(db, 'b', {goalId:goal}, clock), {status:404});
   assert.throws(() => taskDay(db, 'a', {}, clock), {status:400});
   assert.throws(() => taskTimeline(db, 'a', {start:'2026-02-30'}, clock), {status:400});
+});
+
+test('只有截止日期的待办仅在截止日进入日程，具体时间事项也在当天显示', t => {
+  const { db, save } = setup(t);
+  const due = '2026-12-02';
+  const deadline = save({ title:'截止日交稿', dueDate:due });
+  const timed = save({ title:'上午讨论', dueDate:due, plannedTime:'09:30' });
+  const clock = { zone:'Asia/Shanghai', stamp };
+  const before = taskTimeline(db, 'a', { start:'2026-11-24' }, clock);
+  assert.ok(before.days.every(row => row.count === 0), '截止日之前的日期不提前显示待办');
+  assert.equal(taskDay(db, 'a', { date:day }, clock).count, 0);
+  const onDeadline = taskTimeline(db, 'a', { start:due }, clock);
+  assert.deepEqual(new Set(ids(onDeadline.days[0].items)), new Set([deadline.id, timed.id]));
+  assert.deepEqual(new Set(ids(taskDay(db, 'a', { date:due }, clock).items)), new Set([deadline.id, timed.id]));
+  assert.deepEqual(new Set(ids(taskSummary(db, 'a', due, zone).preview)), new Set([deadline.id, timed.id]));
+  assert.equal(taskDay(db, 'a', { date:'2026-12-03' }, clock).count, 0, '截止日之后不再留在后续日程');
 });
 
 test('按当地日一次读取首页摘要，包含完整数量；日期、账号、筛选和视图均绑定分组游标', t => {

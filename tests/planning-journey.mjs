@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { choose } from './choices.mjs';
+import { openNewPlan } from './player-ui.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ async function assertPlanningFirstScreen(page, viewport) {
   assert.ok(goal.y >= profile.y + profile.height - 1 && notice.y >= goal.y + goal.height - 1 &&
     tasks.y >= notice.y + notice.height - 1, '个人信息、主线、提醒和待办/日程按顺序排列');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '首页没有横向溢出');
-  const create = page.getByRole('button', { name: '新建计划', exact: true });
+  const create = page.getByRole('button', { name: '新建日程', exact: true });
   const box = await create.boundingBox();
   assert.ok(box && box.width >= 44 && box.height >= 44, '新增保持可点击的触控区域');
   if (viewport.width < 700) {
@@ -52,21 +53,6 @@ export async function planningJourney(browser, address, register, databasePath) 
     );
     const page = await context.newPage();
     const origin = new URL(address).origin;
-    // Reward deliveries have their own journeys. Keep this flow on the
-    // regular reminder cycle while preserving real eligibility and receipts.
-    await page.route('**/rewards/pulse', async route => {
-      const response = await route.fetch();
-      const result = await response.json();
-      if (result.notice) {
-        const ack = await context.request.post(origin + '/api/player/v1/rewards/ack', {
-          headers: { Origin:origin, 'X-Player-Request':'1', 'Idempotency-Key':randomUUID() },
-          data: { id:result.notice.id },
-        });
-        assert.ok(ack.ok());
-        result.notice = null;
-      }
-      await route.fulfill({ response, json:result });
-    });
     const button = (name, scope = page) =>
       scope.getByRole('button', { name, exact: true });
     const state = async () =>
@@ -100,12 +86,12 @@ export async function planningJourney(browser, address, register, databasePath) 
     const signals = page.getByRole('complementary', { name: '今日提醒' });
     const noticeTitle = signals.locator('.notice-live strong');
     const academics = { school: '江城大学', grade: '大三', major: '城市设计' };
-    await post('profile/save', { preferences: academics });
+    await post('profile/save', { timezone:timezoneId, preferences: academics });
     await page.goto(address + '#today');
     await page.getByRole('heading', { name: '林知夏', exact: true }).waitFor();
     await button('今日打卡', signals).click();
-    await noticeTitle.filter({ hasText: '偶尔停一停，让眼睛歇一会儿。' }).waitFor();
-    assert.equal(await signals.getByRole('button').count(), 0, '没有个人记录时显示一条静态提醒');
+    await signals.getByRole('status').getByText('已坚持打卡 1 天',{exact:true}).waitFor();
+    await signals.waitFor({state:'detached'});
     await page.goto(address + '#goals');
     await assertMainlinePage(page);
     await button('写下方向').click();
@@ -121,16 +107,14 @@ export async function planningJourney(browser, address, register, databasePath) 
       await form.locator('[name=' + key + ']').fill(value);
     await save();
     await page.goto(address + '#today');
-    await page.locator('.home-mainline-link').waitFor();
-    await noticeTitle.filter({ hasText: '走访北街的三家小店' }).waitFor();
-    assert.equal(await signals.getByRole('button').count(), 0, '唯一一条提醒呈现为静态文本');
-    await noticeTitle.click();
+    await page.locator('.home-mainline-link').getByText('完成第一本街区观察手册', { exact:true }).waitFor();
+    assert.equal(await signals.count(), 0, '主线不再占用日程提醒');
     assert.equal(new URL(page.url()).hash, '#today');
     assert.equal(await button('安排下一步').count(), 0);
     await page.locator('.home-mainline-link').click();
     await assertMainlinePage(page);
     await page.locator('header .shadow-return').click();
-    await button('新建计划').click();
+    await openNewPlan(page);
     const taskTitle = '给北街店主打电话';
     await form.locator('[name=title]').fill(taskTitle);
     assert.equal(await form.getByText('关联',{exact:true}).count(),0);
@@ -146,7 +130,7 @@ export async function planningJourney(browser, address, register, databasePath) 
     });
     for (const [title, location, start, end] of [
       ['建筑摄影', '美术楼 105', 50, 95],
-      ['材料与构造', '实验室 201', 110, 155],
+      ['材料与构造', '实验室 201', 160, 185],
       ['明日讨论课', '讨论室', 1440, 1485],
     ]) {
       await post('domains/course.save', {
@@ -156,8 +140,8 @@ export async function planningJourney(browser, address, register, databasePath) 
       });
     }
     await page.reload();
-    const schedule = page.getByRole('region', {name:'计划',exact:true});
-    const courses = schedule.getByRole('list', { name: '今日课程', exact: true });
+    const schedule = page.getByRole('region', {name:'日程待办',exact:true});
+    const courses = schedule.getByRole('list', { name: '今日日程', exact: true });
     const slots = courses.getByRole('listitem');
     await slots.first().locator('.schedule-item').filter({hasText:'城市设计工作坊'}).waitFor();
     await slots.first().getByText('重要', { exact: true }).waitFor();
@@ -172,8 +156,8 @@ export async function planningJourney(browser, address, register, databasePath) 
     assert.equal(await courses.getByRole('button',{name:/^完成/}).count(),3);
     assert.equal(await slots.locator('time[datetime]').count(), 6);
 
-    const link = page.getByRole('button', { name: /如影随形.*零一互联/ });
-    await link.click();
+    const link = page.getByRole('button', { name: /如影随形.*零一灵感/ });
+    await button('互联',page.getByRole('navigation',{name:'一级导航'})).click();
     await page.waitForURL(/#interconnect$/);
     const search = button('搜索零一互联',page.getByRole('banner'));
     await search.click();
@@ -182,7 +166,8 @@ export async function planningJourney(browser, address, register, databasePath) 
     assert.equal(await page.locator('.connect-list li').count(),1);
     await searchInput.press('Escape');
     assert.ok(await search.evaluate(el=>el===document.activeElement));
-    await button('MCP',page.getByRole('group',{name:'页面操作'})).click();
+    await button('办公',page.getByRole('group',{name:'零一互联分类'})).click();
+    await page.getByRole('button',{name:/Microsoft Learn MCP/}).click();
     await page.waitForURL(/#settings-mcp$/);
     await page.locator('.mcp-editor').waitFor();
     await button('返回零一互联').click();
@@ -235,7 +220,16 @@ export async function planningJourney(browser, address, register, databasePath) 
       await laterSlots.first().getByText('建筑摄影', { exact: true }).waitFor();
       assert.match(await laterSlots.first().innerText(), /下一项/);
       assert.match(await laterSlots.nth(1).innerText(), /材料与构造/);
-      await timetable.clock.fastForward(115 * 60000);
+      const laterNotice = timetable.getByRole('complementary',{name:'今日提醒'});
+      await laterNotice.locator('.notice-live').getByText('即将开始 · 建筑摄影', {exact:true}).waitFor();
+      assert.match(await laterNotice.locator('.notice-live').innerText(), /[1-4] 分钟后 · 美术楼 105/);
+      await timetable.clock.fastForward(50 * 60000);
+      await laterSlots.first().getByText('材料与构造', {exact:true}).waitFor();
+      await laterNotice.waitFor({ state:'detached' });
+      await timetable.clock.fastForward(6 * 60000);
+      await laterNotice.locator('.notice-live').getByText('即将开始 · 材料与构造', {exact:true}).waitFor();
+      await timetable.clock.fastForward(84 * 60000);
+      await laterNotice.waitFor({ state:'detached' });
       await timetable.locator('.schedule-list').waitFor({ state: 'detached' });
     } finally { await later.close(); }
 
@@ -254,65 +248,38 @@ export async function planningJourney(browser, address, register, databasePath) 
     await page.goto(address + '#today');
     await page.reload();
     await page.setViewportSize({ width: 390, height: 844 });
-    const healthWarning = signals.getByRole('button', { name: /健康自评偏低.*24/ });
-    await healthWarning.waitFor();
+    const current = noticeTitle.filter({hasText:'正在进行 · 城市设计工作坊'});
+    await current.waitFor();
     const courseBox = await courses.boundingBox();
-    const alertBox = await healthWarning.boundingBox();
-    assert.ok(alertBox.y + alertBox.height <= courseBox.y + 1, '健康提醒位于日程之前');
-    assert.equal(await signals.getByRole('button').count(), 1, '整栏只保留一个切换控件');
-    assert.equal(await healthWarning.getAttribute('aria-description'), '下一条提醒');
-    const reminderRow = signals.locator('.notice-live .home-notice-row');
-    const row = await reminderRow.boundingBox();
-    const refreshGlyph = await reminderRow.locator('svg').boundingBox();
-    assert.ok(Math.abs(row.width - alertBox.width) <= 2 && Math.abs(row.height - alertBox.height) <= 2, '整条提醒都可点击');
-    assert.ok(refreshGlyph.x > row.x + row.width / 2, '刷新图标位于通知右侧');
-    const first = await noticeTitle.innerText();
-    const visited = new Set([first]);
-    do {
-      if (visited.size === 1) {
-        const duration = await noticeTitle.evaluate(async title => {
-          const live = title.closest('.notice-live');
-          title.click();
-          await new Promise(requestAnimationFrame);
-          return live.getAnimations()[0]?.effect.getTiming().duration ?? 0;
-        });
-        assert.ok(duration >= 150 && duration <= 350, '构建后的通知切换保留短暂而可感知的淡入');
-      }
-      else if (visited.size === 2) await reminderRow.locator('svg').click();
-      else if (visited.size === 3) await reminderRow.click({ position: { x: 4, y: row.height / 2 } });
-      else await reminderRow.press('Enter');
-      assert.equal(new URL(page.url()).hash, '#today', '切换提醒时留在首页');
-      const title = await signals.locator('.notice-live strong').innerText();
-      if (title === first) break;
-      assert.ok(!visited.has(title), '末条之前不重复出现同一条提醒');
-      visited.add(title);
-    } while (true);
-    assert.ok(visited.has('生活费约够 2 天'), '当前余额和每日开销触发理财提醒');
-    assert.ok([...visited].some(title => title.includes('城市设计工作坊')), '循环中可读到课程');
-    assert.ok([...visited].some(title => title.includes('走访北街的三家小店')), '循环中可读到主线下一步');
+    const alertBox = await signals.boundingBox();
+    assert.ok(alertBox.y + alertBox.height <= courseBox.y + 1, '当前提醒位于日程之前');
+    assert.equal(await signals.getByRole('button').count(), 0, '日程提醒静态展示，没有下一条控件');
+    assert.match(await signals.locator('.notice-live').innerText(), /\d\d:\d\d–\d\d:\d\d · 设计楼 302/);
+    const recorded = await state();
+    assert.equal(recorded.supplyReport.availableCents, 6000);
+    assert.equal(recorded.supplyReport.dailyCents, 3000);
+    assert.equal(recorded.health.states.find(item => item.metric === 'life').value, 24);
+    assert.doesNotMatch(await signals.textContent(), /健康自评|生活费|走访北街|下一条提醒/);
+    await current.click();
+    assert.equal(new URL(page.url()).hash, '#today');
+    assert.ok(await current.isVisible());
     await page.reload();
-    await link.waitFor();
-    await healthWarning.waitFor();
-    await page.getByRole('navigation',{name:'一级导航'}).getByRole('button',{name:'我的',exact:true}).click();
-    await page.getByRole('button', { name: '首页提醒偏好' }).click();
-    const focusPreference = page.getByRole('combobox', { name: '优先关注' });
-    await Promise.all([
-      page.waitForResponse(res => res.url().endsWith('/profile/save') && res.ok()),
-      choose(focusPreference, '理财'),
-    ]);
-    await page.locator('header .shadow-return').click();
-    const fundsFirst = noticeTitle.filter({ hasText: '生活费约够 2 天' });
-    await fundsFirst.waitFor();
-    await page.reload();
-    await fundsFirst.waitFor();
-    await fundsFirst.click();
-    await healthWarning.waitFor();
+    await current.waitFor();
+    await button('我的',page.getByRole('navigation',{name:'一级导航'})).click();
+    await page.getByRole('region',{name:'玩家空间'}).waitFor();
+    assert.equal(await button('首页提醒偏好').count(),0);
+    await button('今天',page.getByRole('navigation',{name:'一级导航'})).click();
+    await current.waitFor();
     await page.locator('.home-mainline-link').click();
     await assertMainlinePage(page);
     assert.ok(!(await page.getByRole('main').textContent()).includes(taskTitle), '关联的计划标题不进入主线详情');
     await page.goto(address + '#today');
     const completeTask = button('完成' + taskTitle);
-    await completeTask.click();
+    const [completion] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/domains/task.save')),
+      completeTask.click(),
+    ]);
+    assert.ok(completion.ok());
     await completeTask.waitFor({ state: 'hidden' });
     assert.equal((await state()).domains.tasks[0].status, 'done');
     await page.goto(address + '#me');

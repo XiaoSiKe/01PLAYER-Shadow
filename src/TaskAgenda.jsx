@@ -144,7 +144,7 @@ export function ReadFeedback({ query }) {
 function DateRow({ row, selected, today, choose, zone, loaded, cursor }) {
   const entries=entriesForDay(row);
   const total=row.count+(row.schedules?.length || 0);
-  const more=Math.max(0,total-2);
+  const more=Math.max(0,total-4);
   return <li><button type="button" className="agenda-day" data-alternate={Date.parse(row.date) / dayLength % 2 !== 0 || undefined} id={dayId(row.date)} tabIndex={cursor===row.date ? 0 : -1}
     aria-label={dateLabel(row.date)+'，'+weekday(row.date)+(loaded ? '，'+total+' 项计划' : '')}
     aria-current={row.date===today ? 'date' : undefined} aria-pressed={selected===row.date} onClick={()=>choose(row.date)}>
@@ -152,7 +152,7 @@ function DateRow({ row, selected, today, choose, zone, loaded, cursor }) {
       <small>{row.date===today?'今天':weekday(row.date)}</small><strong>{Number(row.date.slice(8))}</strong>
     </span></span>
     <span className="agenda-day-entries">
-      {entries.slice(0,2).map(item=><PlanEntry key={item.id} item={item} zone={zone}/>)}
+      {entries.slice(0,4).map(item=><PlanEntry key={item.id} item={item} zone={zone}/>)}
       {more>0 && <span className="agenda-overflow" aria-label={'还有'+more+'项计划'}><i/><i/><i/></span>}
 
     </span>
@@ -212,7 +212,7 @@ function AgendaDaySheet({date, active, today, zone, preview, waitForWeek, versio
   const timed = [...schedules, ...(data?.items || []).filter(task => task.plannedTime)];
   const groupId = active ? 'agenda-detail-title' : 'agenda-title-'+date;
   function timedRow(course,style) {
-    return <TaskRow key={course.id} row={course} style={style} zone={zone} open={open}
+    return <TaskRow key={course.id} row={course} style={style} zone={zone} open={open} swipeable={false}
       sheetDate={date} changeTaskStatus={changeTaskStatus} groupId={groupId}/>;
   }
   const dateText = <time dateTime={date}>{dateLabel(date)}</time>;
@@ -230,7 +230,7 @@ function AgendaDaySheet({date, active, today, zone, preview, waitForWeek, versio
       <ul className="task-rows agenda-cards">
         {!hourView && schedules.map(course=>timedRow(course))}
         {data.items.filter(task => !hourView || !task.plannedTime).map(task=><TaskRow key={task.id} row={task} sheetDate={date} groupId={groupId} zone={zone}
-          association={associationFor(task,domains)} open={open} changeTaskStatus={changeTaskStatus}/>)}
+          association={associationFor(task,domains)} open={open} changeTaskStatus={changeTaskStatus} swipeable={false}/>)}
       </ul>
       {row && needDay && !query.data && !query.error && <p role="status" className="hint">正在读取其余计划…</p>}
       {data.nextCursor && <button type="button" className="task-more" disabled={query.busy || !!query.error}

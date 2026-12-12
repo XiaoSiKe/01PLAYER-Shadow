@@ -5,8 +5,9 @@ import { isCalendarDay } from '../shared/calendar-week.js';
 import { createPageMotion } from './page-motion';
 import './page-motion.css';
 
-function pageRoute(page, conversationId, { taskView, taskGroup, taskDate, goalId, skillId, report } = {}) {
-  if (page === 'today' && report) return 'today?tab=report';
+function pageRoute(page, conversationId, { taskView, taskGroup, taskDate, goalId, skillId, report, tab } = {}) {
+  if (page === 'today' && (report || ['schedule','todo','report'].includes(tab)))
+    return tab === 'schedule' ? 'today' : 'today?tab=' + (tab || 'report');
   if (page === 'tasks' && taskView === 'timetable') return 'schedule';
   if (page === 'calendar') return 'tasks';
   if (page === 'settings-skill-detail') return skillId ? page + '?' + new URLSearchParams({skill:skillId}) : 'settings-skills';
@@ -32,7 +33,7 @@ function locationRoute() {
   if (id === 'settings-default') return 'providers';
   const params = new URLSearchParams(query);
   if (Object.hasOwn(sections, id)) return pageRoute(id, params.get('conversation'), {
-    report:params.get('tab') === 'report', skillId:params.get('skill'),
+    report:params.get('tab') === 'report', tab:params.get('tab'), skillId:params.get('skill'),
     taskView: params.get('view'), goalId: params.get('goalId'), taskGroup: params.get('group'), taskDate: params.get('date'),
   });
   return id.startsWith('settings-') ? 'settings' : 'today';
@@ -185,5 +186,6 @@ export function useNavigation(closeForm, mobile) {
       history.back();
     } else go(fallback || 'today', { replace: true });
   }
-  return { page, showDailyReport:params.get('tab') === 'report', conversationId, skillId:params.get('skill'), taskRoute, motion: view.motion, mainRef, previous, go, back };
+  const homeTab = ['todo','report'].includes(params.get('tab')) ? params.get('tab') : 'schedule';
+  return { page, homeTab, showDailyReport:homeTab === 'report', conversationId, skillId:params.get('skill'), taskRoute, motion: view.motion, mainRef, previous, go, back };
 }

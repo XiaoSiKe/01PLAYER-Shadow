@@ -402,7 +402,7 @@
 
 }
 
-.home-schedule .schedule-list > .task-swipe-row { display:grid; grid-template-columns:minmax(0,1fr) 44px; }
+.home-schedule .schedule-list > li { display:grid; grid-template-columns:minmax(0,1fr) 44px; }
 .home-schedule .schedule-item > svg { display:none; }
 .home-task-detail > .plan-entry { padding-inline-start:13px; }
 
@@ -412,8 +412,9 @@
 .daily-report-card h3, .daily-report-card p { margin:0; }
 .daily-report-card footer { display:flex; flex-wrap:wrap; gap:8px; padding-top:2px; }
 .daily-report-card footer button { min-height:44px; padding:0 10px; border-radius:var(--radius-md); background:var(--fill); }
-.report-editions { display:flex; }
-.report-editions button { flex:1; min-height:44px; }
+.report-editions { display:flex; flex-wrap:wrap; }
+.report-editions:empty { display:none; }
+.report-editions button { flex:1 1 88px; min-height:44px; }
 .report-preferences label { display:grid; gap:6px; }
 .report-preferences textarea { resize:vertical; width:100%; }
 .report-edition header { display:flex; justify-content:space-between; align-items:baseline; }

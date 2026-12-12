@@ -9,7 +9,7 @@ import './tasks.css';
 
 const checkIcon = <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 12.5 4 4 8-9" /></svg>;
 
-export default function TaskRow({ row:source, open, changeTaskStatus, groupId, association, zone, style, detail, sheetDate }) {
+export default function TaskRow({ row:source, open, changeTaskStatus, groupId, association, zone, style, detail, sheetDate, swipeable = !source.startsAt }) {
   const row = source.startsAt && source.planStatus ? {...source, status:source.planStatus,
     canComplete:source.planStatus==='open', canRestore:source.planStatus==='done'} : source;
   const [submitting, setSubmitting] = useState(false);
@@ -51,7 +51,7 @@ export default function TaskRow({ row:source, open, changeTaskStatus, groupId, a
   const meta = [priority && <span className="task-priority" data-priority={row.priority}>{priority}</span>,
     association || row.startsAt ? '' : deadlineLabel(row.dueDate)].filter(Boolean);
   const status = submitting ? '正在提交…' : waitingForRead ? '已提交，正在核对…' : '';
-  return <TaskSwipeRow style={style} action={restore ? '恢复' : row.canComplete ? '完成' : null} id={'task-list-item-' + row.id + (sheetDate ? '-' + sheetDate : '')} className={'task-list-row' + (row.status === 'done' ? ' is-done' : '')}
+  return <TaskSwipeRow style={style} action={swipeable ? (restore ? '恢复' : row.canComplete ? '完成' : null) : null} id={'task-list-item-' + row.id + (sheetDate ? '-' + sheetDate : '')} className={'task-list-row' + (row.status === 'done' ? ' is-done' : '')}
     aria-busy={busy} data-flip-key={row.id}
     data-checked={checked || undefined} data-state={submitting ? 'pending' : waitingForRead ? 'saved' : undefined}
     data-failed={failed || undefined}>

@@ -2,20 +2,20 @@ import { connectionSettings, settingsTitles } from './shadow-settings-nav';
 import { profileVitals } from '../shared/profile-vitals';
 
 export const nav = [
-  ['inspiration', '灵感'],
+  ['interconnect', '互联'],
   ['today', '今天'],
   ['me', '我的'],
 ];
 
 const publicPages = new Set([
-  'today','inspiration','me','chat','settings','subscription',
+  'today','inspiration','interconnect','me','chat','settings','subscription',
   'settings-appearance','settings-about','settings-support',
   'settings-skills','settings-skill-community','settings-skill-detail',
 ]);
 export const requiresLogin = page => !publicPages.has(page);
 
 const vitalNames = Object.fromEntries(Object.entries(profileVitals).map(([id, {label}]) => [id, label]));
-const sectionNames = { ...Object.fromEntries(nav), ...vitalNames, focus:'专注闹钟', tasks:'计划', growth: '生活', interconnect: '零一互联', goals: '主线', settings: '设置', subscription:settingsTitles.subscription, 'settings-skills':settingsTitles['settings-skills'] };
+const sectionNames = { ...Object.fromEntries(nav), ...vitalNames, focus:'专注闹钟', tasks:'日程待办', growth: '生活', interconnect: '零一互联', goals: '主线', settings: '设置', subscription:settingsTitles.subscription, 'settings-skills':settingsTitles['settings-skills'] };
 export function pageTitle(page) {
   return sectionNames[page] || sections[page];
 }
@@ -79,8 +79,7 @@ for (const id of Object.keys(settingsTitles)) parentOf[id] = 'settings';
 sections.operations = '运营后台';
 parentOf.operations = 'me';
 sections.subscription = sectionNames.subscription;
-for (const [id] of connectionSettings) parentOf[id] = 'me';
-parentOf['settings-notices'] = 'me';
+for (const [id] of connectionSettings) if (id !== 'interconnect') parentOf[id] = 'me';
 parentOf['settings-chat'] = 'settings-appearance';
 parentOf['settings-skill-detail'] = 'settings-skills';
 parentOf['settings-skill-community'] = 'settings-skills';
@@ -88,19 +87,21 @@ sections.me = '个人档案馆';
 sections.growth = sectionNames.growth;
 parentOf.growth = 'me';
 sections.goals = sectionNames.goals;
+sections.inspiration = '灵感';
+parentOf.inspiration = 'today';
 sections.chat = 'Shadow 对话';
 parentOf.chat = 'today';
 sections.overview = '今日概览';
 parentOf.overview = 'today';
 sections.focus = sectionNames.focus;
 parentOf.focus = 'me';
-sections.tasks = '计划';
+sections.tasks = '日程待办';
 parentOf.tasks = 'today';
-export const taskViews = { timeline: '时间线', pending: '待处理', completed: '已完成' };
+export const taskViews = { timeline: '日程', pending: '待办' };
 parentOf.schedule = 'tasks';
 Object.assign(sections, {
   interconnect: '零一互联', 'interconnect-whoop': 'WHOOP',
   'interconnect-feishu': '飞书',
 });
-parentOf.interconnect = 'me';
+delete parentOf.interconnect;
 for (const id of ['interconnect-whoop','interconnect-feishu']) parentOf[id] = 'interconnect';

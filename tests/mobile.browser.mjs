@@ -24,7 +24,6 @@ import { semesterJourney } from './schedule-journey.mjs';
 import { personalJourney } from './personal-journey.mjs';
 import { fundsJourney } from './funds-journey.mjs';
 import { survivalJourney } from './survival-journey.mjs';
-import { HIDDEN_EVENTS } from '../shared/reward-catalog.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const captures = process.env.PLAYER_CAPTURE_DIR;
@@ -646,6 +645,7 @@ async function retiredModulesJourney(context, address) {
     await page.goto(address + '#badges');
     await page.getByRole('region', { name: '成就图鉴' }).waitFor();
     assert.equal(await page.locator('.reward-row').count(), 98);
+    await pixelArt(page.locator('.reward-overview .pixel-icon'), 'trophy');
     const currentRoutes = await page.locator('nav a,nav button').allTextContents();
     assert.ok(currentRoutes.every((label) => !/随机事件|偶遇|彩蛋/.test(label)));
     await page.goto(address + '#events');
@@ -690,103 +690,49 @@ async function retiredModulesJourney(context, address) {
 async function encounterAt(context, address, editorKind) {
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
-  // Keep genuine browser input and modal state; control the event delivery timing.
-  const card = HIDDEN_EVENTS[0];
-  const notice = {
-    kind: 'event',
-    id: 'fixture-foreground-encounter-' + editorKind,
-    itemId: card.id,
-    title: card.title,
-    description: card.message,
-    icon: card.icon,
-    actionLabel: card.actionLabel,
-    outcome: card.outcome,
-  };
-  const release = Promise.withResolvers();
-  // During a rolling upgrade, a cached player session may still receive an old delivery.
-  const legacyAward = { id: 'keyring', title: '旧版本的成就', description: '已有一辆载具', icon: 'key' };
-  const retired = { ...legacyAward, id: 'previous-release', kind: 'achievement', items: [legacyAward] };
-  let sendRetired = editorKind === 'inline';
-  let eligible = 0,
-    acknowledgments = 0;
+  // Old clients can still claim rewards. Today's page must not draw or acknowledge them.
+  const requests = [];
+  page.on('request', request => {
+    if (/\/rewards\/(pulse|ack)$/.test(request.url())) requests.push(request.url());
+  });
   try {
     await page.clock.install({ time: new Date() });
-    await page.route('**/rewards/pulse', async (route) => {
-      if (!route.request().postDataJSON().interactive) {
-        if (!sendRetired) return route.fulfill({json:{notice:null}});
-        sendRetired = false;
-        return route.fulfill({ json: { notice: retired } });
-      }
-      eligible++;
-      await release.promise;
-      await route.fulfill({ json: { notice: eligible === 1 ? notice : null } });
-    });
-    await page.route('**/rewards/ack', async (route) => {
-      if (route.request().postDataJSON().id !== notice.id) return route.continue();
-      acknowledgments++;
-      await route.fulfill({ json: { ok: true } });
-    });
-    const baseline = page.waitForResponse((r) => r.url().endsWith('/rewards/pulse') && r.ok());
     await page.goto(address);
     const bar = page.getByRole('complementary', {name:'今日提醒'});
     const snapshot = await (await context.request.get(new URL('/api/player/v1/state',address).href)).json();
-    if (!snapshot.personal.checkedIn) await button(bar,'今日打卡').click();
-    await (await baseline).finished();
-    if (editorKind === 'inline') {
-      await page.clock.runFor(200);
-      assert.equal(await page.locator('.reward-popup').count(), 0, '成就提示不出现在顶部，也不被渲染为偶遇');
-      await page.getByRole('group', { name: '成就解锁' }).getByRole('button', { name: /旧版本的成就/ }).click();
+    if (!snapshot.personal.checkedIn) {
+      await button(bar,'今日打卡').click();
+      await bar.getByRole('status').waitFor();
     }
-    const draw = page.waitForRequest(
-      (r) => r.url().endsWith('/rewards/pulse') && r.postDataJSON().interactive,
-    );
-    for (const label of ['我的', '灵感', '今天']) {
+    for (const label of ['我的', '互联', '今天']) {
       await page.clock.fastForward(1800);
-      await button(page.locator('nav'), label).tap();
+      await button(page.getByRole('navigation',{name:'一级导航'}), label).tap();
     }
     await page.clock.fastForward(31000);
-    await draw;
-    const encounter = bar.getByRole('group', {name:'偶遇',exact:true});
+    assert.equal(await page.locator('.reward-popup').count(), 0);
+    assert.equal(await bar.count(), 0);
     const editor = page.getByRole('dialog');
     const modal = editorKind === 'dialog';
     if (modal) {await openOverview(page); await button(page, '记一件事').click();}
     else await visitModule(page, 'analysis');
     const input = modal ? editor.locator('[name=title]') : page.getByLabel('想问什么（可选）');
     await input.fill('正在输入的私密手记');
-    const returned = page.waitForResponse(
-      (r) => r.url().endsWith('/rewards/pulse') && r.request().postDataJSON().interactive,
-    );
-    release.resolve();
-    await returned;
-    await page.clock.runFor(500);
-    assert.equal(await page.getByRole('group',{name:'偶遇',exact:true}).count(), 0, '在途偶遇返回时，打开的编辑表单应继续独占交互');
+    await page.clock.fastForward(31000);
+    assert.equal(await page.getByRole('group',{name:/偶遇|状态事件|成就解锁/}).count(), 0);
     assert.equal(await input.inputValue(), '正在输入的私密手记');
     assert.ok(await input.evaluate((el) => document.activeElement === el));
-    assert.equal(acknowledgments, 0, '在真正展示前不确认送达');
     if (modal) await button(editor, '关闭').click();
-    assert.equal(acknowledgments,0);
     await page.locator('header .shadow-return').tap();
-    await encounter.getByText(card.title, { exact: true }).waitFor();
-    await encounter.getByText(card.message, { exact: true }).waitFor();
-    await pixelArt(encounter.locator('.pixel-icon'), card.icon);
-    if (modal) {
-      await encounter.getByText(card.actionLabel + ' ›',{exact:true}).click();
-      await encounter.getByText(card.outcome, { exact: true }).waitFor();
-    }
+    await page.locator('.home-dashboard').waitFor();
     await page.clock.fastForward(15000);
-    assert.ok(await encounter.isVisible(), '偶遇留在通知栏供玩家处理');
-    if (modal) await encounter.getByText(card.outcome,{exact:true}).click();
-    else await button(encounter, '下一条提醒').click();
-    await encounter.waitFor({ state: 'hidden' });
-    assert.equal(eligible, 1);
-    assert.equal(acknowledgments, 1);
+    assert.equal(await bar.count(),0,'从编辑表单返回首页不展示偶遇或成就');
+    assert.deepEqual(requests, [], '不领取或确认未展示的奖励');
     assert.equal(new URL(page.url()).hash, '#today');
     const state = await (
       await context.request.get(new URL('/api/player/v1/state', address).href)
     ).json();
     assert.deepEqual(state.health.states, [], '隐藏事件与草稿都不应制造健康状态');
   } finally {
-    release.resolve();
     await page.close();
   }
 }
@@ -859,16 +805,17 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       const nav = page.getByRole('navigation', { name: '一级导航' });
       await button(nav, '我的').click();
       await page.getByText('正在载入…', { exact: true }).waitFor();
-      await button(nav, '灵感').click();
-      await page.getByRole('region', { name: '对话灵感' }).waitFor();
+      await button(nav, '互联').click();
+      await page.getByRole('group', { name: '零一互联分类' }).waitFor();
       release.resolve();
       await button(nav, '我的').click();
       await page.getByRole('region', { name: '玩家空间' }).waitFor();
-      await button(nav, '灵感').click();
+      await button(nav, '互联').click();
       await button(nav, '我的').click();
       await page.getByRole('region', { name: '玩家空间' }).waitFor();
       assert.equal(requests, 1);
-      await button(nav, '灵感').click();
+      await button(nav, '今天').click();
+      await page.getByRole('button', { name:/如影随形.*零一灵感/ }).click();
       const prompt = page.getByRole('region',{name:'对话灵感'}).getByRole('button').first();
       await prompt.click();
       const draft = page.getByRole('textbox', { name: '给 Shadow 发消息' });
@@ -924,7 +871,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       await page.goto(address);
       const retry = button(page, '重新连接');
       await waitForSession(page, 'checking');
-      await button(page,'新建计划').click();
+      await button(page,'新建日程').click();
       assert.equal(await page.getByRole('dialog').count(),0,'身份未确认时不开放个人记录表单');
       firstAttempt.resolve();
       await waitForSession(page, 'unavailable');
@@ -1146,7 +1093,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
       );
     }
   }
-  await t.test('下线模块的旧链接回到首页，主线与偶遇继续正常使用', async () => {
+  await t.test('下线模块的旧链接回到首页，主线正常且编辑不受偶遇打扰', async () => {
     const context = await browser.newContext({
       ...devices['iPhone 13'],
       locale: 'zh-CN',
@@ -1324,7 +1271,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   });
   assert.equal(signedOut.status(),200);
   await page.reload();
-  await button(page, '新建计划').click();
+  await button(page, '新建日程').click();
   await button(page, '还没有零一账号，先注册').click();
   await page.getByRole('dialog', { name: '注册「零一玩家」' }).waitFor();
   let dialog = page.getByRole('dialog');
@@ -1434,7 +1381,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   const importer = await other.newPage();
   importer.on('pageerror', (e) => jsErrors.push(e.message));
   await importer.goto(address);
-  await button(importer, '新建计划').click();
+  await button(importer, '新建日程').click();
   dialog = importer.getByRole('dialog');
   await dialog.getByLabel('邮箱').fill(account.email);
   await dialog.locator('[name=password]').fill(account.password);
@@ -1474,7 +1421,7 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await dialog.waitFor({ state: 'hidden' });
   assert.equal((await state(phone)).domains.reflections[0].answer, '今天想把骑车的路线记下来。');
   await page.locator('header .shadow-return').click();
-  for (const tab of ['灵感', '我的']) {
+  for (const tab of ['互联', '我的']) {
     await page.locator('nav').getByRole('button', { name: tab }).click();
     await page.locator('header.topbar h1').filter({hasText:tab}).waitFor();
     const layout = await page.evaluate(() => ({
@@ -1515,14 +1462,14 @@ test('手机浏览器实操：状态首页、全部模块、手记与跨设备�
   await page.waitForURL(/#today$/);
   assert.equal(await page.getByRole('dialog').count(), 0, '退出登录直接返回首页');
   assert.equal(await page.locator('.toast,.player-notices').count(), 0, '退出登录不显示浮层提示');
-  await button(page, '新建计划').waitFor();
+  await button(page, '新建日程').waitFor();
   assert.equal(
     (await phone.request.get(new URL('/api/player/v1/state', address).href)).status(),
     401,
   );
   assert.equal((await workouts(other)).length, 1, '本机退出不关闭另一设备的会话');
   await page.reload();
-  await button(page, '新建计划').click();
+  await button(page, '新建日程').click();
   const login = page.getByRole('dialog', { name: '登录「零一玩家 Shadow」' });
   await login.getByLabel('邮箱').fill(account.email);
   await login.locator('[name=password]').fill(account.password);

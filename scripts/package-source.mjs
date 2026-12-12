@@ -10,6 +10,8 @@ const outputArgument = process.argv.indexOf('--output-directory');
 const exportDirectory = outputArgument < 0 ? resolve(root, '.local/exports')
   : resolve(process.argv[outputArgument + 1]);
 const handoff = process.argv.includes('--handoff');
+const dshCandidate = process.argv.includes('--dsh-candidate');
+if (handoff && dshCandidate) throw Error('DSH 候选与换机移交不能同时导出。');
 const destination = join(exportDirectory, handoff ? '零一玩家-Shadow-跨机开发移交.zip' : '零一玩家-Shadow-开发源码.zip');
 // An extracted handoff contains its old manifest. Recompute it from this export.
 const inputs = readdirSync(root).filter(name => name !== 'SHA256SUMS').sort();
@@ -34,15 +36,22 @@ const expoXcodeEnvHash = '3c02dca07775b31ce4e77dfb3bb660d7c6e577474d65a6216f1ea9
 
 function collect(relative, path = join(root, relative)) {
   const name = basename(relative);
-  if (generated.has(relative) || skipNames.has(name) || name.startsWith('.next')
+  if ((!dshCandidate && generated.has(relative)) || skipNames.has(name) || name.startsWith('.next')
     || name.startsWith('._') || excludedFile.test(name) || playerExportName.test(name)
     || name.startsWith('.xcode.env.')
     || (relative !== xcodeEnv && (name === '.env' || name.startsWith('.env.') || name.endsWith('.env')) && !name.endsWith('.example'))) return;
   const stat = lstatSync(path);
+  if (generated.has(relative) && !stat.isDirectory()) throw Error('原生工程须为普通目录：' + relative);
   if (stat.isDirectory()) {
     const children = readdirSync(path).sort();
     if (children.some(child => privateStoreFiles.has(child))) {
       return;
+    }
+    // The DSH candidate runs the Git boundary test without native projects.
+    if (generated.has(relative)) {
+      const ignore = join(path, '.gitignore');
+      if (!lstatSync(ignore).isFile()) throw Error('候选排除规则须为普通文件：' + relative + '/.gitignore');
+      return collect(relative + '/.gitignore', ignore);
     }
     for (const child of children) collect(relative + '/' + child, join(path, child));
     return;
